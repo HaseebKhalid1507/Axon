@@ -1,0 +1,90 @@
+[axon-run 16:07:33] submitted 1128-160733-bf33 by /home/haseeb/.cache/axon-wt-evalfix: /usr/bin/bash resp_e2e.sh ./axon-87be6fb ./axon-f8b69e3 ./resp_e2e.py ./goal-request.json
+[axon-run 16:07:33] job 1128-160733-bf33 -> jade: ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host jade --vram 0 --src /home/haseeb/.cache/axon-podjob/resp_e2e-9a7de6c3494e --env AXON_THREADS=1 --env RUST_TEST_THREADS=1 /usr/bin/bash resp_e2e.sh ./axon-87be6fb ./axon-f8b69e3 ./resp_e2e.py ./goal-request.json
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (d6cfa181364ba020e576577f) + source of /home/haseeb/.cache/axon-podjob/resp_e2e-9a7de6c3494e
+
+sent 8,075,797 bytes  received 171 bytes  293,671.56 bytes/sec
+total size is 25,788,961  speedup is 3.19
+
+sent 169 bytes  received 35 bytes  136.00 bytes/sec
+total size is 89  speedup is 0.44
+axon-remote: job 20261128-160805-bash-720291 on jade (CPU-only)
+[axon-node 16:08:05] CPU-only job (GPU hidden, AXON_SKIP_GPU_TESTS=1)
+[axon-node 16:08:05] run bash (d6cfa181364ba020e576577f) as /home/haseeb/.cache/axon-podjob/resp_e2e-9a7de6c3494e on jade, AXON_THREADS=1 RUST_TEST_THREADS=1 AXON_READAHEAD=0
+[axon-node 16:08:05] memory cap (scope MemoryMax) 2807 MB = MemAvailable - 1536 MB; swap off for the job
+[axon-node 16:08:05] MemAvailable 4342 MB, load ['0.70', '0.72', '0.72']; nice -n 19 ionice -c3 taskset -c 0-7
+sha256 e918b10ed2c48d57d9fee74cf87dd8fcdc71bc050fa41f1f93a3bb5c2354c6a9  ./axon-87be6fb
+sha256 5535fa7fb06ffbf73a03fe24acf5def7366ea0564f05424871f956f789d63076  ./axon-f8b69e3
+sha256 91e6e333dbd937db908718b4db8c24aa529e4390c485f1c0fc2803c2db03b39c  ./resp_e2e.py
+sha256 cf8ee076f17592ed3d79c9c140de2207c35f932002f30e20033cb8c5769dafa9  ./goal-request.json
+resp_e2e base=./axon-87be6fb cand=./axon-f8b69e3 wire=41358 bytes (W1 sends 41382: 3 kept from the start, 41324 from the end) models=['qwen2.5-0.5b-q4_k_m.gguf', 'Qwen3-0.6B-Q8_0.gguf', 'Llama-3.2-1B-Instruct-Q4_K_M.gguf']
+qwen2.5-0.5b-q4_k_m.gguf           A1 tools, no history       FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A2 call + output           FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A3 output w/ codex fields  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A4 two calls, parts        FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A5 call + output, stream   FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A6 instructions, no tools  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}})
+qwen2.5-0.5b-q4_k_m.gguf           A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+qwen2.5-0.5b-q4_k_m.gguf           A8 store, first            FAIL  status 404/404
+qwen2.5-0.5b-q4_k_m.gguf           A8 store, continued        FAIL  status 404/404
+qwen2.5-0.5b-q4_k_m.gguf           B1 codex goal              FAIL  status 400/404
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+qwen2.5-0.5b-q4_k_m.gguf           B2 codex goal, no id       FAIL  status 400/404
+qwen2.5-0.5b-q4_k_m.gguf           B3 codex goal, stream      FAIL  status 400/404
+qwen2.5-0.5b-q4_k_m.gguf           B4 goal stored, continued  FAIL  stored 400/404, continued -/0
+qwen2.5-0.5b-q4_k_m.gguf           W1 codex's wire request    FAIL  status 400/404  base: a function_call_output item needs a 'call_id' string  cand: {'error': {'code': 'model_not_found', 'message': "model 'qwen2.5-7b' not found; this server has 'qwen2.5-0.5b-q4_k_m'", 'param': 'model', 'type': 'invalid_request_error'}}
+qwen2.5-0.5b-q4_k_m.gguf           C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+Qwen3-0.6B-Q8_0.gguf               A1 tools, no history       FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A2 call + output           FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A3 output w/ codex fields  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A4 two calls, parts        FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A5 call + output, stream   FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A6 instructions, no tools  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Qwen3-0.6B-Q8_0'", 'param': 'model', 'type': 'invalid_request_error'}})
+Qwen3-0.6B-Q8_0.gguf               A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+Qwen3-0.6B-Q8_0.gguf               A8 store, first            FAIL  status 404/404
+Qwen3-0.6B-Q8_0.gguf               A8 store, continued        FAIL  status 404/404
+Qwen3-0.6B-Q8_0.gguf               B1 codex goal              FAIL  status 400/404
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+Qwen3-0.6B-Q8_0.gguf               B2 codex goal, no id       FAIL  status 400/404
+Qwen3-0.6B-Q8_0.gguf               B3 codex goal, stream      FAIL  status 400/404
+Qwen3-0.6B-Q8_0.gguf               B4 goal stored, continued  FAIL  stored 400/404, continued -/0
+Qwen3-0.6B-Q8_0.gguf               C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A1 tools, no history       FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A2 call + output           FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A3 output w/ codex fields  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A4 two calls, parts        FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A5 call + output, stream   FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A6 instructions, no tools  FAIL  status 404/404  base (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+    cand (404, {'error': {'code': 'model_not_found', 'message': "model 'm' not found; this server has 'Llama-3.2-1B-Instruct-Q4_K_M'", 'param': 'model', 'type': 'invalid_request_error'}})
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A8 store, first            FAIL  status 404/404
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A8 store, continued        FAIL  status 404/404
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B1 codex goal              FAIL  status 400/404
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B2 codex goal, no id       FAIL  status 400/404
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B3 codex goal, stream      FAIL  status 400/404
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B4 goal stored, continued  FAIL  stored 400/404, continued -/0
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+W1 failed
+RESP-E2E FAIL (37 failures, W1 FAIL)
+axon-podjob: rc 1; run dir kept: /home/haseeb/axon-node/cache/axon-podjob-runs/resp_e2e-dqJqhBeW
+[axon-node 16:15:18] exit 1 after 433.4s; lowest MemAvailable seen 3233 MB
+[axon-node 16:15:18] peak RSS 1093 MB (job process tree PSS, 2 s samples x215)
+[axon-run 16:15:19] exit 1 after 466.6s (host jade)

@@ -1,0 +1,29 @@
+{
+ "label": "eval-f8b69e3-e2e",
+ "verdict": "FAIL (1 of 1)",
+ "jobs": [
+  {
+   "job": "1128-160733-bf33",
+   "name": "eval-f8b69e3-resp-e2e-w1",
+   "rc": 1,
+   "verdict": "FAIL (rc 1)",
+   "host": "jade",
+   "hw": "hw-jade.txt",
+   "gpu": "CPU only (jade; GPU hidden)",
+   "driver": "580.159.04",
+   "sha": "f8b69e3",
+   "binary": "bash",
+   "started": 1795900053.2105854,
+   "ended": 1795900524.3147,
+   "attempts": 1,
+   "remote_job": "20261128-160805-bash-720291",
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "1a2aeb9ca371a5690ab66627c3da7dccf96787681cb5f7e0493edab92624f166",
+   "log_bytes": 14097
+  }
+ ],
+ "redactions": {},
+ "published": "2026-11-28 16:15:40 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
