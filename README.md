@@ -29,8 +29,7 @@ Linux x86-64, one command; it puts `axon` in `~/.local/bin` after checking the r
 curl -fsSL https://raw.githubusercontent.com/HaseebKhalid1507/Axon/main/install.sh | sh
 ```
 
-**v0.1.0 (pending tag) is the first release it installs.** Until that release is published, the script finds no
-release and says so: build from source (below).
+**v0.1.0 is the first release it installs.** Or build from source (below).
 
 It runs on any x86-64 CPU, and on an NVIDIA GPU with nothing but the driver, **R580 or newer** (CUDA 13): the GPU
 kernels are built in for RTX 20 through RTX 50, A100 and H100. On an older driver, `--device cuda` uses a CUDA 12
@@ -164,7 +163,7 @@ Axon's tokens at 128. On an RTX 4090, vLLM-AWQ is 13–24 % ahead at 8–32 requ
 - **Reproducible bits.** By default a reply doesn't change with what it's batched with, how the prompt is chunked
   or whether drafting is on, and its `system_fingerprint` names what produced it. [More](docs/determinism.md)
 - **One binary, a one-second start.** No Python. Once its kernels are cached it starts in 1.0 s, against 42–71 s
-  for vLLM and SGLang on the same H100 (10-19). A release binary (v0.1.0, pending tag) carries them precompiled for
+  for vLLM and SGLang on the same H100 (10-19). A release binary (v0.1.0) carries them precompiled for
   RTX 20 to RTX 50, A100 and H100, so on those its first GPU run compiles nothing and needs only the driver; a
   source build compiles them once with NVRTC ([models.md](docs/models.md#nvidia-gpus)).
 - **Measured in the open.** Each board names its commit, hardware and job, and what lost or was dropped is written

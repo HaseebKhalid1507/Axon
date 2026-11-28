@@ -32,7 +32,7 @@ Why this target (MEASURED unless marked):
   [results.md](results.md)). On the release candidate (RTX 4090, 11-17): ahead in all 15 cells, decode still thin
   (7B +2.4 %, Qwen3 8B +2.8 %).
 - Between that and a user: no release binary and NVRTC from a CUDA toolkit for the GPU, both closed since (#227,
-  #230: v0.1.0, pending tag, needs only the driver); gpt-oss-20b prefills at 0.27× llama.cpp (265 vs 995 tok/s, bella,
+  #230: v0.1.0, needs only the driver); gpt-oss-20b prefills at 0.27× llama.cpp (265 vs 995 tok/s, bella,
   #98); no constrained JSON (`response_format` is a 400, #116; Hermes tool calls are held to the offered tools: #264
   opt-in, on by default since #274, after 0.1.0's candidate); paged KV, the RAM tier and sharing are off for MoE
   ([serving.md](serving.md)).

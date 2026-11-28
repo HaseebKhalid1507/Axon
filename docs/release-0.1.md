@@ -242,7 +242,7 @@ boards on `9f3630c` are below them.
 
 The procedure, its checks and what each refusal means: [releasing.md](releasing.md).
 
-- [ ] Before the tag, one docs-only commit (D in the banner). It puts the date in place of `unreleased` in
+- [x] Before the tag, one docs-only commit (D in the banner). It puts the date in place of `unreleased` in
       CHANGELOG.md's `## [0.1.0]` heading, and drops the pending-tag wording from the five lines that have it:
       README.md (two), usage.md, START-HERE.md and roadmap.md. releasing.md's "Before the tag" has the grep that
       finds exactly those lines. The tarball ships README.md, so the tag's copy must already read as released. The
