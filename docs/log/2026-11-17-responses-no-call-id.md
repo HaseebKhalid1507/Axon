@@ -62,7 +62,7 @@ code, and the merge didn't change it.
 | `serve::` + `cli::`, release build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | **PASS**: 226 passed, 0 failed, 5 ignored (1,248 s) | 1118-042945-4905 |
 | `serve::tests::serve_gauges_settle_back_to_back` alone, 5 runs, debug-assertion build (`repeat.sh`, jade, CPU) | **PASS** 5/5, 29–32 s each, load average 1.3–6.7 | 1118-042940-a7c5 |
 | codex over the wire, codex pinned to 0.169.0 (bella, CPU, no model) | dropped while queued on 11-28: it never started (bella held), and 67b4's capture replaces it (below) | 1117-104504-ed9d |
-| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required**, W1 = 67b4's capture (jade, CPU, 3 models) | submitted on 11-28; the lead merges only after it passes (its result is in the PR body) | 1128-160733-bf33 (`eval-f8b69e3-resp-e2e-w1`, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'`, gatewatch `eval-f8b69e3-e2e`) |
+| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required**, W1 = 67b4's capture (jade, CPU, 3 models) | 1128-160733-bf33 FAILED on the harness (below). Its rerun was submitted on 11-28, and the lead merges only after it passes (its result is in the PR body) | 1128-160733-bf33; the rerun 1128-161924-9264 (`eval-f8b69e3-resp-e2e-w1-r2`, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'`, gatewatch `eval-f8b69e3-e2e-r2`) |
 | mutants M1–M5, the candidate as control (`mutants.sh`, jade, CPU) | PASS at 23337f4; stands, since `responses.rs` and its tests are unchanged by the merge | 1117-192847-a771 |
 | md5 of `gen` | not run: `gen` never reaches `responses.rs` | |
 
@@ -80,6 +80,21 @@ script by the pin and its docstring alone, and 67b4's log names `codex codex-cli
 `cf8ee076f17592ed3d79c9c140de2207c35f932002f30e20033cb8c5769dafa9`. The copies staged for the job hash the same as
 the eval scratch's: the capture, `resp_e2e.py`, `resp_e2e.sh` (axon-podjob's `.podjob/` copy) and both binaries
 (sha256s in the PR body). The e2e runs on jade's CPU, so bella's hold doesn't hold it up.
+
+**The first e2e, bf33, failed on the harness, not on #278** (11-28, 37 failures). `resp_e2e.py` named the model
+`"m"`, and W1 sent codex's `qwen2.5-7b`. serve, on main 87be6fb as on the candidate, answers a model it doesn't
+serve with `404 model_not_found` (serve.rs:3324). Its failure list holds nothing else:
+- **A1–A6 and A8:** 404 on both, 24 cells.
+- **B1–B4 and W1:** 400 on main (`needs a 'call_id' string`), 404 on the candidate, 13 cells. On that route, once
+  the body parses, the 404 can only be the model's: `responses.rs` has none of its own. So the candidate's parse took
+  the goal item every time.
+- **A7 and C1:** 400 on both, OK, 6 cells.
+
+`resp_e2e.py` now reads each server's id from `/v1/models` (the gguf's stem). Every request it builds names that id,
+and W1 splices it into codex's bytes in place, as a third value. Main and the candidate load the same gguf, so the A
+cells still compare like with like. Before resubmitting, a stub server saw all 64 requests of a two-model dry run
+name the id it served. The rerun is 1128-161924-9264 (`resp_e2e.py` sha256 in the PR body; the old script is kept
+as `resp_e2e.py.v3`).
 
 **Why `serve_gauges_settle_back_to_back` runs 5 more times.** At 23337f4, debug-assertion shard 1 (e344) failed this one
 test, 429 passed and 1 failed, with `EOF in head` (`read_resp`, tests.rs:132), after 3 h 08 min on a loaded jade.
@@ -153,7 +168,7 @@ replies never hold one). That request is kept as it went over the wire (`goal-re
 **e2e differential** (`resp_e2e.py` / `resp_e2e.sh`, in the eval scratch dir; sha256 in the PR body). It starts
 `axon serve` from main (87be6fb since the second merge, 29fd8f8 after the first, 1a1d751 before) and from the candidate on CPU, one after the other, on Qwen2.5-0.5B (Qwen2.5 Hermes
 tools; context 32768, for W1), Qwen3-0.6B (Qwen3) and Llama-3.2-1B (Llama 3.1 tools). Each gets the same greedy
-requests, 40 tokens:
+requests, 40 tokens, each naming the model by the id the server reports on `/v1/models` (since 11-28, above):
 - **A, requests main accepts.** Tools with no history; a call and its output; that output with codex's extra fields;
   two calls, one output given as text parts; the call and output streamed; instructions with no tools; a stored
   conversation continued by `previous_response_id`. Each must be 200 on both, and the candidate must equal main byte
@@ -166,9 +181,9 @@ requests, 40 tokens:
 - **B4.** The goal stored (`store: true`), then continued by `previous_response_id`: 200 twice on the candidate.
 - **C.** The goal item without its `name` is a 400 on both.
 - **W1, codex's wire request** (from the wire check), on Qwen2.5-0.5B only. W1 sends `goal-request.json`'s bytes
-  with two values spliced in: `stream` `true` becomes `false` in place, and `"max_output_tokens":16,` goes after the
-  opening brace. Every other byte is codex's, and the script asserts the result parses to the file's request with just
-  those two fields changed. (Until shady's 9/10 round it re-serialized the parsed request: the same request, but not
+  with three values spliced in. `stream` `true` becomes `false` in place, `model` becomes the server's id in place
+  (since 11-28, above), and `"max_output_tokens":16,` goes after the opening brace. Every other byte is codex's, and
+  the script asserts the result parses to the file's request with just those three fields changed. (Until shady's 9/10 round it re-serialized the parsed request: the same request, but not
   codex's bytes.) Main must answer 400, naming `call_id`, and the candidate 200.
 - **W1 is required.** `resp_e2e.py` exits 2 without `--wire`, and its last line says whether W1 ran: `RESP-E2E PASS
   (0 failures, W1 OK)`, else FAIL with `W1 FAIL` or `W1 NOT RUN`. `resp_e2e.sh` refuses to start without the request,
@@ -221,8 +236,8 @@ No MUST.
 
 ## Results
 At f8b69e3 the targeted regate passed (671c and 4905, 226 passed and 0 failed in each build), and so did the 5 runs
-(a7c5). The e2e with W1 from 67b4's capture (1128-160733-bf33, gatewatch `eval-f8b69e3-e2e`) was submitted on
-11-28, and the lead merges only after it passes. At 23337f4 every gate that ran passed except one debug-assertion
+(a7c5). The e2e with W1 from 67b4's capture is 1128-161924-9264 (gatewatch `eval-f8b69e3-e2e-r2`), submitted on
+11-28 after its first run (bf33) failed on the harness. The lead merges only after it passes. At 23337f4 every gate that ran passed except one debug-assertion
 test, which the 5 runs were for. Not a performance change: no pp/tg numbers apply.
 
 ## What didn't work / not done
