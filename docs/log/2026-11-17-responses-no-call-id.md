@@ -62,7 +62,7 @@ code, and the merge didn't change it.
 | `serve::` + `cli::`, release build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | **PASS**: 226 passed, 0 failed, 5 ignored (1,248 s) | 1118-042945-4905 |
 | `serve::tests::serve_gauges_settle_back_to_back` alone, 5 runs, debug-assertion build (`repeat.sh`, jade, CPU) | **PASS** 5/5, 29–32 s each, load average 1.3–6.7 | 1118-042940-a7c5 |
 | codex over the wire, codex pinned to 0.169.0 (bella, CPU, no model) | dropped while queued on 11-28: it never started (bella held), and 67b4's capture replaces it (below) | 1117-104504-ed9d |
-| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required**, W1 = 67b4's capture (jade, CPU, 3 models) | 1128-160733-bf33 FAILED on the harness (below). Its rerun was submitted on 11-28, and the lead merges only after it passes (its result is in the PR body) | 1128-160733-bf33; the rerun 1128-161924-9264 (`eval-f8b69e3-resp-e2e-w1-r2`, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'`, gatewatch `eval-f8b69e3-e2e-r2`) |
+| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required**, W1 = 67b4's capture (jade, CPU, 3 models) | 1128-160733-bf33 and 1128-161924-9264 FAILED on the harness (below). The third run was submitted on 11-28, and the lead merges only after it passes (its result is in the PR body) | 1128-160733-bf33; 1128-161924-9264 (`-r2`); the rerun 1128-165829-41dd (`eval-f8b69e3-resp-e2e-w1-r3`, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'`, gatewatch `eval-f8b69e3-e2e-r3`) |
 | mutants M1–M5, the candidate as control (`mutants.sh`, jade, CPU) | PASS at 23337f4; stands, since `responses.rs` and its tests are unchanged by the merge | 1117-192847-a771 |
 | md5 of `gen` | not run: `gen` never reaches `responses.rs` | |
 
@@ -95,6 +95,44 @@ and W1 splices it into codex's bytes in place, as a third value. Main and the ca
 cells still compare like with like. Before resubmitting, a stub server saw all 64 requests of a two-model dry run
 name the id it served. The rerun is 1128-161924-9264 (`resp_e2e.py` sha256 in the PR body; the old script is kept
 as `resp_e2e.py.v3`).
+
+**The second e2e, 9264, failed 2 rows, both on the harness** (11-28). W1 was OK, and so was every other row on all
+three models.
+- **Qwen3-0.6B, B3 (the goal, streamed): "stream's completed differs from the whole answer".** The stream was right.
+  Qwen3's 40 tokens are all reasoning, so `max_output_tokens` cuts the reply off, and a cut-off stream ends with
+  `response.incomplete`, not `response.completed` (`responses.rs:1219` sends `response.{status}`; OpenAI's events, as
+  the module doc says). B3 looked for `response.completed` only, found none, and printed that message. Probe
+  1128-165141-351e (jade, CPU, `probe_b3.py`, both binaries) sent the goal item with a `call_id` added, which main
+  accepts with the same `GenReq`. On main and on the candidate the twin's stream ends with one `response.incomplete`
+  and no `response.completed`. Its response equals the whole answer except `cached_tokens` (0 on the server's first
+  request, 277 once the prefix is cached). Main's twin stream equals the candidate's, event for event, and the
+  candidate's goal stream equals its twin stream, event for event. A2, with no goal, does the same on both. So this
+  isn't #278's, and it isn't a bug on main either.
+- **Llama-3.2-1B, A4 (two calls, one output as text parts): 400 on both**, with the same body: `Llama 3.1 takes one
+  tool call per assistant message`, param `messages`. That refusal comes from `tools.rs:1137`, which renders Llama 3.1
+  as its template does (one call per assistant message) after `responses.rs` has built the messages. `src/` differs
+  from main in `responses.rs` only. The harness required a 200 for every A row, and this one can't be 200 on Llama.
+
+`resp_e2e.py` now does four things differently (sha256 in the PR body; 9264's script is kept as `resp_e2e.py.v4`):
+- **B3** needs exactly one terminal event, the one the whole answer's status names (`response.completed`, or
+  `response.incomplete` when cut off), and its response must equal the whole answer, `cached_tokens` aside. That is
+  stricter than before: a cut-off reply sent as `response.completed` used to fail nothing.
+- **An A row passes as a 400** only if it is a listed template refusal (`TEMPLATE_REFUSALS`: A4's Llama message), with
+  main's and the candidate's whole bodies equal. Any other non-200 fails, a 404/404 included.
+- **A4b**, one call with a text-parts output, keeps that path at 200 on all three models.
+- **B5** is the goal item with the `call_id` added, whole and streamed: main's answer must equal the candidate's, and
+  both must equal the candidate's B1 and B3, `cached_tokens` aside. That is Fable's argument (main accepts the same
+  item with any `call_id`, with an identical `GenReq`) run as a check.
+
+Against a stub `axon serve` the script passes, and each of six planted bugs fails in its own rows:
+- a cut-off reply sent as `response.completed`: Qwen3's B3;
+- a stream's last response short one item: A5, B3 and B5 on each model;
+- a 404 on everything: every row, W1 and Llama's A4 included;
+- the candidate refusing the goal: B and W1;
+- the candidate rendering the Llama A4 that main refuses: that A4;
+- main's answer to the twin differing: B5.
+
+The rerun is 1128-165829-41dd.
 
 **Why `serve_gauges_settle_back_to_back` runs 5 more times.** At 23337f4, debug-assertion shard 1 (e344) failed this one
 test, 429 passed and 1 failed, with `EOF in head` (`read_resp`, tests.rs:132), after 3 h 08 min on a loaded jade.
@@ -171,13 +209,18 @@ tools; context 32768, for W1), Qwen3-0.6B (Qwen3) and Llama-3.2-1B (Llama 3.1 to
 requests, 40 tokens, each naming the model by the id the server reports on `/v1/models` (since 11-28, above):
 - **A, requests main accepts.** Tools with no history; a call and its output; that output with codex's extra fields;
   two calls, one output given as text parts; the call and output streamed; instructions with no tools; a stored
-  conversation continued by `previous_response_id`. Each must be 200 on both, and the candidate must equal main byte
-  for byte, ids and timestamps dropped, every SSE event of a stream included.
+  conversation continued by `previous_response_id`; one call with an output as text parts (A4b, since 11-28). Each
+  must be 200 on both, and the candidate must equal main byte for byte, ids and timestamps dropped, every SSE event
+  of a stream included. The one exception is a row the model's chat template refuses, and only Llama 3.1's "one call
+  per assistant message" on A4 is listed: it must be the same 400 on both, the whole error body equal (since 11-28).
 - **A7, an output with neither field.** 400 on both, with the same type, param and code. The message is this PR's to
   change, so the candidate's must name `'name'`.
 - **B, the goal.** The goal item with its `id`, without it, and streamed. Main must answer 400 and the candidate 200.
   The candidate's answer must equal its answer to the chat-completions twin: same prompt tokens, reasoning, text and
-  calls.
+  calls. The streamed one needs one terminal event, the one its status names (`response.incomplete` for a reply cut
+  off by `max_output_tokens`), equal to the whole answer, `cached_tokens` aside (since 11-28).
+- **B5, the main-accepted twin** (since 11-28). The goal item with a `call_id` added, whole and streamed: 200 on both,
+  main's answer equal to the candidate's, and both equal to the candidate's answer to the goal, `cached_tokens` aside.
 - **B4.** The goal stored (`store: true`), then continued by `previous_response_id`: 200 twice on the candidate.
 - **C.** The goal item without its `name` is a 400 on both.
 - **W1, codex's wire request** (from the wire check), on Qwen2.5-0.5B only. W1 sends `goal-request.json`'s bytes
@@ -236,8 +279,8 @@ No MUST.
 
 ## Results
 At f8b69e3 the targeted regate passed (671c and 4905, 226 passed and 0 failed in each build), and so did the 5 runs
-(a7c5). The e2e with W1 from 67b4's capture is 1128-161924-9264 (gatewatch `eval-f8b69e3-e2e-r2`), submitted on
-11-28 after its first run (bf33) failed on the harness. The lead merges only after it passes. At 23337f4 every gate that ran passed except one debug-assertion
+(a7c5). The e2e with W1 from 67b4's capture is 1128-165829-41dd (gatewatch `eval-f8b69e3-e2e-r3`), submitted on
+11-28 after its first two runs (bf33, 9264) failed on the harness. The lead merges only after it passes. At 23337f4 every gate that ran passed except one debug-assertion
 test, which the 5 runs were for. Not a performance change: no pp/tg numbers apply.
 
 ## What didn't work / not done
