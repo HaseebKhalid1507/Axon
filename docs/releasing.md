@@ -55,14 +55,19 @@ The workflow never checks the GPU side. No runner has a GPU, so the draft's kern
 
 - `Cargo.toml`'s `version` is the tag's version without the `v`. The build refuses a mismatch.
 - CHANGELOG: the Unreleased entries move under `## [X.Y.Z] - YYYY-MM-DD`, in a docs-only commit before the tag.
-- First release only, in that commit: `grep -rn "pending tag" README.md docs/`, and on each line it finds drop
-  "(pending tag)" or ", pending tag" and the "until it is published" sentence. The tarball ships README.md, so the
-  tagged commit's README must already read as released.
+- First release only, in the same commit, run
+  `grep -rn -e '(pending tag)' -e ', pending tag' README.md docs/ --exclude=releasing.md`. It finds only the lines
+  to fix, not this page's own mentions or a log's (for 0.1: README.md twice, usage.md, START-HERE.md and
+  roadmap.md). On each line it finds, drop "(pending tag)" or ", pending tag" and the "until it is published"
+  sentence. The tarball ships README.md, so the tagged commit's README must already read as released.
 - Release notes: `docs/release-0.1.md` for 0.1; the draft's notes are that page from "In one sentence" to the end
   of "Known limits" (not its draft banner, not the maintainer's list), with no `<...>` placeholder left. Keep the
   job's "SHA-256 of the tarball: …" and "Built from commit …" lines, each exactly once, and the draft's title:
   `publish.sh` reads all three and refuses without them.
-- main is green (CI and the post-merge suites) at the commit you tag.
+- main is green (CI and the post-merge suites) at the commit you tag. A PR's green `check` doesn't prove that for
+  its own head. It ran on GitHub's trial merge of the head into main as main was at the PR's last push
+  (`refs/pull/N/merge`), and main's protection doesn't require a PR to be up to date (`strict` is off). After main
+  moves, merge it into the branch and push, so that `check` runs on what will land.
 
 ## Checking and publishing the draft
 
@@ -115,9 +120,16 @@ If `--check` refuses, it says why:
 SHA-256 `2c19415bf329b30fa2e2805e9a0aa3d17321449b154010fa9241d67f7f31d245`). Extract `axon` from the draft's
 tarball and compare: `mkdir x && tar xzf axon-x86_64-linux.tar.gz -C x && sha256sum x/*/axon`. The tag is a
 docs-only descendant of the candidate, so the bytes should match. If they differ, the board lines in the notes
-say "measured on the candidate `<sha>`, not the release binary" before you publish.
+say "measured on the candidate `<sha>`, not the release binary" before you publish. The check needs only the
+SHA-256. The 0.1 candidate's artifact (14139947495) expires 2026-11-29 01:04 UTC. Its bytes are kept outside
+GitHub and outside `~/.cache`: the tarball and its `axon` are in `~/Jawz/backups/axon-rel01-rc-2c19415b/` on
+avante and on bella (release-0.1.md's banner).
 
-If any check fails, delete the draft and the tag, fix the problem on main, and tag again.
+If any check fails, delete the draft and the tag, fix the problem, and tag again. Fix it on top of the commit you
+tagged, so that the new tag carries the fix and nothing else. If that commit was main's tip and main hasn't moved,
+that means on main. Otherwise, fix it on a branch cut from the tagged commit (the draft's "Built from commit …"),
+never on main's tip, which would ship every PR main merged since then, unchecked. For 0.1.0 under option 1
+(release-0.1.md's banner) the fix always goes on a branch: main's tip has #274 and #280, which no board measured.
 
 5. **Publish: `scripts/release/publish.sh vX.Y.Z SHA256`**, with the SHA-256 written next to the results above.
    Not the web page's Publish button, and not a bare `gh release edit --draft=false`: neither checks anything.
@@ -156,5 +168,5 @@ If any check fails, delete the draft and the tag, fix the problem on main, and t
   `axon --version` must say so. Until then, install.sh's GitHub path has only run as far as the 404 of a
   missing release. The `latest` redirect to the asset, with `--proto-redir`, only runs once a release is
   published.
-- First release only: `grep -rn "pending tag" README.md docs/` finds nothing (it was dropped before the tag,
-  "Before the tag").
+- First release only: `grep -rn -e '(pending tag)' -e ', pending tag' README.md docs/ --exclude=releasing.md`
+  finds nothing (the wording was dropped before the tag, "Before the tag").
