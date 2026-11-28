@@ -56,10 +56,12 @@ The rules (#174), each on the median of the family's best counting tile:
 ## Result (MEASURED, job `1029-160204-d540`)
 
 - **Setup:** H100 80GB HBM3 SXM (RunPod), 700 W limit, 132 SMs, driver 595.91.07, NVRTC 13.2, kit
-  `a1-kit-1360c3b.tar`. The session took 49.5 s; the pod cost $0.53 (7 min).
+  `a1-kit-1360c3b.tar`. The session test took 48.25 s (job wall time 49.5 s); the pod cost $0.53 (7 min).
 - **Log:** [gate-logs `60fa096`][log].
 - **VALID.**
-  - Tolerance: 188 PASS, 0 FAIL.
+  - Tolerance: 185 checks PASS (85 bench cells, 100 ragged), 0 FAIL. `grep -c 'tol PASS'` gives 188 because the
+    RULE 1, RULE 2 and WIDE-N lines repeat the words; the one `tol FAIL` hit is the table legend. shady's review
+    counts the same 188 lines.
   - memcheck: 0 errors on all 6 sanitized stages, and every tiny and ragged stage reads `ok`.
   - All five kernels: 168 registers, 0 spill, 0 stack.
   - V3 scaling: 13.99 / 8.03 / 7.97 / 14.55 / 8.04, against bars of 9 / 4.5 / 4.5 / 9 / 4.5.
@@ -110,11 +112,11 @@ Median TMAC/s of real MACs; (x) = / gemmh2 of the same run; ~ = host-launch-sens
     without a word ([`a1_verdict.py:239`, `:256–258`][vpy]).
   - The battery's fake trace used the header the parser expects, so it never caught this.
 - **So the numbers are a burst:**
-  - about 7 s of bench (14 samples) in a 49-s session;
+  - about 7 s of bench (14 samples) in a 48-s session;
   - a cool die (28–29 °C), never above 185 W sampled;
   - L2-warm weights.
-  - SW power cap (0x4) was set in at least one sample, which at ≤ 185 W says the 500-ms samples don't resolve the
-    bursts.
+  - SW power cap (0x4) was set in at least one sample, which at ≤ 185 W suggests the 500-ms samples don't resolve
+    the bursts (with no clock column, the trace can't show what that sample coincided with).
 - **482 TMAC/s is an upper bound for a sustained serving GEMM, not a forecast.** The verdict stands: clocks were not
   a rule input, and no margin hinges on them (482 vs 350, 249 vs 230, 241 vs 180).
 
@@ -126,9 +128,12 @@ instead (MEASURED, its `A1 TOL` lines):
 - W4A16: 2.83e-4 to 3.05e-4 in every cell, flat in K and in range length. That is fp16 rounding of the weights
   (≈ 2⁻¹¹/√3), with no accumulation term.
 
-`A1_TOL_FP8` (0.1 / 0.5) was 28–70× looser than this, so nobody read the values.
+`A1_TOL_FP8` (0.1 / 0.5) was pre-registered loose for this reason (#174: "keeps ~14 bits, so this is a loose
+structural check"), 28–70× above what was measured. So a tol PASS says nothing about accumulation, no rule read the
+errors, and [the result comment][rc] quotes none. (Fable's #176 review said "nobody looked at the values"; his
+[#282 review][f282] withdrew it.)
 
-**The FP8 error follows the sm_89 law** ([fp8-weights.md §13][s13]): each e4m3 step cuts its terms, the incoming
+**The FP8 error matches the sm_89 law** ([fp8-weights.md §13][s13]): each e4m3 step cuts its terms, the incoming
 accumulator among them, about 13 bits below the largest. Fable's numpy model applies that rule to the probe's
 operand distribution, with the accumulator restarted at each split-K or stream-K range. No parameter is fitted:
 
@@ -159,12 +164,17 @@ All seven points agree within 6 %.
   - The nearest measured point for an FP8 kernel on that route is **W4A16 RS's 249, under rule 1's 350**. It is the
     same RS f16 instruction, at 55 % of its ceiling.
   - The RS form also needs one operand in smem as f16, so the activations need an f16 copy. Main's D2 layout keeps
-    `qa` as e4m3 bytes, which was fixed for the SS form.
+    `qa` as e4m3 bytes, which was fixed for the SS form. The copy is exact (e4m3 ⊂ f16); its cost is bytes, 2 per
+    activation where the SS form moves 1, not numerics.
 - **So "Track A OPEN (FP8 passed)" is true of the pre-registered rule and not shown at main's numerics.** The rule
   was applied honestly on 10-29: main's anchor was written after the run, and #190 landed on 11-04.
 
 **Limits of this finding:**
 - It is a model compared against the log at seven points, not an anchor run.
+- d540 can't locate the cut: it has no chain shorter than 256 K. "Inside the instruction" is sm_89's measurement
+  (§13's table). Fable's second check ([#282][f282]) leans the same way and is a model too: a variant that sums the
+  32 products exactly and cuts only at the accumulator carry misses the seven points by 9–39 % at 11 bits and 30–45 %
+  at 12, where the 13-bit rule is within 6 %. Every variant predicts a per-128 miss (2.5× to 29× over the anchor).
 - The operands are the probe's (log-uniform over 9 octaves); real weights differ in size, though not in kind.
 - The decisive test is `check_anchor` on an e4m3 wgmma kernel and an f16 one on an H100, and pods are paused.
 
@@ -225,6 +235,8 @@ read from the d540 log at [`60fa096`][log] or from the two reviews; the rel-rms 
 [blog]: https://github.com/HaseebKhalid1507/Axon/blob/1360c3b7c9bafdc9c180471702ba4def51f7273d/docs/log/2026-10-29-a1-fast-probe.md
 [log]: https://github.com/HaseebKhalid1507/Axon/blob/60fa096b8085e6f89a7cd60e295839fffa7b29c0/2026-10/a1probe-1360c3b-h100/1029-160204-d540.log
 [s13]: ../design/fp8-weights.md#13-sm_89-190-2026-11-04
+[rc]: https://github.com/HaseebKhalid1507/Axon/issues/174#issuecomment-6507198666
+[f282]: https://github.com/HaseebKhalid1507/Axon/pull/282#issuecomment-7246031549
 [sh]: https://github.com/HaseebKhalid1507/Axon/blob/1360c3b7c9bafdc9c180471702ba4def51f7273d/scripts/a1/a1_h100.sh#L66-L68
 [vpy]: https://github.com/HaseebKhalid1507/Axon/blob/1360c3b7c9bafdc9c180471702ba4def51f7273d/scripts/a1/a1_verdict.py#L228-L273
 [a1]: https://github.com/HaseebKhalid1507/Axon/tree/1360c3b7c9bafdc9c180471702ba4def51f7273d/scripts/a1

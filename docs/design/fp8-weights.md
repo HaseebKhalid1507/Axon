@@ -3,8 +3,9 @@
 **Status: accepted for CP1** (review shady 7/10 CHANGES on 89d53a9; lead rulings 2026-10-29, final, folded in below and
 pre-registered in §6). Plan: `beat-vllm-scope.md` §6 WP-A2; detail:
 `fp8-safetensors.md` §1.2, §2, §3.2–3.6, §3.8–3.9, Stage B (the "spec"). Why now: A1 on an H100 came back VALID with
-Track A OPEN (#174, job 1029-160204-d540). The FP8 wgmma GEMM ran 482 TMAC/s at gate nb 1024 (4.17× gemmh2) and
-split-K down ran 241 at nb 128. On main: the safetensors loader (#102) and `--numerics exact|fast` (#173, ADR
+Track A OPEN (#174, job 1029-160204-d540). The FP8 wgmma GEMM ran 482 TMAC/s at gate nb 1024 (4.17× gemmh2; on
+e4m3 wgmma accumulation: [§13](#13-sm_89-190-2026-11-04)) and split-K down ran 241 at nb 128. On main: the
+safetensors loader (#102) and `--numerics exact|fast` (#173, ADR
 [determinism-modes.md](determinism-modes.md)). Labels: CODE (main 452a7d4), MEASURED, ESTIMATED, OPINION.
 
 ## 1. Scope
@@ -23,8 +24,9 @@ needs a same-file exact net; the graded *reference* is the CPU fp8-ref (§6 B, r
 by construction, and the same path serves sm_61/sm_80 and fast mode below sm_89. (c) Its loss becomes a number
 (the spec's "fallback vs native") instead of an adjective. GGUF exact bits can't move (D4).
 **D2. Activations: e4m3 per TOKEN (ruling 3).** It matches the checkpoint's calibration (`input_activations.strategy
-token`), vLLM's `cutlass_scaled_mm`, and A1's single-epilogue kernel (482 TMAC/s): the scales factor out of K, so no
-promotion FMA. Mechanism: in a fast FP8 module, `quant_warp` (14 call sites, unchanged) also stores its 8 values as
+token`), vLLM's `cutlass_scaled_mm`, and A1's single-epilogue kernel (482 TMAC/s, on e4m3 wgmma:
+[§13](#13-sm_89-190-2026-11-04)): the scales factor out of K, so no promotion FMA. Mechanism: in a fast FP8 module,
+`quant_warp` (14 call sites, unchanged) also stores its 8 values as
 f32 (`xf`, masked to `e < n`: the K = 896 tail is half a 256-block); then `quant_f8_tok` (one CTA per token) takes
 `amax` over `e < n`, `s = __fdiv_rn(amax, 448)`, `q = cvt.rn.satfinite.e4m3x2.f32(__fdiv_rn(x, s))`, `s == 0 → q = 0`.
 **Layout (the A3 seam, fixed now):** `qa` u8 `[nb][K]` at each token's act row (stride `astride`, 16-B aligned: a TMA 2D
@@ -81,7 +83,8 @@ WP-A3 builds on A1's RS f16 kernel ([`probe_w4a16_t` at `1360c3b`](https://githu
 `cvt.rn.f16x2.e4m3x2` for `a1_dq4`), not on `probe_fp8n128_128x128`, whose SS e4m3 wgmma §13 rules out
 ([log](../log/2026-10-29-a1-fast-probe.md)). Its limits: K must be a multiple of 256 (no tail: the 0.5B's K 896 loses
 128), no bias / residual epilogue (no `gm_store`), and split-K is atomic (arrival order). The RS form also wants the
-activations as f16 in smem, not D2's e4m3 `qa`.
+activations as f16 in smem, not D2's e4m3 `qa`: an exact copy (e4m3 ⊂ f16), 2 bytes per activation where
+the SS form moves 1.
 Every FP8 launch calls `fast_launched()`; decode graphs count at capture (§6 B says where).
 
 ## 4. Routing and identity
@@ -275,10 +278,11 @@ ran them.
   A1's H100 log (1029-160204-d540, MEASURED) has sm_90a's e4m3 wgmma at 1.4e-3 to 3.6e-3 rel-rms and its f16
   wgmma flat at ~3e-4. The e4m3 values match this section's 13-bit rule within 6 % at seven points (ESTIMATED: a
   model compared against the log, not an anchor run; [log](../log/2026-10-29-a1-fast-probe.md)). **That per-128
-  promotion makes e4m3 wgmma Hopper's fast path is unsupported:** A1 never promoted inside a range, the cut is inside
-  the instruction, and the same model predicts per-128 still misses the anchor (about 3.5× at K 3584, 18× at K 896).
+  promotion makes e4m3 wgmma Hopper's fast path is unsupported:** A1 never promoted inside a range, and d540 has no
+  chain shorter than 256 K, so it can't locate the cut; on sm_89 the cut is inside the instruction (the table above).
+  The same model predicts per-128 still misses the anchor (about 3.5× at K 3584, 18× at K 896).
   WP-A3's first step is `check_anchor` on both forms on an H100; until then its route is the f16 one (§3's pointer),
-  whose measured ceiling is 454 TMAC/s.
+  whose measured ceiling is 454 TMAC/s (`a1_peak_f16_rs_n64`: one form, RS n64 at 2 WG/SM).
 - `NUMERICS_VERSION_FAST` 2 → 3: fast-mode bits change below sm_120 (identity.rs's rule;
   [lead ruling](https://github.com/HaseebKhalid1507/Axon/pull/191#issuecomment-6651890843):
   no waiver).
