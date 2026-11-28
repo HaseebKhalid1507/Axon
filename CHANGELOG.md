@@ -13,10 +13,10 @@ Nothing yet.
 The first version: the tree the `v0.1.0` tag names. That is main `1a1d751` (2026-11-17, #276's merge: everything
 merged to `main` from the start of the project, 2026-10-10, through #276) plus #270's docs and scripts. Its code
 (`src/`, Cargo, `.cargo`, the release workflow, `install.sh`) is the release candidate's, main `9f3630c`'s (#269):
-none of it changed after that commit. Nothing merged to `main` after `1a1d751` is in 0.1.0. #274 and #280 merged
-before #270 did, and main lists them under Unreleased. Release notes: [docs/release-0.1.md](docs/release-0.1.md).
-The entries after the first draft come first, newest first. The first draft's entries (through PR #113, main
-`aecc49d`, 2026-10-20) follow, under "Through #113".
+none of it changed after that commit. Nothing merged to `main` after `1a1d751` is in 0.1.0, even what merged before
+#270 did (#274 and #280 among it). Main lists those PRs under Unreleased. Release notes:
+[docs/release-0.1.md](docs/release-0.1.md). The entries after the first draft come first, newest first. The first
+draft's entries (through PR #113, main `aecc49d`, 2026-10-20) follow, under "Through #113".
 
 ### `AXON_SHARE_KV` read strictly; /slots `waiting` while a request runs alone; a server's start never exits its process (#267, #268, #269)
 - **`AXON_SHARE_KV` takes `0`, `1` or nothing** (#267, shady's SHOULD 2 on #228). `0` turns shared prefix KV pages
@@ -507,7 +507,8 @@ The entries after the first draft come first, newest first. The first draft's en
 - **sm_120 is unchanged.** Its cubin keeps the e4m3 mma: the code is the same, and the md5 gate against main is
   identical, FP8 `--numerics fast` included.
 - **H100 (sm_90) and sm_100 change too, unmeasured.** They are below sm_120, so FP8 fast-mode prefill takes the f16
-  path there as well, with new bits. No anchor, graded or speed run exists on either until the #176 probe.
+  path there as well, with new bits. No anchor, graded or speed run of that path exists on either. #176's H100
+  probe has no f16 FP8 kernel and no anchor, so it doesn't cover this path.
 - **Every fast-mode fingerprint changes once.** `NUMERICS_VERSION_FAST` 2 → 3, so `numerics=fast/1.2` becomes
   `fast/1.3` in every fast-mode identity, on every GPU (sm_120 too) and for GGUF models; their bits don't change.
   Exact-mode fingerprints don't change. A `chat --session` saved in fast mode carries `fast/1.2`, so it restores once
