@@ -40,6 +40,7 @@ Macs wait for a Mac (none for now, Haseeb 11-12). AMD stays out of scope. So doe
 |---|---|---|
 | Datacenter tier, vLLM-class serving (`--datacenter`, multi-tenant, H100 boards) | 1.8–3.8× behind vLLM / SGLang at C = 128 on an H100; closing it needs Hopper kernels, FP8 and tensor parallel on hardware not at hand | [results](results.md#serving-runpod-h100-sxm-main-c15c90e-2026-10-19), [log](log/2026-10-19-h100-showdown.md) |
 | H100 / Hopper exact GEMM | the upper-bound probe reached 224.8 TMAC/s against its 240 bar: shelved 10-26 by its own rule | [rejected](experiments-rejected.md#gpu-prefill-gemm), [log](log/2026-10-26-w4a8-probe.md) |
+| H100 / Hopper fast GEMM (A1, #174, #176) | passed its three bars on 10-29 (FP8 482 vs 350, W4A16 249 vs 230, split-K down 241 vs 180), but FP8's 482 is e4m3 wgmma accumulation (1.4e-3 to 3.6e-3 rel-rms on the H100, §13's 13-bit cut), which main excludes below sm_120; on the f16 route the ceiling is 454 and the nearest measured point 249, under 350. Shelved with FP8 fast mode and the datacenter tier on 11-12, not by its own rule | [log](log/2026-10-29-a1-fast-probe.md), [§13](design/fp8-weights.md#13-sm_89-190-2026-11-04) |
 | FP8 fast mode; **#194 closed** | on consumer cards it loses to Q4_K_M: 7B decode 32 tok/s against a 47–55 bar, top-1 95.9 % against 97 % (bella); it would pay only on an H100. FP8 checkpoints still load, exact as Q8_0 | [rejected](experiments-rejected.md#gpu-decode), [log](log/2026-10-30-fp8-weights.md) |
 | DeepSeek V3 / Kimi K2 scale | Kimi K2 has 1T parameters, ≈ 600 GB at Q4_K_M (ESTIMATED): multi-GPU pods, not a PC. `deepseek2` stays on main | [old plan][old-frontier] |
 | Gemma 3 prefill | 0.49× llama.cpp at pp2100 (4B 8,782 vs 17,920 tok/s, 4090), yet that reads a 2,100-token prompt in 0.24 s (ESTIMATED); gpt-oss's 0.27× is the loss users feel | [results](results.md#known-losses-and-gaps-as-of-3014eeb) |
@@ -122,7 +123,8 @@ The live list is `gh issue list` ([issues](https://github.com/HaseebKhalid1507/A
 - **gpt-oss / MoE:** #121 (the MoE-resident twins' hardening).
 - **No track:** #188 (shared pages C4: prefill once, join many), #189 (the replay harness's provenance), #217, #220,
   #184 (RAM checks: kills still land within ~48 MiB above a refusal edge), #115, #138, #110 (gemma3 CPU drift).
-- **Shelved by this direction:** #194 (closed), #174 and draft #176 (the H100 fast-GEMM probe), #165 (its rules).
+- **Shelved by this direction:** #194 (closed), #174 and #176 (the H100 fast-GEMM probe, recorded in
+  [log/2026-10-29-a1-fast-probe.md](log/2026-10-29-a1-fast-probe.md)), #165 (its rules).
 - **Tooling** (gates, pods, queue): [axon-devstack's issues](https://github.com/HaseebKhalid1507/axon-devstack/issues).
 - **Unscheduled ideas,** among others: batched speculative decoding v2 ([design](research/spec-gate-v2-20261024.md)),
   agent priority classes, GPU-error isolation and fault injection (one CUDA error kills every stream), the CPU
