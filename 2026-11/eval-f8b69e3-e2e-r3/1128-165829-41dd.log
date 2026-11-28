@@ -1,0 +1,86 @@
+[axon-run 16:58:29] submitted 1128-165829-41dd by /home/haseeb/.cache/axon-wt-evalfix: /usr/bin/bash resp_e2e.sh ./axon-87be6fb ./axon-f8b69e3 ./resp_e2e.py ./goal-request.json
+[axon-run 16:58:29] job 1128-165829-41dd -> jade: ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host jade --vram 0 --src /home/haseeb/.cache/axon-podjob/resp_e2e-6e1aa400dbe7 --env AXON_THREADS=1 --env RUST_TEST_THREADS=1 /usr/bin/bash resp_e2e.sh ./axon-87be6fb ./axon-f8b69e3 ./resp_e2e.py ./goal-request.json
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (004e62b55414962bc69b4a32) + source of /home/haseeb/.cache/axon-podjob/resp_e2e-6e1aa400dbe7
+
+sent 8,077,302 bytes  received 171 bytes  293,726.29 bytes/sec
+total size is 25,793,802  speedup is 3.19
+
+sent 168 bytes  received 35 bytes  81.20 bytes/sec
+total size is 89  speedup is 0.44
+axon-remote: job 20261128-165907-bash-753236 on jade (CPU-only)
+[axon-node 16:59:07] CPU-only job (GPU hidden, AXON_SKIP_GPU_TESTS=1)
+[axon-node 16:59:07] run bash (004e62b55414962bc69b4a32) as /home/haseeb/.cache/axon-podjob/resp_e2e-6e1aa400dbe7 on jade, AXON_THREADS=1 RUST_TEST_THREADS=1 AXON_READAHEAD=0
+[axon-node 16:59:07] memory cap (scope MemoryMax) 2897 MB = MemAvailable - 1536 MB; swap off for the job
+[axon-node 16:59:07] MemAvailable 4432 MB, load ['8.83', '12.87', '14.20']; nice -n 19 ionice -c3 taskset -c 0-7
+sha256 e918b10ed2c48d57d9fee74cf87dd8fcdc71bc050fa41f1f93a3bb5c2354c6a9  ./axon-87be6fb
+sha256 5535fa7fb06ffbf73a03fe24acf5def7366ea0564f05424871f956f789d63076  ./axon-f8b69e3
+sha256 1e941c10b9ab8bccdc36cd3efe620fcee54fff6f8d3429e1e1e677484d95f2fb  ./resp_e2e.py
+sha256 cf8ee076f17592ed3d79c9c140de2207c35f932002f30e20033cb8c5769dafa9  ./goal-request.json
+resp_e2e base=./axon-87be6fb cand=./axon-f8b69e3 wire=41358 bytes, model 'qwen2.5-7b' (W1 sends 41391 with model 'qwen2.5-0.5b-q4_k_m': 3 kept from the start, 41324 from the end) models=['qwen2.5-0.5b-q4_k_m.gguf', 'Qwen3-0.6B-Q8_0.gguf', 'Llama-3.2-1B-Instruct-Q4_K_M.gguf']
+qwen2.5-0.5b-q4_k_m.gguf           base serves model id 'qwen2.5-0.5b-q4_k_m'
+qwen2.5-0.5b-q4_k_m.gguf           cand serves model id 'qwen2.5-0.5b-q4_k_m'
+qwen2.5-0.5b-q4_k_m.gguf           A1 tools, no history       OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A2 call + output           OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A3 output w/ codex fields  OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A4 two calls, parts        OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A4b one call, parts        OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A5 call + output, stream   OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A6 instructions, no tools  OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+qwen2.5-0.5b-q4_k_m.gguf           A8 store, first            OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           A8 store, continued        OK    status 200/200
+qwen2.5-0.5b-q4_k_m.gguf           B1 codex goal              OK    status 400/200  = chat twin (prompt 303 tok, 19 out)
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+qwen2.5-0.5b-q4_k_m.gguf           B2 codex goal, no id       OK    status 400/200  = chat twin (prompt 303 tok, 19 out)
+qwen2.5-0.5b-q4_k_m.gguf           B3 codex goal, stream      OK    status 400/200  response.completed = whole (status completed)
+qwen2.5-0.5b-q4_k_m.gguf           B5 call_id twin            OK    status 200/200, cand's B1 200  main's twin = cand's twin = cand's goal (B1)
+qwen2.5-0.5b-q4_k_m.gguf           B5 call_id twin, stream    OK    status 200/200, cand's B3 200  main's twin = cand's twin = cand's goal (B3)
+qwen2.5-0.5b-q4_k_m.gguf           B4 goal stored, continued  OK    stored 400/200, continued -/200
+qwen2.5-0.5b-q4_k_m.gguf           W1 codex's wire request    OK    status 400/200  base: a function_call_output item needs a 'call_id' string  cand: 6580 prompt tokens, output ['message']
+qwen2.5-0.5b-q4_k_m.gguf           C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+Qwen3-0.6B-Q8_0.gguf               base serves model id 'Qwen3-0.6B-Q8_0'
+Qwen3-0.6B-Q8_0.gguf               cand serves model id 'Qwen3-0.6B-Q8_0'
+Qwen3-0.6B-Q8_0.gguf               A1 tools, no history       OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A2 call + output           OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A3 output w/ codex fields  OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A4 two calls, parts        OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A4b one call, parts        OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A5 call + output, stream   OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A6 instructions, no tools  OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+Qwen3-0.6B-Q8_0.gguf               A8 store, first            OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               A8 store, continued        OK    status 200/200
+Qwen3-0.6B-Q8_0.gguf               B1 codex goal              OK    status 400/200  = chat twin (prompt 278 tok, 40 out)
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+Qwen3-0.6B-Q8_0.gguf               B2 codex goal, no id       OK    status 400/200  = chat twin (prompt 278 tok, 40 out)
+Qwen3-0.6B-Q8_0.gguf               B3 codex goal, stream      OK    status 400/200  response.incomplete = whole (status incomplete)
+Qwen3-0.6B-Q8_0.gguf               B5 call_id twin            OK    status 200/200, cand's B1 200  main's twin = cand's twin = cand's goal (B1)
+Qwen3-0.6B-Q8_0.gguf               B5 call_id twin, stream    OK    status 200/200, cand's B3 200  main's twin = cand's twin = cand's goal (B3)
+Qwen3-0.6B-Q8_0.gguf               B4 goal stored, continued  OK    stored 400/200, continued -/200
+Qwen3-0.6B-Q8_0.gguf               C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  base serves model id 'Llama-3.2-1B-Instruct-Q4_K_M'
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  cand serves model id 'Llama-3.2-1B-Instruct-Q4_K_M'
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A1 tools, no history       OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A2 call + output           OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A3 output w/ codex fields  OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A4 two calls, parts        OK    status 400/400  the template's refusal, the same body on both: Llama 3.1 takes one tool call per assistant message
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A4b one call, parts        OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A5 call + output, stream   OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A6 instructions, no tools  OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A7 output w/o call_id+name 400 OK    status 400/400  ('invalid_request_error', 'input', None); cand: a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A8 store, first            OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  A8 store, continued        OK    status 200/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B1 codex goal              OK    status 400/200  = chat twin (prompt 329 tok, 23 out)
+    base: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string", 'param': 'input', 'type': 'invalid_request_error'}}
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B2 codex goal, no id       OK    status 400/200  = chat twin (prompt 329 tok, 23 out)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B3 codex goal, stream      OK    status 400/200  response.completed = whole (status completed)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B5 call_id twin            OK    status 200/200, cand's B1 200  main's twin = cand's twin = cand's goal (B1)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B5 call_id twin, stream    OK    status 200/200, cand's B3 200  main's twin = cand's twin = cand's goal (B3)
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  B4 goal stored, continued  OK    stored 400/200, continued -/200
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  C1 goal w/o name 400       OK    status 400/400  cand: {'error': {'code': None, 'message': "a function_call_output item needs a 'call_id' string (or a 'name', for an output that answers no call)", 'param': 'input', 
+RESP-E2E PASS (0 failures, W1 OK)
+[axon-node 17:22:24] exit 0 after 1396.4s; lowest MemAvailable seen 3438 MB
+[axon-node 17:22:24] peak RSS 1125 MB (job process tree PSS, 2 s samples x692)
+[axon-run 17:22:25] exit 0 after 1435.9s (host jade)
+[axon-run 17:22:28] EXPECT ok: output matches /^RESP-E2E PASS .0 failures, W1 OK./
