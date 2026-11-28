@@ -58,17 +58,28 @@ code, and the merge didn't change it.
 |---|---|---|
 | build: release bin, release and debug-assertion test bins (rustc, lib layout) | OK | bella `~/.cache/axon-eval/logs/buildall-f8b69e3.log` |
 | clippy `-D warnings` (lib, tests, bin), rustfmt | clean | same log |
-| `serve::` + `cli::`, debug-assertion build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | PENDING | 1118-042944-671c |
-| `serve::` + `cli::`, release build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | PENDING | 1118-042945-4905 |
+| `serve::` + `cli::`, debug-assertion build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | **PASS**: 226 passed, 0 failed, 5 ignored (3,544 s) | 1118-042944-671c |
+| `serve::` + `cli::`, release build (jade, CPU; `AXON_SKIP_FP8_MODEL_TESTS=1`) | **PASS**: 226 passed, 0 failed, 5 ignored (1,248 s) | 1118-042945-4905 |
 | `serve::tests::serve_gauges_settle_back_to_back` alone, 5 runs, debug-assertion build (`repeat.sh`, jade, CPU) | **PASS** 5/5, 29–32 s each, load average 1.3–6.7 | 1118-042940-a7c5 |
-| codex over the wire, codex pinned to 0.169.0 (bella, CPU, no model); its capture is what W1 replays | PENDING (bella held) | 1117-104504-ed9d |
-| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required** (jade, CPU, 3 models) | PENDING | submitted by `after_wire.sh` only if ed9d passes, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'` (gatewatch `eval-f8b69e3-e2e`) |
+| codex over the wire, codex pinned to 0.169.0 (bella, CPU, no model) | dropped while queued on 11-28: it never started (bella held), and 67b4's capture replaces it (below) | 1117-104504-ed9d |
+| `/v1/responses` e2e differential, main 87be6fb vs f8b69e3, **W1 required**, W1 = 67b4's capture (jade, CPU, 3 models) | submitted on 11-28; the lead merges only after it passes (its result is in the PR body) | 1128-160733-bf33 (`eval-f8b69e3-resp-e2e-w1`, `--expect '^RESP-E2E PASS .0 failures, W1 OK.'`, gatewatch `eval-f8b69e3-e2e`) |
 | mutants M1–M5, the candidate as control (`mutants.sh`, jade, CPU) | PASS at 23337f4; stands, since `responses.rs` and its tests are unchanged by the merge | 1117-192847-a771 |
 | md5 of `gen` | not run: `gen` never reaches `responses.rs` | |
 
 Gatewatch `eval-f8b69e3-gates` covers the targeted runs and the 5 runs. The wire check is still the job from before
 both merges: it runs codex against a stub, with no Axon binary in it. Before queueing, on bella: the debug-assertion
 build passed `serve::responses::`, `serve::tests::switches_` and `cli::tests::serve_help` (12 passed, fixture-only).
+
+**W1 replays 67b4's capture, not ed9d's** (11-28, after Fable's ruling below). ed9d, the wire check rerun with codex
+pinned to 0.169.0, sat unplaced behind bella's hold from 11-17 on, and the e2e was chained to it. It would only have
+captured the same request again. `codex_wire.py` v1 (sha256 `a9fca0e6…`, the one 67b4 ran) differs from the pinned
+script by the pin and its docstring alone, and 67b4's log names `codex codex-cli 0.169.0`, so 67b4 meets the pin.
+`after_wire.sh 1117-100614-67b4 ~/.cache/axon-eval/wire-43efbb3 87be6fb f8b69e3` therefore submitted the e2e from
+67b4's WIRE PASS, the way 0b4d was submitted on 11-17, and ed9d was dropped. The capture is bella
+`~/.cache/axon-eval/wire-43efbb3/goal-request.json`, 41,498 B, sha256
+`cf8ee076f17592ed3d79c9c140de2207c35f932002f30e20033cb8c5769dafa9`. The copies staged for the job hash the same as
+the eval scratch's: the capture, `resp_e2e.py`, `resp_e2e.sh` (axon-podjob's `.podjob/` copy) and both binaries
+(sha256s in the PR body). The e2e runs on jade's CPU, so bella's hold doesn't hold it up.
 
 **Why `serve_gauges_settle_back_to_back` runs 5 more times.** At 23337f4, debug-assertion shard 1 (e344) failed this one
 test, 429 passed and 1 failed, with `EOF in head` (`read_resp`, tests.rs:132), after 3 h 08 min on a loaded jade.
@@ -97,7 +108,7 @@ conflicted, `responses.rs` exactly 43efbb3's):
 |---|---|---|
 | build, clippy `-D warnings`, rustfmt | OK, clean | bella `~/.cache/axon-eval/logs/buildall-43efbb3.log` |
 | targeted, debug-assertion build at c559c64: `serve::responses::`, `serve::tools::`, `serve::template_tests::`, `serve::api::` (jade, CPU) | 44 passed | 1117-093156-5057 |
-| codex over the wire, before the version pin | PASS: request 2 carries `name` `goal_objective` and no `call_id` | 1117-100614-67b4 |
+| codex over the wire, before the version pin | PASS: request 2 carries `name` `goal_objective` and no `call_id`. Its codex was 0.169.0 (its log), and since 11-28 its capture is W1's request (above) | 1117-100614-67b4 |
 | mutants M1–M5 | M1–M5 all killed; the job FAILED on its harness (below) | 1117-101610-fcdd |
 | suites and the e2e | superseded by the merge, never finished (below) | |
 
@@ -190,13 +201,29 @@ shady 9/10 SHIP on 2349d37 ([comment 6952843291](https://github.com/HaseebKhalid
 scripts and docs only, the code still 43efbb3 (its queued suites and mutants kept):
 - **SHOULD, fixed.** The e2e gate needs W1 (above). 1117-103536-0b4d, submitted with W1 but by the old scripts, was
   dropped while queued.
-- **NITs.** W1 sends codex's bytes (above). `codex_wire.py` pins codex 0.169.0, so the wire check runs again (ed9d),
-  and its docstring says it scans every request. CHANGELOG entry.
+- **NITs.** W1 sends codex's bytes (above). `codex_wire.py` pins codex 0.169.0, so the wire check runs again (ed9d;
+  dropped on 11-28 for 67b4's capture, above), and its docstring says it scans every request. CHANGELOG entry.
+
+shady 9/10 SHIP on 9af6df6 ([comment 6965259162](https://github.com/HaseebKhalid1507/Axon/pull/278#issuecomment-6965259162))
+and on 4fe1e11 ([comment 6974658954](https://github.com/HaseebKhalid1507/Axon/pull/278#issuecomment-6974658954)),
+verify-only passes on the two merges of main. SHOULD (a follow-up): on `EOF in head`, `serve_gauges_settle_back_to_back`
+should say how long its `/metrics` connection sat idle, so the next failure tells a load flake from a server bug.
+
+Fable 9/10 SHIP, second-family, on 4fe1e11 ([comment 7245752949](https://github.com/HaseebKhalid1507/Axon/pull/278#issuecomment-7245752949)).
+No MUST.
+- **Ruling: the W1 e2e isn't needed before merge.** Fable traced 67b4's captured request through `parse()`: its seven
+  items land in main's arms except the last, the goal, which lands in the new arm. Every body the PR newly accepts
+  gives a `GenReq` that main already builds for the same item with a `call_id`. W1 is confirmation, not a gate, and
+  it isn't blocked by bella either: the e2e runs on jade. So it was run anyway, from 67b4's capture (above).
+- **SHOULD 1 and 2, in #281** (tests only): a unit fixture of the capture's request shape, and a unit test of a
+  stored goal continued by `previous_response_id`.
+- **SHOULD 3, fixed here.** This log's and the PR body's rows still said PENDING for 671c and 4905, which had passed.
 
 ## Results
-PENDING: the targeted regate, the 5 runs, the wire check and the e2e at f8b69e3 (gatewatch `eval-f8b69e3-gates`; the
-e2e's `eval-f8b69e3-e2e`). At 23337f4 every gate that ran passed except one debug-assertion test, which the 5 runs
-are for. Not a performance change: no pp/tg numbers apply.
+At f8b69e3 the targeted regate passed (671c and 4905, 226 passed and 0 failed in each build), and so did the 5 runs
+(a7c5). The e2e with W1 from 67b4's capture (1128-160733-bf33, gatewatch `eval-f8b69e3-e2e`) was submitted on
+11-28, and the lead merges only after it passes. At 23337f4 every gate that ran passed except one debug-assertion
+test, which the 5 runs were for. Not a performance change: no pp/tg numbers apply.
 
 ## What didn't work / not done
 - Harmony (gpt-oss) still refuses a tool message with no assistant call before it, from either API. llama.cpp's
