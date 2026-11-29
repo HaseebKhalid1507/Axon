@@ -1,0 +1,31 @@
+[axon-run 15:53:23] submitted 1128-155323-041c by /home/haseeb/.cache/axon-wt-oss: /usr/bin/bash oss-md5.sh ./axon-main-87be6fb ./axon-eea9d92
+[axon-run 15:02:06] scope axon-job-1128-155323-041c-1795982526.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 15612 MB): an OOM here kills only this job
+[axon-run 15:02:06] job 1128-155323-041c -> bella: systemd-run --user --scope --quiet --unit=axon-job-1128-155323-041c-1795982526 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash oss-md5.sh ./axon-main-87be6fb ./axon-eea9d92
+axon-q 15:02:06 start slot 16-23: /usr/bin/bash oss-md5.sh ./axon-main-87be6fb ./axon-eea9d92
+M out /home/haseeb/.cache/axon-oss/results/md5-1129-1502
+M host parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 12227 MiB
+M threads 8; base e918b10ed2c48d57 cand d2d3851fe940be09
+M	base	p1	1901c14ba2b8	rc=0	0 resident	tok=64	gen=257B
+M	base	p2	c5a1e04f3462	rc=0	0 resident	tok=64	gen=145B
+M	base	p3	55f41f33139d	rc=0	0 resident	tok=64	gen=257B
+M	base	p4	c787e5e8e666	rc=0	0 resident	tok=64	gen=229B
+M	base	p5	b65abf09d335	rc=0	0 resident	tok=64	gen=238B
+M	c0	p1	1901c14ba2b8	rc=0	0 resident	tok=64	gen=257B
+M	c0	p2	c5a1e04f3462	rc=0	0 resident	tok=64	gen=145B
+M	c0	p3	55f41f33139d	rc=0	0 resident	tok=64	gen=257B
+M	c0	p4	c787e5e8e666	rc=0	0 resident	tok=64	gen=229B
+M	c0	p5	b65abf09d335	rc=0	0 resident	tok=64	gen=238B
+M	a8k	p1	1901c14ba2b8	rc=0	16 of 24 expert layers resident	tok=64	gen=257B
+M	a8k	p2	c5a1e04f3462	rc=0	16 of 24 expert layers resident	tok=64	gen=145B
+M	a8k	p3	55f41f33139d	rc=0	16 of 24 expert layers resident	tok=64	gen=257B
+M	a8k	p4	c787e5e8e666	rc=0	16 of 24 expert layers resident	tok=64	gen=229B
+M	a8k	p5	b65abf09d335	rc=0	16 of 24 expert layers resident	tok=64	gen=238B
+M	a32k	p1	1901c14ba2b8	rc=0	14 of 24 expert layers resident	tok=64	gen=257B
+M	a32k	p2	c5a1e04f3462	rc=0	14 of 24 expert layers resident	tok=64	gen=145B
+M	a32k	p3	55f41f33139d	rc=0	14 of 24 expert layers resident	tok=64	gen=257B
+M	a32k	p4	c787e5e8e666	rc=0	14 of 24 expert layers resident	tok=64	gen=229B
+M	a32k	p5	b65abf09d335	rc=0	14 of 24 expert layers resident	tok=64	gen=238B
+M SUMMARY 0 of 15 cand rows differ from base; 0 nonzero rc; 0 auto rows with nothing resident; 0 rows generated nothing
+M DONE
+[axon-run 15:07:02] exit 0 after 296.4s (host bella)
+[axon-run 15:07:04] EXPECT ok: output matches /M DONE/
