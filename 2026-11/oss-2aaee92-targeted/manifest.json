@@ -1,0 +1,49 @@
+{
+ "label": "oss-2aaee92-targeted",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1129-185239-1baf",
+   "name": "oss-2aaee92-dbg-serve-cli",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "CPU only (bella; GPU hidden)",
+   "driver": "620.70.06",
+   "sha": "2aaee92",
+   "binary": "axon-test-dbg-2aaee92",
+   "started": 1795996359.2241454,
+   "ended": 1795996495.839421,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "cf9299fa61ded527aa9fdbcc0ecd7812cc2ea90fe2b98490e15c0aa7275b9f7c",
+   "log_bytes": 14659
+  },
+  {
+   "job": "1129-185239-d8db",
+   "name": "oss-2aaee92-rel-serve-cli",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "CPU only (bella; GPU hidden)",
+   "driver": "620.70.06",
+   "sha": "2aaee92",
+   "binary": "axon-test-2aaee92",
+   "started": 1795996453.5330036,
+   "ended": 1795996574.8704898,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "e0bbe5f2958dfc7a06b45df98baf5f7edfe9ff79a39a7592b09d5c48c807ce48",
+   "log_bytes": 14724
+  }
+ ],
+ "redactions": {},
+ "published": "2026-11-29 18:56:17 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
