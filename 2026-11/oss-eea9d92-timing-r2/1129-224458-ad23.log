@@ -1,0 +1,162 @@
+[axon-run 22:44:58] submitted 1129-224458-ad23 by /home/haseeb/.cache/axon-wt-oss: /usr/bin/bash oss-b-bella.sh ./axon-94b6f09 ./axon-eea9d92 ./axon-test-eea9d92 ./axon-test-dbg-eea9d92
+[axon-run 22:49:58] scope axon-job-1129-224458-ad23-1796010598.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 15612 MB): an OOM here kills only this job
+[axon-run 22:49:58] job 1129-224458-ad23 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1129-224458-ad23-1796010598 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q gpu /usr/bin/bash oss-b-bella.sh ./axon-94b6f09 ./axon-eea9d92 ./axon-test-eea9d92 ./axon-test-dbg-eea9d92
+B out /home/haseeb/.cache/axon-oss/results/b-bella-1129-2249
+B host parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 12227 MiB, [N/A], 3090 MHz
+B pcie 5, 5, 8, 16
+B cpu Intel(R) Core(TM) Ultra 9 275HX nproc 24 mem 30 GB, avail 15 GB
+B threads 16; base e2193e8739842024 cand d2d3851fe940be09
+B s0 test moe::oss_s0_tests::oss_s0_h2d ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+B s0 s0 h2d: layer 12, 3 tensors, 423014400 bytes (403.4 MiB), prefault 11.0 ms (sum 12095582)
+B s0 S0-H2D	pageable (mapping as is)	median 13.77 GB/s	[13.23-15.92]	30.73 ms	(7 reps)
+B s0 S0-H2D	pinned staging: host memcpy (pool) only	median 25.09 GB/s	[23.67-27.32]	16.86 ms	(7 reps)
+B s0 S0-H2D	pinned staging: H2D copy only	median 26.93 GB/s	[25.17-28.66]	15.71 ms	(7 reps)
+B s0 S0-H2D	pinned staging: memcpy then copy (serial)	median 13.02 GB/s	[12.64-13.59]	32.49 ms	(7 reps)
+B s0 S0-H2D	registered mapping	REFUSED: cuMemHostRegister: CUDA_ERROR_NOT_SUPPORTED: operation not supported
+B s0 test moe::oss_s0_tests::oss_s0_vram ... S0-VRAM	device NVIDIA GeForce RTX 5070 Ti Laptop GPU (11834 MiB total, 10065 free before), one expert layer 403.4 MiB
+B s0 S0-VRAM	ctx 8192	weights 1840 MiB (weight_bytes 1819), cache + batch scratch (max 1152) 514, MoeBufs 28, ResBufs at 1152 223, headroom 512; free after 7683 -> 6948 for experts = 17 layers of 403.4 MiB
+B s0 S0-VRAM	ctx 32768	weights 1832 MiB (weight_bytes 1819), cache + batch scratch (max 1152) 1666, MoeBufs 28, ResBufs at 1152 223, headroom 512; free after 6531 -> 5796 for experts = 14 layers of 403.4 MiB
+B s0 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1015 filtered out; finished in 1.94s
+B s0 rc 0
+B warm-up rc 0
+B warm-up cand rc 0 moe:         attention + router on the GPU (1.78 GiB, ctx 4096), 32 experts x 7 layers on the CPU (top-4); 17 of 24 expert layers resident on the GPU (6.74 GiB), kv f16 
+B profile rc 0
+B PROF pp512 [moe profile] per step (ms): gpu 54.725, down 5.313, in 0.002, experts 2265.497, up 0.323, 24 layers
+B PROF pp512 [moe profile] pass of 509 tokens (ms): wall 2329.173, gpu segments 54.725, round trips 2271.135 (experts 2265.497: 97.3 % of the pass), rest 3.314
+B PROF pp512 prompt eval: 509 tok in 2.33s (218.52 tok/s)
+[axon-run 22:50:30] FOREIGN_GPU sample max=8% mean=3.5% n=6 (Xorg 1129143 4%, picom 551269 1%)
+[axon-run 22:51:03] FOREIGN_GPU sample max=9% mean=4.2% n=6 (Xorg 1129143 2%, picom 551269 1%)
+[axon-run 22:51:36] FOREIGN_GPU sample max=10% mean=6.3% n=6 (picom 551269 3%, Xorg 1129143 3%)
+B rel test cuda::qwen2::experts::oss_twin_tests::cuda_experts_oss_match_cpu ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+B rel gpt-oss-20b layer 0 nb 1: 2880 outputs equal the CPU
+B rel gpt-oss-20b layer 0 nb 7: 20160 outputs equal the CPU
+B rel gpt-oss-20b layer 0 nb 48: 138240 outputs equal the CPU
+B rel gpt-oss-20b layer 0 nb 129: 371520 outputs equal the CPU
+B rel gpt-oss-20b layer 0 nb 1152: 3317760 outputs equal the CPU
+B rel gpt-oss-20b layer 1 nb 1: 2880 outputs equal the CPU
+B rel gpt-oss-20b layer 1 nb 7: 20160 outputs equal the CPU
+B rel gpt-oss-20b layer 1 nb 48: 138240 outputs equal the CPU
+B rel gpt-oss-20b layer 1 nb 129: 371520 outputs equal the CPU
+B rel gpt-oss-20b layer 1 nb 1152: 3317760 outputs equal the CPU
+B rel gpt-oss-20b layer 12 nb 1: 2880 outputs equal the CPU
+B rel gpt-oss-20b layer 12 nb 7: 20160 outputs equal the CPU
+B rel gpt-oss-20b layer 12 nb 48: 138240 outputs equal the CPU
+B rel gpt-oss-20b layer 12 nb 129: 371520 outputs equal the CPU
+B rel gpt-oss-20b layer 12 nb 1152: 3317760 outputs equal the CPU
+B rel gpt-oss-20b layer 23 nb 1: 2880 outputs equal the CPU
+B rel gpt-oss-20b layer 23 nb 7: 20160 outputs equal the CPU
+B rel gpt-oss-20b layer 23 nb 48: 138240 outputs equal the CPU
+B rel gpt-oss-20b layer 23 nb 129: 371520 outputs equal the CPU
+B rel gpt-oss-20b layer 23 nb 1152: 3317760 outputs equal the CPU
+B rel test moe::oss_tests::oss_gpu_contract_model ... ok
+B rel test moe::ossres_tests::oss_resident_model_bits ... gpt-oss N(0): attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4); resident [], 8224 MiB free after placement: bits equal, contract holds
+B rel gpt-oss N(6): attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 18 layers on the CPU (top-4); 6 of 24 expert layers resident on the GPU (2.38 GiB); resident [0, 1, 2, 3, 4, 5], 5738 MiB free after placement: bits equal, contract holds
+B rel gpt-oss Auto: attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB); resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], 756 MiB free after placement: bits equal, contract holds
+B rel test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1014 filtered out; finished in 118.86s
+B rel rc 0
+[axon-run 22:52:08] FOREIGN_GPU sample max=16% mean=6.7% n=6 (Xorg 1129143 12%, picom 551269 4%)
+[axon-run 22:52:41] FOREIGN_GPU sample max=13% mean=6.3% n=6 (picom 551269 10%)
+[axon-run 22:53:14] FOREIGN_GPU sample max=10% mean=4.2% n=6 (picom 551269 2%)
+[axon-run 22:53:47] FOREIGN_GPU sample max=8% mean=3.0% n=6
+[axon-run 22:54:19] FOREIGN_GPU sample max=9% mean=5.0% n=6 (Xorg 1129143 5%, picom 551269 4%)
+B dbg test cuda::qwen2::experts::oss_twin_tests::cuda_experts_oss_match_cpu ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+B dbg gpt-oss-20b layer 0 nb 1: 2880 outputs equal the CPU
+B dbg gpt-oss-20b layer 0 nb 7: 20160 outputs equal the CPU
+B dbg gpt-oss-20b layer 0 nb 48: 138240 outputs equal the CPU
+B dbg gpt-oss-20b layer 0 nb 129: 371520 outputs equal the CPU
+B dbg gpt-oss-20b layer 0 nb 1152: 3317760 outputs equal the CPU
+B dbg gpt-oss-20b layer 1 nb 1: 2880 outputs equal the CPU
+B dbg gpt-oss-20b layer 1 nb 7: 20160 outputs equal the CPU
+B dbg gpt-oss-20b layer 1 nb 48: 138240 outputs equal the CPU
+B dbg gpt-oss-20b layer 1 nb 129: 371520 outputs equal the CPU
+B dbg gpt-oss-20b layer 1 nb 1152: 3317760 outputs equal the CPU
+B dbg gpt-oss-20b layer 12 nb 1: 2880 outputs equal the CPU
+B dbg gpt-oss-20b layer 12 nb 7: 20160 outputs equal the CPU
+B dbg gpt-oss-20b layer 12 nb 48: 138240 outputs equal the CPU
+B dbg gpt-oss-20b layer 12 nb 129: 371520 outputs equal the CPU
+B dbg gpt-oss-20b layer 12 nb 1152: 3317760 outputs equal the CPU
+B dbg gpt-oss-20b layer 23 nb 1: 2880 outputs equal the CPU
+B dbg gpt-oss-20b layer 23 nb 7: 20160 outputs equal the CPU
+B dbg gpt-oss-20b layer 23 nb 48: 138240 outputs equal the CPU
+B dbg gpt-oss-20b layer 23 nb 129: 371520 outputs equal the CPU
+B dbg gpt-oss-20b layer 23 nb 1152: 3317760 outputs equal the CPU
+B dbg test moe::oss_tests::oss_gpu_contract_model ... ok
+B dbg test moe::ossres_tests::oss_resident_model_bits ... gpt-oss N(0): attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4); resident [], 8224 MiB free after placement: bits equal, contract holds
+B dbg gpt-oss N(6): attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 18 layers on the CPU (top-4); 6 of 24 expert layers resident on the GPU (2.38 GiB); resident [0, 1, 2, 3, 4, 5], 5750 MiB free after placement: bits equal, contract holds
+B dbg gpt-oss Auto: attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB); resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], 764 MiB free after placement: bits equal, contract holds
+B dbg test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1014 filtered out; finished in 147.07s
+B dbg rc 0
+B VRAM n=0 rc 0; before (free, used MiB): 10249, 1586; 
+B VRAM n=6 rc 0; before (free, used MiB): 10243, 1592; 6 of 24 expert layers resident on the GPU (2.38 GiB)
+[axon-run 22:54:52] FOREIGN_GPU sample max=25% mean=7.7% n=6 (Xorg 1129143 5%, picom 551269 2%)
+B VRAM n=12 rc 0; before (free, used MiB): 10243, 1592; 12 of 24 expert layers resident on the GPU (4.76 GiB)
+B VRAM n=0: 40 samples with the process; used MiB max 2346, steady 2346 (the mode of the last 20 samples, 20 of them); GPU free before 10249, min during 7889, taken 2360 MiB
+B VRAM n=6: 35 samples with the process; used MiB max 5066, steady 5066 (the mode of the last 18 samples, 18 of them); GPU free before 10243, min during 5169, taken 5074 MiB
+B VRAM n=12: 31 samples with the process; used MiB max 7556, steady 7556 (the mode of the last 16 samples, 16 of them); GPU free before 10243, min during 2679, taken 7564 MiB
+B VRAM per layer (P12 - P6) / 6 = 415.00 MiB; plan (buffer lengths) 406.05; 2 MiB pages: 415.05 (qs + e8m0), 420.00 (and the biases)
+B VRAM P6 - P0 = 2720 MiB (6 layers + ResBufs, planned 6 x 406.05 + ResBufs)
+B	r1	base	tg128	34.94	rc=0	md5=424e0bf138dc	0 resident
+B	r1	base	pp512	149.65	rc=0	md5=6bd3fba479d4	0 resident
+[axon-run 22:55:25] FOREIGN_GPU sample max=13% mean=7.8% n=6 (Xorg 1129143 9%, picom 551269 3%)
+B	r1	base	pp2100	151.96	rc=0	md5=a8f217ae914b	0 resident
+B	r1	c0	tg128	37.27	rc=0	md5=424e0bf138dc	0 resident
+B	r1	c0	pp512	153.65	rc=0	md5=f12233b555ac	0 resident
+[axon-run 22:55:57] FOREIGN_GPU sample max=12% mean=9.8% n=6 (picom 551269 5%, zen-bin 745529 3%, Xorg 1129143 3%)
+B	r1	c0	pp2100	150.53	rc=0	md5=da741898bc08	0 resident
+B	r1	a32k	tg128	67.08	rc=0	md5=424e0bf138dc	14 of 24 expert layers resident
+B	r1	a32k	pp512	338.21	rc=0	md5=405075dd304f	14 of 24 expert layers resident
+B	r1	a32k	pp2100	326.21	rc=0	md5=9961482323fd	14 of 24 expert layers resident
+B	r1	a8k	tg128	84.16	rc=0	md5=424e0bf138dc	17 of 24 expert layers resident
+B	r1	a8k	pp512	452.96	rc=0	md5=3840e5cf494a	17 of 24 expert layers resident
+[axon-run 22:56:29] FOREIGN_GPU sample max=27% mean=14.2% n=6 (Xorg 1129143 12%, picom 551269 3%, synaps-desktop- 3485054 1%)
+B	r1	a8k	pp2100	449.93	rc=0	md5=ce50f3283e84	17 of 24 expert layers resident
+B	r2	c0	tg128	38.49	rc=0	md5=424e0bf138dc	0 resident
+B	r2	c0	pp512	155.67	rc=0	md5=ccbc3d1241f2	0 resident
+[axon-run 22:57:01] FOREIGN_GPU sample max=16% mean=9.8% n=6 (Xorg 1129143 8%, picom 551269 2%)
+B	r2	c0	pp2100	152.62	rc=0	md5=d223d412aacd	0 resident
+B	r2	a32k	tg128	70.12	rc=0	md5=424e0bf138dc	14 of 24 expert layers resident
+B	r2	a32k	pp512	337.37	rc=0	md5=d097c951b083	14 of 24 expert layers resident
+B	r2	a32k	pp2100	335.87	rc=0	md5=511c227c52fd	14 of 24 expert layers resident
+B	r2	a8k	tg128	84.05	rc=0	md5=424e0bf138dc	17 of 24 expert layers resident
+B	r2	a8k	pp512	459.36	rc=0	md5=c083ca9ca637	17 of 24 expert layers resident
+B	r2	a8k	pp2100	437.11	rc=0	md5=c4774bb6661b	17 of 24 expert layers resident
+[axon-run 22:57:46] FOREIGN_GPU sample max=20% mean=11.0% n=6 (Xorg 1129143 11%, picom 551269 1%)
+B	r2	base	tg128	38.31	rc=0	md5=424e0bf138dc	0 resident
+B	r2	base	pp512	150.43	rc=0	md5=c0d71aee4cdc	0 resident
+B	r2	base	pp2100	154.85	rc=0	md5=ea7d3a7f347e	0 resident
+B	r3	a32k	tg128	65.36	rc=0	md5=424e0bf138dc	14 of 24 expert layers resident
+B	r3	a32k	pp512	339.83	rc=0	md5=312fb1c52364	14 of 24 expert layers resident
+B	r3	a32k	pp2100	338.18	rc=0	md5=f6f2f734bf8a	14 of 24 expert layers resident
+B	r3	a8k	tg128	85.39	rc=0	md5=424e0bf138dc	17 of 24 expert layers resident
+B	r3	a8k	pp512	460.67	rc=0	md5=f0bff54eba39	17 of 24 expert layers resident
+B	r3	a8k	pp2100	449.04	rc=0	md5=8a6f51478bf7	17 of 24 expert layers resident
+B	r3	base	tg128	40.03	rc=0	md5=424e0bf138dc	0 resident
+B	r3	base	pp512	156.41	rc=0	md5=212bc3474bd2	0 resident
+[axon-run 22:59:07] FOREIGN_GPU sample max=8% mean=6.2% n=4 (picom 551269 7%)
+B	r3	base	pp2100	155.35	rc=0	md5=9a28c795b5ec	0 resident
+B	r3	c0	tg128	42.08	rc=0	md5=424e0bf138dc	0 resident
+[axon-run 22:59:30] FOREIGN_GPU sample max=9% mean=9.0% n=1 (Xorg 1129143 5%, picom 551269 4%)
+B	r3	c0	pp512	152.80	rc=0	md5=46c7a143ec00	0 resident
+[axon-run 22:59:52] FOREIGN_GPU sample max=30% mean=14.0% n=3 (picom 551269 6%)
+B	r3	c0	pp2100	151.84	rc=0	md5=480c34c82253	0 resident
+B SUMMARY config metric median [min-max] (values) resident
+B SUMMARY a32k pp2100 335.87 [326.21-338.18] [326.21, 335.87, 338.18] 14 of 24 expert layers resident
+B SUMMARY a32k pp512 338.21 [337.37-339.83] [338.21, 337.37, 339.83] 14 of 24 expert layers resident
+B SUMMARY a32k tg128 67.08 [65.36-70.12] [67.08, 70.12, 65.36] 14 of 24 expert layers resident
+B SUMMARY a8k pp2100 449.04 [437.11-449.93] [449.93, 437.11, 449.04] 17 of 24 expert layers resident
+B SUMMARY a8k pp512 459.36 [452.96-460.67] [452.96, 459.36, 460.67] 17 of 24 expert layers resident
+B SUMMARY a8k tg128 84.16 [84.05-85.39] [84.16, 84.05, 85.39] 17 of 24 expert layers resident
+B SUMMARY base pp2100 154.85 [151.96-155.35] [151.96, 154.85, 155.35] 0 resident
+B SUMMARY base pp512 150.43 [149.65-156.41] [149.65, 150.43, 156.41] 0 resident
+B SUMMARY base tg128 38.31 [34.94-40.03] [34.94, 38.31, 40.03] 0 resident
+B SUMMARY c0 pp2100 151.84 [150.53-152.62] [150.53, 152.62, 151.84] 0 resident
+B SUMMARY c0 pp512 153.65 [152.80-155.67] [153.65, 155.67, 152.8] 0 resident
+B SUMMARY c0 tg128 38.49 [37.27-42.08] [37.27, 38.49, 42.08] 0 resident
+B RATIO pp512 vs base 150.43: c0 x1.021, a32k x2.248, a8k x3.054
+B RATIO pp2100 vs base 154.85: c0 x0.981, a32k x2.169, a8k x2.900
+B RATIO tg128 vs base 38.31: c0 x1.005, a32k x1.751, a8k x2.197
+B TEXT tg128 md5s ['md5=424e0bf138dc'] (one)
+B DONE
+[axon-run 22:59:54] exit 0 after 596.4s (host bella)
+[axon-run 22:59:57] EXPECT ok: output matches /B DONE/
+[axon-run 22:59:57] FOREIGN_GPU max=30% mean=7.3% samples=92 top: Xorg 1129143 16%, picom 551269 13%, zen-bin 745529 1%  TAINTED (mean > 5% or max > 25%): timing numbers not trustworthy, rerun
