@@ -1,0 +1,29 @@
+{
+ "label": "oss-eea9d92-timing-r3",
+ "verdict": "ALL PASS; TAINTED timing",
+ "jobs": [
+  {
+   "job": "1130-122331-525b",
+   "name": "ossgpu-B-eea9d92-bella-r3",
+   "rc": 0,
+   "verdict": "PASS TAINTED (FOREIGN_GPU max=61% mean=3.4%)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "eea9d92",
+   "binary": "bash",
+   "started": 1796062609.3806717,
+   "ended": 1796063205.5268428,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": "FOREIGN_GPU max=61% mean=3.4%",
+   "redactions": {},
+   "log_sha256": "04caabae29faf2bb0f75b5030e9468b1df8c339c24b4625e05081fa4ef8a62ea",
+   "log_bytes": 14110
+  }
+ ],
+ "redactions": {},
+ "published": "2026-11-30 13:26:48 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
