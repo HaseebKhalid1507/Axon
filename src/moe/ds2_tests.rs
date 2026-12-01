@@ -731,15 +731,16 @@ fn ds2_resident_untwinnable_layer_stays_on_cpu() {
     }
 }
 
-/// #159: deepseek2's K-only MLA cache has no session image format, so no
-/// CUDA path may claim one. The CPU model refuses (`deepseek2_cache_is_k_only`);
-/// so must the GPU half (`CudaQwen2`'s `kv_ident`, which only refused split
-/// models: its save would write no rows under a valid header, and a restore
-/// would decode from a cache it never wrote) and the product backend
-/// (`Backend`: deepseek2 on CUDA is `Inner::Moe`). A refused identity makes
-/// `chat --session` prefill the saved tokens again (`Chat::load_session`).
+/// #159, then M1: deepseek2's K-only MLA cache is written by mla.cu, which
+/// the GPU half's identity can't name (its one module is the dense
+/// kernels'), so the GPU half alone (`CudaQwen2`'s `kv_ident`) still
+/// refuses a session image: before #159 its save wrote no rows under a valid
+/// header. The CPU model refuses too (`deepseek2_cache_is_k_only`). The
+/// product backend (`Backend`: deepseek2 on CUDA is `Inner::Moe`) images it
+/// through `MoeQwen3`, whose identity hashes mla.cu: one array of latent
+/// rows a layer (`kv_tests::moe_image_deepseek2_fixture`).
 #[test]
-fn ds2_cuda_session_image_refused() {
+fn ds2_cuda_session_image_only_through_moe() {
     let Some(g) = crate::testutil::gpu() else {
         return;
     };
@@ -764,5 +765,7 @@ fn ds2_cuda_session_image_refused() {
     .unwrap();
     assert!(matches!(b.0, Inner::Moe(_)));
     let bc = b.new_cache(64);
-    assert!(crate::kvsave::KvIo::kv_ident(&b, &bc).is_none());
+    let id = crate::kvsave::KvIo::kv_ident(&b, &bc).expect("the MoE backend images MLA");
+    assert_eq!(id["attn"], serde_json::json!("mla"), "{id}");
+    assert_eq!(id["backend"], serde_json::json!("cuda+cpu experts"), "{id}");
 }

@@ -6,6 +6,30 @@ measurements behind them.
 
 ## Unreleased
 
+### MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (#285)
+- **`serve --cache-ram` and `chat --session` work on mixture-of-experts models.** A MoE model's KV image is its
+  GPU half's cache rows (deepseek2's MLA latent rows too), so the RAM tier keeps a session's pages when another
+  session takes the one cache and copies them back on its next turn, instead of prefilling them again. The same
+  bits: a restored session continues exactly as an unbroken one (tested on the synthetic qwen3moe, gpt-oss and
+  deepseek2 models and on the real Qwen3-30B-A3B (pruned), Qwen3-MOE-4x0.6B, gpt-oss-20b and Moonlight-16B-A3B
+  files).
+- **The image's identity** adds the router kernels and the CPU experts' numerics, not where the experts run: a
+  session saved at `--gpu-experts 0` restores at `auto` and back. A file saved under other numerics is refused,
+  naming the field, and the session is prefilled again.
+- **On gpt-oss-20b on bella (RTX 5070 Ti Laptop, 14 of 24 expert layers on the GPU), a session switch's TTFT went
+  from 82.5 s to 5.05 s** (median of the rounds' p50: 68–85 s over 3 rounds, 5.05–5.06 s over 2) in M0's switch
+  cell: four 23k-token sessions in a round robin, +1,110 tokens a switch. A switch prefilled a median 19,220
+  tokens before and 1,140 now, with the same replies; what remains is those new tokens' prefill. Method and runs
+  in `docs/log/2026-12-01-moe-kv-image.md`.
+- Sizing: a gpt-oss-20b position takes 48 KiB, so `--cache-ram auto`'s 4 GiB ceiling holds about three and a half
+  25k sessions; set the size for every session you rotate (`docs/serving.md`).
+- **A session's identity names more, so two kinds of saved session files are prefilled again once:**
+  - Under YaRN, the model identity hashes YaRN's parameters, its (sin, cos) multiplier included. Before, a session
+    saved under one `--yarn-mscale` was restored as bytes under another: rows made with another multiplier, a
+    silently wrong continuation (found by #285's second review; it predates #285, which extended it to MoE).
+  - On the CPU, the identity names `AXON_REPACK` (r8 or per-row kernels, which round differently), as the
+    fingerprint's CPU field does.
+
 ### gpt-oss experts on the GPU, opt-in: `--gpu-experts N|auto` takes gpt-oss, with the CPU's bits (#271)
 - **`--gpu-experts N|auto` now covers gpt-oss** (`--device cuda`; default 0, so nothing changes without it). The
   experts of N layers (auto: as many as fit after the context's cache) stay on the GPU and run the MXFP4 twins

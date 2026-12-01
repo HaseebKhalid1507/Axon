@@ -2777,6 +2777,111 @@ mod tests {
         }
     }
 
+    /// M1: a mixture-of-experts model's session (the product `Backend`,
+    /// `Inner::Moe`: attention on the GPU, experts on the CPU) continues token
+    /// for token from its file's cache, and under another identity from its
+    /// tokens (`session_continues`). Qwen3-MOE-4x0.6B (a chat template,
+    /// coherent text), where it is; the placements and the other families
+    /// are `moe::kv_tests`'.
+    #[test]
+    fn session_continues_moe() {
+        use crate::kvsave::KvIo;
+        use crate::lm::{Backend, BackendOptions, Device, Inner};
+        let Some(_g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(path) = crate::testutil::moe_model_path(true) else {
+            return;
+        };
+        let m = crate::testutil::load_moe(&path).unwrap();
+        let tok = Tokenizer::from_gguf(&m);
+        let net = Backend::new(
+            &m,
+            BackendOptions::default().device(Device::Cuda).max_ctx(2048),
+        )
+        .unwrap();
+        assert!(matches!(net.0, Inner::Moe(_)));
+        let ident = crate::kvsave::model_ident(&m, &path, KvIo::kv_shape(&net).2).unwrap();
+        session_continues(&net, &tok, &m, ident, "moe");
+    }
+
+    /// #285's second review (MUST): YaRN's (sin, cos) multiplier is in the
+    /// session's identity. A MoE session (`Inner::Moe`, Qwen3-MOE-4x0.6B)
+    /// saved under one `--yarn-mscale` loads no byte under another: the
+    /// rows differ (each table times its multiplier), so its tokens are
+    /// prefilled again, the restore naming `rope`, and the conversation goes
+    /// on as a fresh one under the new multiplier. Under the same one the
+    /// file's bytes load.
+    #[test]
+    fn session_yarn_mscale_moe() {
+        use crate::kvsave::{KvIo, Session};
+        use crate::lm::{Backend, BackendOptions, Device, Inner};
+        let Some(_g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(path) = crate::testutil::moe_model_path(true) else {
+            return;
+        };
+        let at = |ms: &str| {
+            let mut m = crate::testutil::load_moe(&path).unwrap();
+            let mut a = crate::rope::RopeArgs::default();
+            for (k, v) in [
+                ("--rope-scaling", "yarn"),
+                ("--rope-scale", "2"),
+                ("--yarn-mscale", ms),
+            ] {
+                a.set(k, Some(v)).unwrap();
+            }
+            a.apply(&mut m).unwrap();
+            m
+        };
+        let (ma, mb) = (at("1.05"), at("1.2"));
+        let tok = Tokenizer::from_gguf(&ma);
+        let opts = || BackendOptions::default().device(Device::Cuda).max_ctx(2048);
+        let na = Backend::new(&ma, opts()).unwrap();
+        let nb = Backend::new(&mb, opts()).unwrap();
+        assert!(matches!(na.0, Inner::Moe(_)) && matches!(nb.0, Inner::Moe(_)));
+        let ident = |m: &crate::gguf::Model, n: &Backend| {
+            crate::kvsave::model_ident(m, &path, KvIo::kv_shape(n).2).unwrap()
+        };
+        let (ia, ib) = (ident(&ma, &na), ident(&mb, &nb));
+        assert_ne!(ia["rope"], ib["rope"]);
+        let sp = session_path("yarn-mscale-moe");
+        let mut a = Chat::new(&na, &tok, &ma, Some(DEFAULT_SYSTEM), 2048).unwrap();
+        a.max_reply = 16;
+        a.reply(MSGS[0], &|| false, &mut |_| Ok(())).unwrap();
+        a.save_session(&mut Session::new(sp.clone(), ia.clone()))
+            .unwrap();
+        // Another multiplier: no byte from the file.
+        let mut b = Chat::new(&nb, &tok, &mb, Some(DEFAULT_SYSTEM), 2048).unwrap();
+        b.max_reply = 16;
+        let r = b
+            .load_session(&mut Session::new(sp.clone(), ib))
+            .unwrap()
+            .unwrap();
+        assert!(
+            !r.from_file && r.why.as_ref().unwrap().contains("rope"),
+            "{r:?}"
+        );
+        assert_eq!((b.hist.clone(), b.fed), (a.hist.clone(), a.fed));
+        assert!(
+            cache_image(&b) != cache_image(&a),
+            "the same tokens' rows under another multiplier: the bytes a restore would have taken"
+        );
+        let got = b.reply(MSGS[1], &|| false, &mut |_| Ok(())).unwrap().ids;
+        let prompt = &b.hist[..b.hist.len() - got.len() - 2];
+        assert_eq!(got, fresh(b.net, prompt, 16, &b.fr.stop));
+        // The same multiplier: the file's bytes.
+        let mut c = Chat::new(&na, &tok, &ma, Some(DEFAULT_SYSTEM), 2048).unwrap();
+        let r = c
+            .load_session(&mut Session::new(sp.clone(), ia))
+            .unwrap()
+            .unwrap();
+        assert!(r.from_file, "{r:?}");
+        assert!(c.fed == a.fed && cache_image(&c) == cache_image(&a));
+        let _ = std::fs::remove_file(&sp);
+    }
+
     /// A file made on the CPU isn't loaded as bytes on the GPU (another
     /// backend: the rows would differ), but its conversation continues.
     #[test]

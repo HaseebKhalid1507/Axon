@@ -47,6 +47,13 @@ pub(crate) struct MoeQwen3<'m, 'g> {
     res: Option<Resident<'g>>,
     res_note: Option<String>,
     dev: &'g Gpu,
+    /// The router module's `Module::src_hash` (moe.cu; deepseek2's mla.cu,
+    /// whose kernels also write its cache): the cache image's identity
+    /// (`kv_ident`), beside the GPU half's own module.
+    router_hash: u128,
+    /// The CPU experts' numerics as built (`identity::cpu`: FMA, r8 or
+    /// per-row): the cache image's identity too.
+    cpu_numerics: String,
 }
 
 /// The GPU cache and the experts' exchange scratch.
@@ -187,6 +194,8 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
                 m.release(t);
             }
         }
+        // What the CPU half reads (AXON_REPACK) as it builds, read with it.
+        let cpu_numerics = crate::identity::cpu();
         let cpu = Qwen2::new_experts_except(m, &skip);
         Ok(MoeQwen3 {
             ctx: net.ctx,
@@ -196,6 +205,8 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
             res,
             res_note,
             dev: gpu,
+            router_hash: router.src_hash(),
+            cpu_numerics,
         })
     }
 }
@@ -533,8 +544,60 @@ impl<'g> Lm for MoeQwen3<'_, 'g> {
     }
 }
 
+/// The cache image (kvsave: `chat --session`, `serve --cache-ram`): the
+/// GPU half's rows, all of the KV (qwen3moe's and gpt-oss's K and V,
+/// deepseek2's MLA latent rows). Nothing numeric runs to copy them, and
+/// they are a function of the tokens alone (decode == batched prefill ==
+/// verify, tests), so a restored cache continues as the unbroken one.
+impl<'g> crate::kvsave::KvIo for MoeQwen3<'_, 'g> {
+    /// The GPU half's identity (its module, architecture, KV type and
+    /// shape; deepseek2's MLA rows too, which only this net images: mla.cu
+    /// writes them), plus what else makes the rows' bits: the router module
+    /// (moe.cu: the routing; mla.cu: deepseek2's attention as well) and the
+    /// CPU experts' numerics (as the fingerprint's `cpu`: FMA, r8 or
+    /// per-row), both feeding every layer after the first. Not the
+    /// placement (`--gpu-experts`): resident layers run the twins, which
+    /// give the CPU experts' bits (`experts::twin_identity` refuses
+    /// residency where they wouldn't), so an image saved at one placement
+    /// restores at any other.
+    fn kv_ident(&self, c: &MoeCache<'g>) -> Option<serde_json::Value> {
+        let mut id = self.gpu.image_ident(&c.c, true)?;
+        let router = crate::cuda::numerics_tag(self.dev, self.router_hash).ok()?;
+        id["backend"] = "cuda+cpu experts".into();
+        id["router"] = router.into();
+        id["cpu"] = self.cpu_numerics.clone().into();
+        Some(id)
+    }
+
+    fn kv_save(
+        &self,
+        c: &MoeCache<'g>,
+        lo: usize,
+        hi: usize,
+        out: &mut dyn std::io::Write,
+    ) -> std::io::Result<()> {
+        self.gpu.save_kv(&c.c, lo, hi, out)
+    }
+
+    fn kv_load(
+        &self,
+        c: &mut MoeCache<'g>,
+        lo: usize,
+        hi: usize,
+        src: &mut dyn std::io::Read,
+    ) -> std::io::Result<()> {
+        self.gpu.load_kv(&mut c.c, lo, hi, src)
+    }
+
+    fn kv_shape(&self) -> (usize, usize, usize) {
+        self.gpu.kv_dims()
+    }
+}
+
 #[cfg(test)]
 mod ds2_tests;
+#[cfg(test)]
+mod kv_tests;
 #[cfg(test)]
 mod ossres_tests;
 #[cfg(test)]

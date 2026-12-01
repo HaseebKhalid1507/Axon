@@ -569,7 +569,7 @@ pub fn predicted(path: &str, m: &Model) -> io::Result<Vec<(String, Prediction)>>
 /// docs/determinism.md), so the SIMD path isn't in it; FMA is (fused or
 /// not, `vmath::fused`), and so is AXON_REPACK=0 (per-row kernels round
 /// differently from the r8 repack).
-fn cpu() -> String {
+pub(crate) fn cpu() -> String {
     let repack = std::env::var("AXON_REPACK").map_or(true, |v| v != "0");
     format!(
         "{} {}, {}",

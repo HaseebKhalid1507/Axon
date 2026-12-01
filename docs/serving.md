@@ -296,11 +296,23 @@ budget of before #131 (`--step-ms` less the last decode step) add `AXON_STEP_COS
   takes a new request between two), and a slot's pages not yet stored are copied when it gives its
   rows up. The copies of pages the pool still holds are evicted first (newest first), then RAM's own
   pages (least recently used), so its useful capacity is about `--cache-ram` (a 7B f16 position is
-  56 KiB). The one cache (the CPU, `--parallel 1`) stores its new pages after each request. Size it to
+  56 KiB). The one cache (the CPU, `--parallel 1`, and a mixture-of-experts model, which serves one
+  request at a time) stores its new pages after each request, in ordinary memory. Size it to
   what you keep warm, and leave the rest of the machine room: under a
   cgroup memory limit, pinned memory can't be reclaimed (the CPU path's pages are ordinary
   memory, taken as they are stored). Off where the cache has
-  no page image (a CPU/GPU split, several GPUs, MoE, deepseek2). It lives as long as the
+  no page image (a CPU/GPU split, several GPUs). A MoE model's image is its GPU half's rows
+  (deepseek2's MLA latent rows too) under an identity that also names its router kernels and
+  its CPU experts' numerics, not where the experts run: a session switch on gpt-oss-20b
+  restores the other session's rows instead of prefilling them again. A MoE position is its GPU
+  half's rows at f16: gpt-oss-20b 48 KiB, Qwen3-30B-A3B 96 KiB, Moonlight's MLA about 30 KiB. So
+  `auto`'s 4 GiB ceiling holds about 87k gpt-oss positions, three and a half 25k sessions. Over
+  capacity the tier drops the least recently used pages, and in a round robin those are the next
+  session's, so every switch prefills again what was dropped. Size the tier for every session you
+  rotate (`--cache-ram 6G` for four 25k gpt-oss sessions). `auto` reads `MemAvailable`, which
+  counts the page cache holding CPU experts that are read in place from the mapped file
+  (gpt-oss's MXFP4): on a host without room to spare, set the size, or the tier's memory pushes
+  the experts out and tokens read them from disk again. It lives as long as the
   process (surviving a restart is a later stage). `/metrics` adds `axon_kv_ram_*`
   (`axon_kv_ram_gpu_pages`: stored pages the GPU pool still holds; `axon_kv_ram_spilled_pages_total`:
   pages copied as a slot gave its rows up), and `AXON_SERVE_TRACE`'s step lines its copies.

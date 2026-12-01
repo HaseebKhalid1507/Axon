@@ -75,9 +75,12 @@ head, half the memory, with slightly different results.
 
 Sessions: `chat --session FILE` keeps a conversation in a file, saved after every reply.
 At the next start its KV cache is loaded back if the model, KV type, backend and GPU
-match (for an FP8 checkpoint in fast mode, also whether fp8.cu ran it), else the saved
+match (for an FP8 checkpoint in fast mode, also whether fp8.cu ran it; under YaRN, its
+parameters, `--yarn-mscale` included; on the CPU, `AXON_REPACK`), else the saved
 tokens are prefilled again; either way the reply continues as if never stopped (on a
-CPU/GPU split a re-prefilled cache is close, not exact). Measured:
+CPU/GPU split a re-prefilled cache is close, not exact). A mixture-of-experts model's
+session loads back at any `--gpu-experts` placement. Since #285, CPU sessions and YaRN
+models' sessions saved before are prefilled again once (their identity names more). Measured:
 a 29.8k-position 7B session restores in 0.41-0.45 s against a 3.16 s re-prefill (RTX 4090).
 
 ### Long context

@@ -304,7 +304,15 @@ fn hash_file(path: &Path, len: u64) -> io::Result<u64> {
 
 /// What a cache's bytes depend on in the model: the file (hash and
 /// length), its architecture and the RoPE tables the backends build from
-/// it (a RoPE override changes them without changing the file).
+/// it (a RoPE override changes them without changing the file): their
+/// frequencies and, under YaRN, the rest of its parameters, the (sin, cos)
+/// multiplier among them (`rope::mscale`: `--yarn-mscale` changes it and no
+/// frequency; #285's second review). Without YaRN the hash is the
+/// frequencies' alone, as before, so those identities and the sessions
+/// saved under them are unchanged; a YaRN model's sessions saved before
+/// are prefilled again once. deepseek2's own multipliers
+/// (`rope::deepseek2_scales`) come from its file and YaRN's factor and ext,
+/// both in here (and `--yarn-mscale` is refused there).
 pub fn model_ident(m: &crate::gguf::Model, path: &Path, head_dim: usize) -> io::Result<Value> {
     let mut h = Hasher::default();
     if head_dim > 0 {
@@ -314,6 +322,13 @@ pub fn model_ident(m: &crate::gguf::Model, path: &Path, head_dim: usize) -> io::
         {
             h.update(&f.to_bits().to_le_bytes());
         }
+    }
+    if let Some(y) = crate::rope::yarn(m) {
+        h.update(b"yarn");
+        for v in [y.factor, y.orig, y.beta_fast, y.beta_slow, y.ext] {
+            h.update(&v.to_bits().to_le_bytes());
+        }
+        h.update(&y.mscale.to_bits().to_le_bytes());
     }
     Ok(json!({
         "model": model_id(path)?,
@@ -352,24 +367,6 @@ pub trait KvIo: Lm {
     fn kv_shape(&self) -> (usize, usize, usize);
 }
 
-/// The CPU's arch class: what of its instruction sets changes the bits.
-fn cpu_class() -> String {
-    #[cfg(target_arch = "x86_64")]
-    {
-        // FMA contraction is the one ISA choice that changes the bits.
-        let fma = if is_x86_feature_detected!("fma") {
-            " fma"
-        } else {
-            ""
-        };
-        format!("x86_64{fma}")
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        std::env::consts::ARCH.into()
-    }
-}
-
 impl KvIo for Qwen2<'_> {
     fn kv_ident(&self, c: &KvCache) -> Option<Value> {
         // deepseek2's K-only MLA cache has no image format yet: a saved
@@ -381,7 +378,11 @@ impl KvIo for Qwen2<'_> {
         let (name, size) = c.elem();
         let mut id = json!({
             "backend": "cpu",
-            "class": cpu_class(),
+            // The fingerprint's CPU field (`identity::cpu`): FMA and, since
+            // #285, AXON_REPACK (per-row kernels round differently from the
+            // r8 repack). Sessions saved before (no repack named) are
+            // prefilled again once.
+            "class": crate::identity::cpu(),
             "numerics": format!("cpu {NUMERICS}"),
             "kv": name,
             "layers": layers, "kv_dim": kvd, "head_dim": hd,
@@ -460,18 +461,51 @@ fn check_range(lo: usize, hi: usize, max_ctx: usize) -> io::Result<()> {
 
 impl<'g> KvIo for CudaQwen2<'g> {
     fn kv_ident(&self, c: &CudaCache<'g>) -> Option<Value> {
-        // A split model's GPU half has no image of its own (the CPU half's
-        // rows are elsewhere); deepseek2's K-only MLA cache has no image
-        // format yet (as the CPU's `Qwen2`): a saved session is prefilled
-        // again (#159).
-        if self.first > 0 || self.mla.is_some() {
+        // deepseek2's K-only MLA cache is written by mla.cu's kernels, which
+        // aren't in this net's module: only the MoE net that runs them
+        // (`MoeQwen3`, whose identity hashes that module) images it. This
+        // net alone refuses, as the CPU's `Qwen2` does (#159).
+        self.image_ident(c, false)
+    }
+
+    fn kv_save(
+        &self,
+        c: &CudaCache<'g>,
+        lo: usize,
+        hi: usize,
+        out: &mut dyn Write,
+    ) -> io::Result<()> {
+        self.save_kv(c, lo, hi, out)
+    }
+
+    fn kv_load(
+        &self,
+        c: &mut CudaCache<'g>,
+        lo: usize,
+        hi: usize,
+        src: &mut dyn Read,
+    ) -> io::Result<()> {
+        self.load_kv(c, lo, hi, src)
+    }
+
+    fn kv_shape(&self) -> (usize, usize, usize) {
+        self.kv_dims()
+    }
+}
+
+impl<'g> CudaQwen2<'g> {
+    /// `kv_ident` of `c`, deepseek2's MLA cache too when `mla` (the MoE net,
+    /// `MoeQwen3`, which adds the module that writes it). None for a split
+    /// model's GPU half: it has no image of its own (the CPU half's rows are
+    /// elsewhere), and a saved session is prefilled again.
+    pub(crate) fn image_ident(&self, c: &CudaCache<'g>, mla: bool) -> Option<Value> {
+        if self.first > 0 || (self.mla.is_some() && !mla) {
             return None;
         }
         let (layers, kvd, hd) = self.kv_shape();
         // The module this net runs, whichever it is (#196): its one module.
-        // A MoE's router module (moe.cu, mla.cu) isn't in it; a MoE has no
-        // image yet (`Backend::kv_ident`), and when it gets one its
-        // identity must hash that module too.
+        // A MoE's router module (moe.cu, mla.cu) isn't in it: the MoE net's
+        // identity (`MoeQwen3::kv_ident`) adds it.
         let num = crate::cuda::numerics_tag(self.gpu(), self.src_hash()).ok()?;
         let driver = crate::cuda::driver_tag(self.gpu()).unwrap_or_default();
         let class = self.gpu().info().ok()?.arch();
@@ -501,36 +535,17 @@ impl<'g> KvIo for CudaQwen2<'g> {
         if let Some(g) = gpu_extra(&class, &code, self.split_attention()) {
             id["gpu"] = json!(g);
         }
+        // deepseek2's cache: one array of latent rows a layer, not K and V
+        // (`kv_dim` is the latent row's width).
+        if self.mla.is_some() {
+            id["attn"] = json!("mla");
+        }
         Some(id)
-    }
-
-    fn kv_save(
-        &self,
-        c: &CudaCache<'g>,
-        lo: usize,
-        hi: usize,
-        out: &mut dyn Write,
-    ) -> io::Result<()> {
-        self.save_kv(c, lo, hi, out)
-    }
-
-    fn kv_load(
-        &self,
-        c: &mut CudaCache<'g>,
-        lo: usize,
-        hi: usize,
-        src: &mut dyn Read,
-    ) -> io::Result<()> {
-        self.load_kv(c, lo, hi, src)
-    }
-
-    fn kv_shape(&self) -> (usize, usize, usize) {
-        self.kv_dims()
     }
 }
 
 impl KvIo for Backend<'_> {
-    /// The model's (`Qwen2`'s, `CudaQwen2`'s) and, in the fast numerics
+    /// The model's (`Qwen2`'s, `CudaQwen2`'s, `MoeQwen3`'s) and, in the fast numerics
     /// mode, `numerics_mode` ("fast/2.3"): a session saved in one mode is
     /// restored into the other as tokens (prefilled again), never as bytes.
     /// Exact mode adds nothing, so files saved before the modes still load.
@@ -538,6 +553,7 @@ impl KvIo for Backend<'_> {
         let mut v = match (&self.0, &cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_ident(c),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_ident(c),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_ident(c),
             _ => None,
         }?;
         if let (Numerics::Fast, Value::Object(o)) = (self.numerics(), &mut v) {
@@ -556,6 +572,7 @@ impl KvIo for Backend<'_> {
         match (&self.0, &cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_save(c, lo, hi, out),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_save(c, lo, hi, out),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_save(c, lo, hi, out),
             _ => Err(io::Error::other("this backend has no cache image")),
         }
     }
@@ -570,6 +587,7 @@ impl KvIo for Backend<'_> {
         match (&self.0, &mut cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_load(c, lo, hi, src),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_load(c, lo, hi, src),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_load(c, lo, hi, src),
             _ => Err(io::Error::other("this backend has no cache image")),
         }
     }
@@ -578,10 +596,11 @@ impl KvIo for Backend<'_> {
         match &self.0 {
             Inner::Cpu(n) => n.kv_shape(),
             Inner::Cuda(n) => n.kv_shape(),
+            // Attention on the GPU, experts on the CPU (or resident): its
+            // one cache is the GPU half's (`MoeQwen3`'s image).
+            Inner::Moe(n) => n.kv_shape(),
             // No image (`kv_ident` is None): nothing depends on the shape.
-            // A MoE model (attention on the GPU, experts on the CPU) has no
-            // cache image yet either: chat's session save/restore is off.
-            Inner::Hybrid(_) | Inner::Pipeline(_) | Inner::Moe(_) => (0, 0, 0),
+            Inner::Hybrid(_) | Inner::Pipeline(_) => (0, 0, 0),
         }
     }
 }
@@ -1182,6 +1201,75 @@ fn diff(file: &Value, ours: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #285's second review: the model identity names YaRN's (sin, cos)
+    /// multiplier, which `--yarn-mscale` changes without moving a
+    /// frequency, so a session saved under one isn't restored as bytes under
+    /// another. Without YaRN the hash is the frequencies' alone, as before.
+    #[test]
+    fn model_ident_names_yarn_mscale() {
+        let path = std::env::temp_dir().join(format!("axon-model-ident-{}", std::process::id()));
+        std::fs::write(&path, b"a model file").unwrap();
+        let hd = 64;
+        let at = |flags: &[(&str, &str)]| {
+            let mut m = crate::model::tests::dense_fixture("qwen3moe", crate::quant::Q8_0).0;
+            let mut a = crate::rope::RopeArgs::default();
+            for (k, v) in flags {
+                a.set(k, Some(v)).unwrap();
+            }
+            a.apply(&mut m).unwrap();
+            let id = model_ident(&m, &path, hd).unwrap();
+            let mut h = Hasher::default();
+            for f in crate::model::rope_freqs(&m, hd)
+                .iter()
+                .chain(&crate::model::rope_freqs_swa(&m, hd))
+            {
+                h.update(&f.to_bits().to_le_bytes());
+            }
+            (id, format!("{:016x}", h.finish()))
+        };
+        let (plain, freqs) = at(&[]);
+        assert_eq!(
+            plain["rope"],
+            json!(freqs),
+            "no YaRN: the frequencies alone"
+        );
+        let yarn = |ms: Option<&str>| {
+            let mut f = vec![
+                ("--rope-scaling", "yarn"),
+                ("--rope-scale", "4"),
+                ("--yarn-orig-ctx", "4096"),
+            ];
+            f.extend(ms.map(|s| ("--yarn-mscale", s)));
+            at(&f)
+        };
+        let ((a, fa), (a2, _), (b, fb), (d, _)) = (
+            yarn(Some("1.1")),
+            yarn(Some("1.1")),
+            yarn(Some("1.3")),
+            yarn(None),
+        );
+        assert_eq!(fa, fb, "--yarn-mscale moves no frequency");
+        assert_eq!(a, a2);
+        assert_ne!(a["rope"], b["rope"], "another --yarn-mscale");
+        assert_ne!(a["rope"], d["rope"], "--yarn-mscale vs the default");
+        assert_ne!(d["rope"], plain["rope"]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// The CPU backend's identity names the CPU as the fingerprint does
+    /// (`identity::cpu`): FMA and the r8 repack or per-row kernels, which
+    /// round differently.
+    #[test]
+    fn cpu_ident_names_repack() {
+        let m = crate::model::tests::dense_fixture("qwen2", crate::quant::Q8_0).0;
+        let net = Qwen2::new(&m);
+        let id = net.kv_ident(&net.new_cache(8)).unwrap();
+        assert_eq!(id["class"], json!(crate::identity::cpu()), "{id}");
+        let repack = std::env::var("AXON_REPACK").map_or(true, |v| v != "0");
+        let want = if repack { ", r8" } else { ", per-row" };
+        assert!(id["class"].as_str().unwrap().ends_with(want), "{id}");
+    }
 
     #[test]
     fn segments_split_at_pages() {
