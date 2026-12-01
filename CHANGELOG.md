@@ -12,7 +12,7 @@ measurements behind them.
   below, with the same bits as the CPU (decode == batched prefill == verify at every placement; the generated text
   is one md5 across placements). On bella (RTX 5070 Ti Laptop, 12 GB), auto kept 15 of 24 layers at ctx 32768
   and 18 at ctx 8192: prompt ×1.8–2.4 / ×3.1–3.3 and decode ×1.7–1.9 / ×2.0–2.2 vs experts on the CPU. bella
-  runs from a busy desktop, so the log marks these TAINTED; a clean rerun is pending.
+  runs from a busy desktop, so the log marks these TAINTED; the clean run is on a 4090 pod (11-30, 1130-204519-26f7).
 - **Placement plans the experts' device buffers.** `--gpu-experts` budgets each layer at the lengths of the
   buffers its upload allocates: gpt-oss's MXFP4 rows in the twins' layout (1,536 bytes a row where the file has
   1,530) plus its expert biases. A gpt-oss-20b layer plans at 406.05 MiB. That's 1.58 MiB more than those tensors
