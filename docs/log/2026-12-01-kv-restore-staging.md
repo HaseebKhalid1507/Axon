@@ -1,7 +1,8 @@
-# Cache images: kept, double-buffered pinned staging (PR #287)
+# Cache images: a kept, double-buffered pinned staging (PR #287)
 
-- Date: 2026-12-01. Branch: feat/kv-restore-staging. Base: main 9aac868 (#285 merged). Code commit c0f37a7 (the same
-  code as 1799c6e, which was stacked on #285's f304c48). Status: draft.
+- Date: 2026-12-01. Branch: feat/kv-restore-staging. Base: main 9aac868 (#285 merged). Code: c0f37a7 (the same code
+  as 1799c6e, which was stacked on #285's f304c48), then 2109dcb (shady's review: one soundness fix, a fence test,
+  shutdown and failure-path hardening, two bench lines). Status: draft.
 - Pick: plan §4 M1, amended 12-01 (`specs/multiuser-bigmodels-plan.md`): M1 closes with #285 plus a restore-speed
   follow-up. This is that follow-up's cheap half. The bigger half (the one cache's tier kept in pinned pages) is
   designed below, not built.
@@ -19,71 +20,137 @@ On #285's mechanics run (pruned Qwen3-30B-A3B, job 410c), a ~20k-token restore o
 ## What changed
 - `src/cuda/mod.rs`: the `Gpu` keeps two page-locked staging halves (`Gpu::stage_half`), each with an event
   recorded after the copies last enqueued to or from it.
-  - A half is lent as a `StageBuf`, a `HostBuf` that frees nothing, and only after its event has fired. Dropping a
-    `StageBuf` with copies enqueued records the event, so an error between the enqueue and the record can't leave
-    the half unfenced. If the record fails, it waits for the stream.
-  - A half is allocated (zeroed) on first use and reallocated when a round needs more. `Gpu::drop` frees both
-    before the stream.
+  - A half is lent as a `StageBuf`: a `HostBuf` that frees nothing, lent only after its event has fired, to one
+    holder at a time. Copies are enqueued through `&HostBuf` (`Deref`), and the host reaches the bytes through
+    `StageBuf::bytes_mut`, which waits for the half's event first. `StageBuf::fence` records the event early.
+  - Dropping a `StageBuf` with copies enqueued records the event, so an error between the enqueue and the record
+    can't leave the half unfenced. If the record fails, the drop waits for the stream. If that fails too, the half
+    is retired: it stays lent, `stage_half` refuses it, and it is freed only after a stream wait.
+  - A half is allocated (zeroed) on first use and reallocated when a round needs more. `Gpu::drop` waits for the
+    stream, then frees both before the stream is destroyed.
   - It lives on the `Gpu`, not the net, because a `RefCell<Staging<'g>>` in `CudaQwen2` would make the net
     invariant over `'g`, and existing tests rely on its covariance.
 - `src/cuda/qwen2/kvio.rs`: rounds of 16 MiB (at least one page) alternate between the halves.
   - `load`: the host fills one half with round k while round k−1's host-to-device copies run from the other. It
     returns once the bytes have landed, on errors too.
-  - `save`: round k's device-to-host copies run while the host writes out round k−1's half. Nothing is in flight
-    when it returns.
+  - `save`: round k's device-to-host copies run while the host writes out round k−1's half. A half stays lent from
+    its copies until its bytes are written out. Nothing is in flight when it returns.
 - Kept memory: 2 × 16 MiB page-locked per `Gpu` once an image has been saved or restored (more if one 64-position
   page is bigger than a half).
 - No bits change: the same bytes move to the same rows, and no kernel, layout or identity changes.
 
-## Verification
-- New test, `kvio::tests::staging_kept_across_calls`. It runs three shapes, then the first one again:
-  - gpt-oss's 48 KiB a position, at 7 and at 8 rounds, so either half runs last;
-  - 24 MiB pages, larger than a half, so the halves grow.
+## Review (shady, 7/10 SHIP-AFTER-FIXES at ab1863f) and what 2109dcb does about it
+- **MUST 1, soundness.** `DerefMut` on `StageBuf` handed out a `&mut HostBuf` that safe code could move out of
+  (`mem::replace`, `mem::swap`). Its drop would then free the kept memory while the `Gpu` still owned it, a
+  use-after-free and a double free. Fixed:
+  - The `DerefMut` is gone.
+  - `HostBuf::copy_from` and `copy_2d_from` take `&self`. That is sound because the host reaches a `HostBuf`'s
+    bytes only through `bytes_mut(&mut self)`, which waits for the copies first.
+  - `Rows::page` takes `&HostBuf`, and `StageBuf::bytes_mut` forwards.
+- **MUST 2, a test that fails without the fence.** No earlier test could tell the fence was there: a 16 MiB copy
+  finishes before the host has filled the other half.
+  - New `kvio::tests::staging_fenced_behind_a_held_stream`. It holds the main stream ~50 ms with the `bw_spin`
+    kernel before a save and before a load (gpt-oss's 48 KiB a position, 8 rounds), so every copy waits behind it
+    while the host goes on.
+  - Mutation-checked on bella. With `settle_mem`'s `cuEventSynchronize` replaced by `let r = 0` (a scratch copy of
+    the tree, never committed):
+    - job 1201-170936-341a: the real binary passes, and the mutant fails at "save behind a held stream" (it wrote
+      out the halves' stale bytes);
+    - job 1201-172323-5404 (MUTANT2): with that assert turned into a print, the load half fails on its own at
+      "load behind a held stream" (pending at this commit);
+    - `staging_kept_across_calls` and `rows_round_trip_multi_round` pass on the mutant (job 341a), which is
+      shady's point.
+- **MUST 3, the docs' claim "the ~11 GB/s host copy is the limit".** It was wrong as written. The bench now times
+  #285's serial loop with its buffer kept, and the bare host copy; see Results.
+- **SHOULDs:**
+  - `Gpu::drop` waits for the stream first, so a `mem::forget`'d `StageBuf` can't have its half freed mid-copy.
+  - `stage_release` (tests) asserts that nothing is lent.
+  - A half whose fence and fallback wait both fail is retired.
+  - The save path's gap between a round's copies and its drain is closed: the half stays lent, so a writer that
+    used this `Gpu`'s staging would get an error instead of another round's bytes. That also removes the drain's
+    re-lend, which was shady's grow NIT.
+- **NITs:**
+  - `stage_half` binds before allocating, so a failed bind leaks nothing.
+  - It asserts `i < 2`.
+  - The module docs note that the `RefCell` makes `Gpu` !Sync.
+- **Not done here: the pod comparison (SHOULD 4).** The serial-vs-double-buffered comparison on a pod waits for a
+  pod that is up anyway; no spend for it now. It is a follow-up on #286.
 
-  Each image equals the one made through a fresh staging, and each load puts back exactly its rows. A source that
-  ends early errors and leaves nothing in flight, and the next load through the same staging is whole. A half is
-  lent to one caller at a time.
-- `rows_round_trip_multi_round` now runs 5 rounds (was 2). Every save/restore test in kvsave, the chat sessions,
-  the MoE image and the tier goes through the new path.
-- Targeted run at 1799c6e (the code of c0f37a7) passed: kvio, kvsave, the MoE image, sessions, cache_ram, the slot
-  view and paged kvsave, 49 passed and 0 failed both ways. Release was job 1201-094349-838a and debug assertions
-  1201-094350-a657. Clippy `-D warnings` and rustfmt were clean.
-- The gates at the PR head (fast tier, md5 against main, and anything else `axon-mergeready` asks for) are listed
-  in the PR body with their job ids.
+## Verification
+- Tests:
+  - `kvio::tests::staging_kept_across_calls` runs three shapes, then the first one again: gpt-oss's 48 KiB a position
+    at 7 and at 8 rounds (either half last), and 24 MiB pages, larger than a half (the halves grow). Each image
+    equals the one through a fresh staging, and each load puts back exactly its rows. A source that ends early
+    errors, leaves nothing in flight, and the next load is whole. A half is lent once at a time.
+  - `kvio::tests::staging_fenced_behind_a_held_stream` (above).
+  - `rows_round_trip_multi_round` runs 5 rounds (was 2). Every save/restore test in kvsave, the chat sessions, the
+    MoE image and the tier goes through the new path.
+- Targeted run at 2109dcb, release: job 1201-170537-d558, 50 passed and 0 failed. It covered kvio, kvsave, the MoE
+  image, sessions, cache_ram, the slot view and paged kvsave. Earlier at 1799c6e: 838a / a657, 49 and 49.
+- Clippy `-D warnings` (lib, tests, bin) and rustfmt were clean at 2109dcb.
+- The gates at the PR head are in the PR body with their job ids: the fast tier, md5 against main and the full tier.
 
 ## Results: bandwidth (bella, MEASURED)
-Job 1201-094809-e0be ran a normal job, not timing. It used `kvio::tests::bandwidth --ignored` at
-`AXON_BW_CTX=16384`: 56 arrays of 1 KiB rows, 0.875 GiB (0.94 GB), about one gpt-oss-20b restore of ~18.7k
-positions. #285's test binary (a1ac811) and this branch's (1799c6e) ran alternately, 3 reps each. The table gives
-medians over reps. Host: RTX 5070 Ti Laptop GPU, driver 620.70.06, P4 at the start. 17 of 205 pmon samples showed
-foreign load over 25 % SM (Xorg, zen-bin).
+Two normal jobs, not timing:
+- **1201-094809-e0be:** #285 vs 1799c6e.
+- **1201-170538-2f2e:** main 9aac868's code (c9ab7db's test binary) vs 2109dcb, with the new lines.
 
-| path (0.94 GB) | #285 | this PR |
+Both ran `kvio::tests::bandwidth --ignored` at `AXON_BW_CTX=16384`: 56 arrays of 1 KiB rows, 0.875 GiB (0.94 GB),
+about one gpt-oss-20b restore of ~18.7k positions. The two binaries ran alternately, 3 reps each, and the table
+gives medians over reps.
+- Host: RTX 5070 Ti Laptop GPU, driver 620.70.06, Core Ultra 9 275HX (36 MiB L3), glibc 2.44.
+- 10 of 158 pmon samples in 2f2e showed foreign load over 25 % SM (Xorg, synaps-desktop).
+
+| path (0.94 GB), 2f2e | main (#285) | this PR |
 |---|---|---|
-| `save()` to RAM, staged (the product path) | 102.5 ms, 9.17 GB/s | 89.0 ms, **10.56 GB/s** |
-| `load()` from RAM, staged (the product path) | 103.1 ms, 9.12 GB/s | 86.7 ms, **10.84 GB/s** |
-| `load()` from 64-position pages (the tier's reader) | — | 86.6 ms, 10.84 GB/s |
-| `save()` / `load()` with a fresh staging each call | — | 98.0 / 102.5 ms, 9.58 / 9.17 GB/s |
-| raw H2D, one 2D copy per 64-position page | 33.5 ms, 28.0 GB/s | 33.5 ms, 28.0 GB/s |
-| raw D2H, the same | 33.7 ms, 27.9 GB/s | 33.6 ms, 28.0 GB/s |
+| `save()` to RAM, staged (the product path) | 101.3 ms, 9.27 GB/s | 88.8 ms, **10.59 GB/s** |
+| `load()` from RAM, staged (the product path) | 101.3 ms, 9.27 GB/s | 83.9 ms, **11.20 GB/s** |
+| `load()` from 64-position pages (the tier's reader) | — | 83.2 ms, 11.29 GB/s |
+| `save()` / `load()`, this code with a fresh staging per call | — | 94.0 / 92.3 ms |
+| `save()` / `load()`, **#285's serial loop, its 64 MiB buffer kept** | — | **83.4 / 84.2 ms** |
+| bare memcpy, RAM → a pinned half, 16 MiB at a time (no DMA) | — | 78.2 ms, 12.0 GB/s |
+| bare memcpy, a pinned half → RAM, 16 MiB at a time | — | 85.7 ms, 11.0 GB/s |
+| raw H2D / D2H, one 2D copy per 64-position page | 33.3 / 33.4 ms | 33.4 / 33.4 ms |
 
-- Save and load are 15–19 % faster (9.17 → 10.56 and 9.12 → 10.84 GB/s). The fresh-staging line, which is this
-  code allocating its halves each call, is as slow as #285's load (102.5 vs 103.1 ms). So the gain is the kept
-  allocation (~16 ms a call), not the overlap.
-- **The limit is the staging copy, not the link.** The link moves the same bytes in 33.5 ms (28 GB/s raw H2D). A
-  staged load takes 86.7 ms with the DMA running behind the host copy, so what remains is the host-side copy from
-  pageable memory into the pinned half: one thread, about 11 GB/s. That is DERIVED from the two lines above, not
-  timed on its own. More overlap can't beat that copy. Removing it needs the bigger half below.
-- Effect on a switch, ESTIMATED: B3a's gpt-oss restore is 17–20k positions × 48 KiB (0.84–0.98 GB). That was
-  ~92–107 ms of copying at #285's rate and is ~77–90 ms at this PR's, about 15–17 ms less a switch, against #285's
-  5.05 s B3a switch p50. Most of that p50 is the 1,110 new tokens' prefill. The switch − stay pairs (job
-  1201-161742-a134's replacement, tonight's `--timing bella` window) measure it at B3a's delta.
+e0be (#285 vs 1799c6e) agrees: save 102.5 → 89.0 ms and load 103.1 → 86.7 ms.
+
+What the numbers say:
+- **The gain is the kept allocation; the overlap measured ~0 on bella.**
+  - Save and load are 12–17 % faster than #285.
+  - #285's own serial loop with its buffer kept is as fast: load 84.2 vs 83.9 ms. For save it is faster, 83.4 vs
+    88.8 ms, and lower in each of the 3 reps.
+  - So double-buffering bought nothing here.
+  - What the kept allocation saves is ~17 ms a call, the gap between #285 and the kept serial loop.
+- **"The ~11 GB/s host copy is the limit" was wrong** (shady's MUST 3). The kept serial loop runs the host copy and
+  the DMA one after the other in 84 ms. The DMA alone is 33 ms. So the host copy in 64 MiB rounds takes ≤ ~51 ms
+  (~18 GB/s; DERIVED). The bare host copy in this PR's 16 MiB rounds takes 78 ms (12 GB/s; MEASURED).
+- **The same memcpy is slower in 16 MiB pieces than in 64 MiB ones.** bella's glibc switches memcpy to
+  non-temporal stores at 20 MiB (`x86_non_temporal_threshold` 0x1400000, from `ld.so --list-tunables`).
+  - #285's 64 MiB copies are over that threshold.
+  - This PR's 16 MiB rounds are under it: ordinary stores, which read each destination line first.
+  - So the overlap hides the DMA behind a copy that got ~1.5× slower.
+  - That threshold is the suspected cause, not yet the measured one. Job 1201-172029-5aed tests it: memcpy in
+    4–64 MiB pieces, and the bandwidth bench, each with glibc's default threshold and with it lowered to 4 MiB
+    (`GLIBC_TUNABLES`). Pending at this commit.
+- **Effect on a switch, ESTIMATED:**
+  - Per call, this PR saves ~17 ms on a 0.94 GB restore and ~12 ms on a save.
+  - B3a's gpt-oss restore is 0.84–0.98 GB, so a switch saves about 15–30 ms, against #285's 5.05 s B3a switch p50.
+    Most of that p50 is the 1,110 new tokens' prefill.
+  - On a pod, where the allocation was 61.8 ms MEASURED, it is ~100+ ms (ESTIMATED; not measured: no pod spend).
+  - The switch − stay pairs (job 1201-170733-afc2, tonight's `--timing bella` window, main 9aac868 vs 2109dcb)
+    measure it at B3a's delta. The ~0.3 % expected here is below what 9 pairs resolve, so the gate is md5 equal and
+    no regression, not a delta.
 
 ## Not built: the bigger half
 - Design: give the one cache's tier page-locked page slots, as the GPU pool's tier already has (an arena of
   `HostAllocator` slabs). A restore would then copy each page straight from its slot to the cache rows with no host
   copy, at the link's rate (the 28 GB/s above, ~34 ms for the 0.94 GB).
 - It needs a `KvIo` entry that takes page slots, through kvsave → moe → `CudaQwen2` → `Rows::page`.
+- The case for it is stronger than the old text said. The host copy is ~51–78 ms of an ~84 ms restore, and on a
+  dual-channel laptop it competes with the DMA for memory bandwidth. Pages already in pinned slots need no host copy
+  at all.
 - Cost: the tier's whole size becomes page-locked. With gpt-oss's CPU experts read in place, that shrinks the page
   cache holding them (#286 item 3). No bits change.
+- The fenced buffer here (pointer, event, busy and lent flags, drop records) is the primitive the arena slots would
+  want. Generalize it then.
 - Waiting on the foreman's call after the switch − stay pairs.

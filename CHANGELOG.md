@@ -6,13 +6,13 @@ measurements behind them.
 
 ## Unreleased
 
-### Cache images copy through a kept, double-buffered pinned staging (#287)
-- **Saving and restoring a KV image is 15–19 % faster** (`serve --cache-ram`'s one-cache tier, `chat --session`,
-  session files): on bella, 0.94 GB restores at 10.84 GB/s instead of 9.12 (save 10.56 instead of 9.17). The
-  page-locked staging is now allocated once per GPU (2 × 16 MiB, kept) instead of up to 64 MiB on every call, and
-  each half's copies to or from the GPU run while the host fills or drains the other half. The bytes are unchanged.
-  The host's copy into pinned memory (~11 GB/s) is now the limit, not the link (28 GB/s). Numbers in
-  `docs/log/2026-12-01-kv-restore-staging.md`.
+### Cache images copy through a kept pinned staging (#287)
+- **Saving and restoring a KV image is 12–17 % faster** (`serve --cache-ram`'s one-cache tier, `chat --session`,
+  session files): on bella a 0.94 GB restore takes 83.9 ms instead of 101.3 (save 88.8 instead of 101.3). The
+  page-locked staging is allocated once per GPU (2 × 16 MiB, kept) instead of up to 64 MiB on every call, and that
+  is the whole gain: the two halves' overlap of the host copy with the DMA measured ~0 on bella (#285's serial loop
+  with its buffer kept is as fast). Its 16 MiB host copies run at 12 GB/s, slower than #285's 64 MiB ones (~18,
+  derived); the suspected cause is glibc memcpy's 20 MiB non-temporal threshold. The bytes are unchanged. Numbers in `docs/log/2026-12-01-kv-restore-staging.md`.
 
 ### MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (#285)
 - **`serve --cache-ram` and `chat --session` work on mixture-of-experts models.** A MoE model's KV image is its
