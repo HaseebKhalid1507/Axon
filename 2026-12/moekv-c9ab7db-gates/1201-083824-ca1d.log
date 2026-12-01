@@ -1,0 +1,21 @@
+[axon-run 08:38:24] submitted 1201-083824-ca1d by /home/haseeb/.cache/axon-wt-moekv: /usr/bin/bash ds2.sh ./axon-test-a1ac811
+[axon-run 10:38:31] scope axon-job-1201-083824-ca1d-1796139511.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 14492 MB): an OOM here kills only this job
+[axon-run 10:38:31] job 1201-083824-ca1d -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-083824-ca1d-1796139511 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash ds2.sh ./axon-test-a1ac811
+axon-q 10:38:31 start slot 16-23: /usr/bin/bash ds2.sh ./axon-test-a1ac811
+== 10:38:31 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 1778 MiB MemAvailable: 17036556 kB
+== test bin 698ccf21060a3085 model Moonlight-16B-A3B-Instruct-Q4_K_M.gguf 10540747360 bytes, sha256 file: 2b113655999f1173
+
+running 1 test
+test moe::kv_tests::moe_image_models ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+skipping: /home/haseeb/.cache/axon-podjob-runs/ds2-2SSK6DQQ/no-such-model.gguf not present (optional)
+skipping: /home/haseeb/.cache/axon-podjob-runs/ds2-2SSK6DQQ/no-such-model.gguf not present (optional)
+skipping: /home/haseeb/.cache/axon-podjob-runs/ds2-2SSK6DQQ/no-such-model.gguf not present (optional)
+moonlight: attention + router on the GPU (0.92 GiB, ctx 200), 64 experts x 5 layers on the CPU (top-6); 21 of 26 expert layers resident on the GPU (6.99 GiB)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1024 filtered out; finished in 26.98s
+
+== rc 0 (peak RAM: axon-run's record)
+DS2 RAN: none -> auto
+[axon-run 10:38:58] exit 0 after 27.2s (host bella)
+[axon-run 10:39:00] EXPECT ok: output matches /DS2 RAN/

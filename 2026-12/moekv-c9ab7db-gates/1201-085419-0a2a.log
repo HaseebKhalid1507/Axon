@@ -1,0 +1,33 @@
+[axon-run 08:54:19] submitted 1201-085419-0a2a by /home/haseeb/.cache/axon-wt-moekv: /usr/bin/bash b3a-md5.sh ./axon-base-c3bc90d ./axon-a1ac811 ./agent_replay.py ./cells.py gpt-oss-20b-MXFP4.gguf 1
+[axon-run 10:39:00] scope axon-job-1201-085419-0a2a-1796139540.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 19000 MB): an OOM here kills only this job
+[axon-run 10:39:00] job 1201-085419-0a2a -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-085419-0a2a-1796139540 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash b3a-md5.sh ./axon-base-c3bc90d ./axon-a1ac811 ./agent_replay.py ./cells.py gpt-oss-20b-MXFP4.gguf 1
+axon-q 10:39:00 start slot 16-23: /usr/bin/bash b3a-md5.sh ./axon-base-c3bc90d ./axon-a1ac811 ./agent_replay.py ./cells.py gpt-oss-20b-MXFP4.gguf 1
+== 10:39:00 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 69.06, P2, 1768 MiB
+== base 20c10fb46379d131 cand 43d92d500e06ec70 model gpt-oss-20b-MXFP4.gguf rounds 1
+== runner: agent_replay.py 7f363f383129baf6 cells.py 03d109a7479a458b
+== B3a round 0 base 10:39:00
+10:39:06 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+10:39:06 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/b3a-md5-1ee077524261/axon-base-c3bc90d serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19501 --ctx 32768 --kv f16 --cache-ram 6G
+10:39:16 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+11:20:38 RUN axon switch round 0: switch=142.1406/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=True foreign=6.3/64 (2482 s; engine started in 9.6 s)
+11:20:41 CELL END ok
+== B3a round 0 cand 11:20:41
+11:20:49 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+11:20:49 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/b3a-md5-1ee077524261/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19501 --ctx 32768 --kv f16 --cache-ram 6G
+11:21:03 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+11:33:44 RUN axon switch round 0: switch=9.7199/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=True foreign=8.1/32 (762 s; engine started in 13.6 s)
+11:33:47 CELL END ok
+== B3a summary
+B3A base r0: switch p50 142.1406 s p99 188.3319 s n 12 errors 0 tainted True foreign (6.3, 64) computed p50 19220.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [140.991, 136.9969, 137.7844, 148.9749, 155.3542, 141.8556, 141.5571, 142.1406, 167.7657, 159.0369, 162.4078, 188.3319]
+B3A base: median of 0 untainted rounds' switch p50 = None s
+B3A cand r0: switch p50 9.7199 s p99 10.8241 s n 12 errors 0 tainted True foreign (8.1, 32) computed p50 1140.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [8.7704, 8.7317, 9.2701, 9.716, 10.4057, 10.4, 10.8241, 10.0624, 9.8388, 9.7199, 9.8964, 9.677]
+B3A cand: median of 0 untainted rounds' switch p50 = None s
+B3A md5 r0: EQUAL {'base': ['6ccac83ddf8f8fb0cda917079ef54b1d'], 'cand': ['6ccac83ddf8f8fb0cda917079ef54b1d']}
+== B3a md5 verdict
+B3A-MD5 r0: EQUAL {'base': [('6ccac83ddf8f8fb0cda917079ef54b1d', 0)], 'cand': [('6ccac83ddf8f8fb0cda917079ef54b1d', 0)]}
+== copied to /home/haseeb/.cache/axon-moekv/results/1201-113348-parabellum-b3a-md5
+B3A-MD5 DONE rc 0
+[axon-run 11:33:48] exit 0 after 3287.6s (host bella)
+[axon-run 11:33:52] EXPECT ok: output matches /B3A-MD5 r0: EQUAL/
