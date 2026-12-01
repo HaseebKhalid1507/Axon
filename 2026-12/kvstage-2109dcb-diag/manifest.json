@@ -1,0 +1,49 @@
+{
+ "label": "kvstage-2109dcb-diag",
+ "verdict": "FAIL (1 of 2)",
+ "jobs": [
+  {
+   "job": "1201-172029-5aed",
+   "name": "kvstage-2109dcb-ntcopy",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "2109dcb",
+   "binary": "bash",
+   "started": 1796167062.6549003,
+   "ended": 1796167370.4620376,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "65a0f70bc23169dee9f46fb2d16fcdcaca2f777dab58b0d296e586601cfe3273",
+   "log_bytes": 8930
+  },
+  {
+   "job": "1201-172323-5404",
+   "name": "kvstage-2109dcb-mutation2",
+   "rc": 1,
+   "verdict": "FAIL (rc 1)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "2109dcb",
+   "binary": "bash",
+   "started": 1796167159.4469862,
+   "ended": 1796167164.587075,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "d202a83c84bfbbf60754fde5bcf313dcf2deb81f41650744fad8837da69b15bf",
+   "log_bytes": 1632
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-01 18:22:52 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}

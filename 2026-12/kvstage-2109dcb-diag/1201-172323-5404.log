@@ -1,0 +1,24 @@
+[axon-run 17:23:23] submitted 1201-172323-5404 by /home/haseeb/.cache/axon-kvstage: /usr/bin/bash mut2.sh ./axon-test-mutant2-2109dcb
+[axon-run 18:19:19] scope axon-job-1201-172323-5404-1796167159.scope in app-axonjobs.slice: MemoryMax 7024 MB, MemoryHigh 6321 MB, no swap, oomd pressure kill 80% (claim 4000 MB): an OOM here kills only this job
+[axon-run 18:19:19] job 1201-172323-5404 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-172323-5404-1796167159 --slice=app-axonjobs.slice -p MemoryMax=7024M -p MemoryHigh=6321M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash mut2.sh ./axon-test-mutant2-2109dcb
+axon-q 18:19:19 start slot 8-15: /usr/bin/bash mut2.sh ./axon-test-mutant2-2109dcb
+== mutant2 2c845b6227aa4ae4 ./axon-test-mutant2-2109dcb
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+
+thread 'cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream' (4085816) panicked at src/cuda/qwen2/kvio.rs:884:9:
+the save waited for the hold (18.894839ms)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1029 filtered out; finished in 0.46s
+
+MUTANT2 FAIL: rc 101
+axon-podjob: rc 1; run dir kept: /home/haseeb/.cache/axon-podjob-runs/mut2-G2yMRCqu
+[axon-run 18:19:20] exit 1 after 0.6s (host bella)

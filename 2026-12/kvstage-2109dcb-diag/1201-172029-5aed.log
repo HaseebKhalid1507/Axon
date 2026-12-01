@@ -1,0 +1,119 @@
+[axon-run 17:20:29] submitted 1201-172029-5aed by /home/haseeb/.cache/axon-kvstage: /usr/bin/bash nt.sh ./axon-test-2109dcb ./memcpy_chunks.c
+[axon-run 18:17:42] scope axon-job-1201-172029-5aed-1796167062.scope in app-axonjobs.slice: MemoryMax 8524 MB, MemoryHigh 7671 MB, no swap, oomd pressure kill 80% (claim 5000 MB): an OOM here kills only this job
+[axon-run 18:17:42] job 1201-172029-5aed -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-172029-5aed-1796167062 --slice=app-axonjobs.slice -p MemoryMax=8524M -p MemoryHigh=7671M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash nt.sh ./axon-test-2109dcb ./memcpy_chunks.c
+axon-q 18:17:42 start slot 16-23: /usr/bin/bash nt.sh ./axon-test-2109dcb ./memcpy_chunks.c
+glibc.cpu.x86_non_temporal_threshold: 0x1400000 (min: 0x4040, max: 0xfffffffffffffff)
+glibc.cpu.x86_shared_cache_size: 0x2800000 (min: 0x0, max: 0xffffffffffffffff)
+Model name:                              Intel(R) Core(TM) Ultra 9 275HX
+L3 cache:                                36 MiB (1 instance)
+== r1 threshold default 18:17:43
+default r1: MEMCPY RAM->buf  4 MiB chunks    74.93 ms  12.54 GB/s
+default r1: MEMCPY RAM->buf  8 MiB chunks    75.20 ms  12.49 GB/s
+default r1: MEMCPY RAM->buf 16 MiB chunks    77.57 ms  12.11 GB/s
+default r1: MEMCPY RAM->buf 19 MiB chunks    79.81 ms  11.77 GB/s
+default r1: MEMCPY RAM->buf 20 MiB chunks    48.71 ms  19.29 GB/s
+default r1: MEMCPY RAM->buf 24 MiB chunks    48.55 ms  19.35 GB/s
+default r1: MEMCPY RAM->buf 32 MiB chunks    48.04 ms  19.56 GB/s
+default r1: MEMCPY RAM->buf 64 MiB chunks    48.35 ms  19.43 GB/s
+default r1: MEMCPY buf->RAM  4 MiB chunks    84.26 ms  11.15 GB/s
+default r1: MEMCPY buf->RAM  8 MiB chunks    85.48 ms  10.99 GB/s
+default r1: MEMCPY buf->RAM 16 MiB chunks    85.71 ms  10.96 GB/s
+default r1: MEMCPY buf->RAM 19 MiB chunks    88.42 ms  10.63 GB/s
+default r1: MEMCPY buf->RAM 20 MiB chunks    43.29 ms  21.70 GB/s
+default r1: MEMCPY buf->RAM 24 MiB chunks    47.59 ms  19.74 GB/s
+default r1: MEMCPY buf->RAM 32 MiB chunks    55.54 ms  16.92 GB/s
+default r1: MEMCPY buf->RAM 64 MiB chunks    52.66 ms  17.84 GB/s
+default r1: test cuda::qwen2::kvio::tests::bandwidth ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+default r1: BW save() to RAM (staged)                83.90 ms   11.20 GB/s
+default r1: BW load() from RAM (staged)              82.97 ms   11.32 GB/s
+default r1: BW save() to RAM (fresh staging)         92.33 ms   10.18 GB/s
+default r1: BW load() from RAM (fresh staging)       91.85 ms   10.23 GB/s
+default r1: BW save() to RAM (kept, serial)          84.30 ms   11.14 GB/s
+default r1: BW load() from RAM (kept, serial)        82.59 ms   11.38 GB/s
+default r1: BW memcpy RAM -> pinned half             76.09 ms   12.35 GB/s
+default r1: BW memcpy pinned half -> RAM             85.52 ms   10.99 GB/s
+default r1: BW load() from 64-pos pages (staged)     83.23 ms   11.29 GB/s
+== r1 threshold 0x400000 18:19:00
+0x400000 r1: MEMCPY RAM->buf  4 MiB chunks    49.20 ms  19.10 GB/s
+0x400000 r1: MEMCPY RAM->buf  8 MiB chunks    48.23 ms  19.48 GB/s
+0x400000 r1: MEMCPY RAM->buf 16 MiB chunks    48.51 ms  19.37 GB/s
+0x400000 r1: MEMCPY RAM->buf 19 MiB chunks    48.09 ms  19.54 GB/s
+0x400000 r1: MEMCPY RAM->buf 20 MiB chunks    47.90 ms  19.62 GB/s
+0x400000 r1: MEMCPY RAM->buf 24 MiB chunks    48.04 ms  19.56 GB/s
+0x400000 r1: MEMCPY RAM->buf 32 MiB chunks    48.30 ms  19.45 GB/s
+0x400000 r1: MEMCPY RAM->buf 64 MiB chunks    49.28 ms  19.06 GB/s
+0x400000 r1: MEMCPY buf->RAM  4 MiB chunks    32.38 ms  29.02 GB/s
+0x400000 r1: MEMCPY buf->RAM  8 MiB chunks    32.93 ms  28.53 GB/s
+0x400000 r1: MEMCPY buf->RAM 16 MiB chunks    33.08 ms  28.40 GB/s
+0x400000 r1: MEMCPY buf->RAM 19 MiB chunks    33.75 ms  27.84 GB/s
+0x400000 r1: MEMCPY buf->RAM 20 MiB chunks    34.10 ms  27.56 GB/s
+0x400000 r1: MEMCPY buf->RAM 24 MiB chunks    36.04 ms  26.07 GB/s
+0x400000 r1: MEMCPY buf->RAM 32 MiB chunks    45.85 ms  20.49 GB/s
+0x400000 r1: MEMCPY buf->RAM 64 MiB chunks    52.16 ms  18.01 GB/s
+0x400000 r1: test cuda::qwen2::kvio::tests::bandwidth ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+0x400000 r1: BW save() to RAM (staged)                56.11 ms   16.75 GB/s
+0x400000 r1: BW load() from RAM (staged)              58.73 ms   16.00 GB/s
+0x400000 r1: BW save() to RAM (fresh staging)         64.18 ms   14.64 GB/s
+0x400000 r1: BW load() from RAM (fresh staging)       67.04 ms   14.01 GB/s
+0x400000 r1: BW save() to RAM (kept, serial)          82.43 ms   11.40 GB/s
+0x400000 r1: BW load() from RAM (kept, serial)        82.91 ms   11.33 GB/s
+0x400000 r1: BW memcpy RAM -> pinned half             48.65 ms   19.31 GB/s
+0x400000 r1: BW memcpy pinned half -> RAM             36.97 ms   25.41 GB/s
+0x400000 r1: BW load() from 64-pos pages (staged)     86.05 ms   10.92 GB/s
+== r2 threshold default 18:20:15
+default r2: MEMCPY RAM->buf  4 MiB chunks    75.63 ms  12.42 GB/s
+default r2: MEMCPY RAM->buf  8 MiB chunks    75.67 ms  12.42 GB/s
+default r2: MEMCPY RAM->buf 16 MiB chunks    76.27 ms  12.32 GB/s
+default r2: MEMCPY RAM->buf 19 MiB chunks    75.65 ms  12.42 GB/s
+default r2: MEMCPY RAM->buf 20 MiB chunks    48.43 ms  19.40 GB/s
+default r2: MEMCPY RAM->buf 24 MiB chunks    48.84 ms  19.24 GB/s
+default r2: MEMCPY RAM->buf 32 MiB chunks    48.76 ms  19.27 GB/s
+default r2: MEMCPY RAM->buf 64 MiB chunks    48.93 ms  19.20 GB/s
+default r2: MEMCPY buf->RAM  4 MiB chunks    85.01 ms  11.05 GB/s
+default r2: MEMCPY buf->RAM  8 MiB chunks    84.64 ms  11.10 GB/s
+default r2: MEMCPY buf->RAM 16 MiB chunks    85.04 ms  11.05 GB/s
+default r2: MEMCPY buf->RAM 19 MiB chunks    85.74 ms  10.96 GB/s
+default r2: MEMCPY buf->RAM 20 MiB chunks    34.09 ms  27.56 GB/s
+default r2: MEMCPY buf->RAM 24 MiB chunks    38.62 ms  24.32 GB/s
+default r2: MEMCPY buf->RAM 32 MiB chunks    53.95 ms  17.41 GB/s
+default r2: MEMCPY buf->RAM 64 MiB chunks    51.24 ms  18.33 GB/s
+default r2: test cuda::qwen2::kvio::tests::bandwidth ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+default r2: BW save() to RAM (staged)                92.46 ms   10.16 GB/s
+default r2: BW load() from RAM (staged)              87.38 ms   10.75 GB/s
+default r2: BW save() to RAM (fresh staging)         95.97 ms    9.79 GB/s
+default r2: BW load() from RAM (fresh staging)       99.29 ms    9.46 GB/s
+default r2: BW save() to RAM (kept, serial)          84.00 ms   11.18 GB/s
+default r2: BW load() from RAM (kept, serial)        88.55 ms   10.61 GB/s
+default r2: BW memcpy RAM -> pinned half             81.02 ms   11.60 GB/s
+default r2: BW memcpy pinned half -> RAM             88.42 ms   10.63 GB/s
+default r2: BW load() from 64-pos pages (staged)     88.64 ms   10.60 GB/s
+== r2 threshold 0x400000 18:21:34
+0x400000 r2: MEMCPY RAM->buf  4 MiB chunks    50.63 ms  18.56 GB/s
+0x400000 r2: MEMCPY RAM->buf  8 MiB chunks    49.83 ms  18.85 GB/s
+0x400000 r2: MEMCPY RAM->buf 16 MiB chunks    50.13 ms  18.74 GB/s
+0x400000 r2: MEMCPY RAM->buf 19 MiB chunks    49.48 ms  18.99 GB/s
+0x400000 r2: MEMCPY RAM->buf 20 MiB chunks    50.79 ms  18.50 GB/s
+0x400000 r2: MEMCPY RAM->buf 24 MiB chunks    49.97 ms  18.80 GB/s
+0x400000 r2: MEMCPY RAM->buf 32 MiB chunks    49.47 ms  18.99 GB/s
+0x400000 r2: MEMCPY RAM->buf 64 MiB chunks    49.42 ms  19.01 GB/s
+0x400000 r2: MEMCPY buf->RAM  4 MiB chunks    32.48 ms  28.93 GB/s
+0x400000 r2: MEMCPY buf->RAM  8 MiB chunks    33.18 ms  28.32 GB/s
+0x400000 r2: MEMCPY buf->RAM 16 MiB chunks    34.92 ms  26.91 GB/s
+0x400000 r2: MEMCPY buf->RAM 19 MiB chunks    39.05 ms  24.06 GB/s
+0x400000 r2: MEMCPY buf->RAM 20 MiB chunks    39.45 ms  23.82 GB/s
+0x400000 r2: MEMCPY buf->RAM 24 MiB chunks    48.33 ms  19.44 GB/s
+0x400000 r2: MEMCPY buf->RAM 32 MiB chunks    59.55 ms  15.78 GB/s
+0x400000 r2: MEMCPY buf->RAM 64 MiB chunks    49.82 ms  18.86 GB/s
+0x400000 r2: test cuda::qwen2::kvio::tests::bandwidth ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+0x400000 r2: BW save() to RAM (staged)                55.64 ms   16.89 GB/s
+0x400000 r2: BW load() from RAM (staged)              59.09 ms   15.90 GB/s
+0x400000 r2: BW save() to RAM (fresh staging)         63.64 ms   14.76 GB/s
+0x400000 r2: BW load() from RAM (fresh staging)       69.32 ms   13.55 GB/s
+0x400000 r2: BW save() to RAM (kept, serial)          82.29 ms   11.42 GB/s
+0x400000 r2: BW load() from RAM (kept, serial)        83.64 ms   11.23 GB/s
+0x400000 r2: BW memcpy RAM -> pinned half             48.87 ms   19.23 GB/s
+0x400000 r2: BW memcpy pinned half -> RAM             35.75 ms   26.28 GB/s
+0x400000 r2: BW load() from 64-pos pages (staged)     82.98 ms   11.32 GB/s
+NT DONE
+[axon-run 18:22:49] exit 0 after 306.6s (host bella)
+[axon-run 18:22:50] EXPECT ok: output matches /NT DONE/
