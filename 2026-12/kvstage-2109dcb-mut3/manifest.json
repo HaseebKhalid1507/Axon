@@ -1,0 +1,29 @@
+{
+ "label": "kvstage-2109dcb-mut3",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1201-182211-1581",
+   "name": "kvstage-2109dcb-mutation3",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "2109dcb",
+   "binary": "bash",
+   "started": 1796167341.7742198,
+   "ended": 1796167346.9156127,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "1d65eccab92045240f0525eff2de291f6d9ed557fb124bc92b8be0c815ea8a66",
+   "log_bytes": 1823
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-01 18:22:30 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
