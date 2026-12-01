@@ -144,7 +144,7 @@ class AxonRun:
             f.write(json.dumps(x) + '\n')
         return x
 
-    def submit(self, key, cell, rnd, env):
+    def submit(self, key, cell, rnd, env, on=None):
         wanted, mm, ram, ws, models = JOB.get(cell, (1, 40, 6000, 2000, [G05, GMOE]))
         name = f'm0-{cell}-r{rnd}-{self.st["commit"][:7]}'
         if self.lane == 'bella':
@@ -156,7 +156,8 @@ class AxonRun:
         else:
             sd = os.path.join(self.st['dir'], 'pod')
             models = POD_MODELS if cell == 'P0' else models
-            cmd = [self.podjob, '--detach', '--timing', '4090', '--vram', '20000', '--ram', str(ram), '--ws', str(ws),
+            cmd = [self.podjob, '--detach', '--timing', '4090', *(['--on', on] if on else []), '--vram', '20000',
+                   '--ram', str(ram), '--ws', str(ws),
                    '--models', ','.join(models), '--max-min', str(mm if cell != 'P0' else 75), '--name', name,
                    '--expect', 'POD END rc 0', '--', os.path.join(sd, 'pod.sh')] + \
                 [os.path.join(sd, n) for n in ('axon', 'board-trace-v1.json', 'harness.tar', 'SHA256SUMS')] + [cell, str(rnd)]
@@ -217,7 +218,7 @@ class AxonRun:
 
     def run(self, key, cell, rnd, env=None):
         x = self.state.get(key)
-        jid = x['id'] if x and x.get('id') else self.submit(key, cell, rnd, env or {})
+        jid = x['id'] if x and x.get('id') else self.submit(key, cell, rnd, env or {}, getattr(self, 'on', None))
         if jid is None:
             return dict(id=None, rc=0, tainted=False, owner_active=False, text='')
         j = self.wait(jid)
@@ -311,42 +312,77 @@ def pods_ls():
     return p.stdout
 
 
-def pod_spend(say, pods):
-    """M0's pods (their ids in M0/pods.txt) -> total spend so far, from `axon-pods spend`."""
-    p = subprocess.run(['axon-pods', 'spend'], capture_output=True, text=True, timeout=120)
+def spend_of(ls_text, pods):
+    """Total spend of the pod ids in `axon-pods ls` output (alias, id, gpu, $/h, uptime, $ spend, ...)."""
     tot = 0.0
     for pid in pods:
-        m = [float(x) for x in re.findall(rf'{re.escape(pid)}\S*\s.*?\$\s*([0-9]+\.[0-9]+)', p.stdout)]
+        m = re.search(rf'^\S+\s+{re.escape(pid)}\s.*?\$\s*([0-9]+\.[0-9]+)', ls_text, re.M)
         if m:
-            tot += max(m)
+            tot += float(m.group(1))
+    return tot
+
+
+def pod_spend(say, pods):
+    """M0's pods (their ids in M0/pods.txt) -> total spend so far, logged to M0/pod-spend.log."""
+    t = pods_ls()
+    tot = spend_of(t, pods)
     with open(os.path.join(M0, 'pod-spend.log'), 'a') as f:
-        f.write(f'{time.strftime("%F %T")} M0 pods {pods}: ${tot:.2f}\n')
-        f.write(''.join('    ' + ln + '\n' for ln in p.stdout.splitlines() if any(x in ln for x in pods)))
+        f.write(f'{time.strftime("%F %T")} M0 pods {",".join(pods) or "none"}: ${tot:.2f}\n')
+        f.write(''.join('    ' + ln + '\n' for ln in t.splitlines() if any(x in ln for x in pods)))
     say(f'pod spend (M0 pods {",".join(pods) or "none"}): ${tot:.2f}')
     return tot
 
 
-def book_pod(say, dry):
+def created_pods(out):
+    """[(alias, id)] of every pod `axon-pods up` created (a re-roll creates more than one; each one costs)."""
+    return re.findall(r'created (pod\d+) ([a-z0-9]{8,})\b', out)
+
+
+def live_4090(ls_text):
+    """[(alias, id)] of the 4090 pods `axon-pods ls` shows that haven't ended."""
+    out = []
+    for ln in ls_text.splitlines():
+        f = ln.split()
+        if len(f) > 3 and 'RTX 4090' in ln and re.match(r'pod\d+$', f[0]) and \
+                not re.search(r'\b(TERMINATED|ENDED|EXITED|DEAD)\b', ln):
+            out.append((f[0], f[1]))
+    return out
+
+
+def book_pod(say, dry, on_created=None):
+    """`axon-pods up 4090 --hours 5 --disk 90 --models (the four GGUFs)`, streamed: on_created(alias) runs as soon as
+    the pod exists (P0's submit: axon-run sees a live 4090 and books none of its own). Returns the last created
+    (alias, id): a re-roll creates more than one, and every one is recorded (they all cost)."""
     cmd = ['axon-pods', 'up', '4090', '--hours', str(POD_HOURS), '--disk', str(POD_DISK), '--models', ','.join(POD_MODELS)]
     if dry:
         say('DRY ' + ' '.join(cmd))
-        return 'dry'
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-    out = p.stdout + p.stderr
-    open(os.path.join(M0, f'pod-up-{time.strftime("%m%d-%H%M%S")}.log'), 'w').write(out)
-    m = re.search(r'\b(pod\d+)\b.*?\b([a-z0-9]{14})\b', out) or re.search(r'\bid[ =:]+([a-z0-9]{10,})', out)
-    if p.returncode or not m:
-        raise Stop(f'axon-pods up: rc {p.returncode}: {out[-500:]}')
-    ids = [g for g in m.groups() if g]
-    with open(os.path.join(M0, 'pods.txt'), 'a') as f:
-        f.write(' '.join(ids) + '\n')
-    say(f'booked {" ".join(ids)}: {POD_HOURS} h reservation, {POD_DISK} GB, models {",".join(POD_MODELS)}')
-    return ids[0]
+        if on_created:
+            on_created('pod-dry')
+        return ('pod-dry', 'dry')
+    logf = os.path.join(M0, f'pod-up-{time.strftime("%m%d-%H%M%S")}.log')
+    made, out = [], []
+    with open(logf, 'w') as lf:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for ln in p.stdout:
+            lf.write(ln); lf.flush(); out.append(ln)
+            for alias, pid in created_pods(ln):
+                made.append((alias, pid))
+                with open(os.path.join(M0, 'pods.txt'), 'a') as f:
+                    f.write(f'{pid} {alias}\n')
+                say(f'pod created: {alias} {pid}')
+                if on_created and len(made) == 1:
+                    on_created(alias)
+        rc = p.wait()
+    if rc or not made:
+        raise Stop(f'axon-pods up: rc {rc}, created {made}: {"".join(out)[-500:]}')
+    say(f'booked {made[-1][0]} {made[-1][1]} ({len(made)} created): {POD_HOURS} h reservation, {POD_DISK} GB, '
+        f'models {",".join(POD_MODELS)} (log {logf})')
+    return made[-1]
 
 
 def m0_pods():
     f = os.path.join(M0, 'pods.txt')
-    return [ln.split()[0] for ln in open(f) if ln.strip()] if os.path.exists(f) else []
+    return [ln.split()[0] for ln in open(f) if ln.strip()] if os.path.exists(f) else []   # pod ids
 
 
 # --------------------------------------------------------------------------------------------- lanes
@@ -382,17 +418,25 @@ def lane_pod(say, resume, dry):
     st = stage(say, 'pod')
     ar = AxonRun('pod', say, st, dry)
     L = Lane('pod', say, ar)
-    pods = m0_pods()
-    if not dry and pod_spend(say, pods) >= BUDGET_STOP:
+    if not dry and pod_spend(say, m0_pods()) >= BUDGET_STOP:
         raise Stop('M0 pod spend is already at the stop')
-    # P0: submit, then book (the job waits for a 4090; the pod is ours, 90 GB, the four GGUFs at boot)
+    mine = {}
     x = ar.state.get('P0-r0')
     if not (x and x.get('id')):
-        jid = ar.submit('P0-r0', 'P0', 0, {})
-        if not dry:
-            live = re.search(r'4090', pods_ls() or '')
-            if not live:
-                pods.append(book_pod(say, dry))
+        # one 4090 at a time: wait until no other 4090 pod is live
+        t0 = time.time()
+        while not dry:
+            other = [a for a in live_4090(pods_ls()) if a[1] not in m0_pods()]
+            if not other:
+                break
+            if time.time() - t0 > 6 * 3600:
+                raise Stop(f'another 4090 pod has been live for 6 h: {other}')
+            say(f'waiting: another 4090 pod is live ({other}); one at a time')
+            time.sleep(300)
+        mine['pod'] = book_pod(say, dry, on_created=lambda alias: ar.submit('P0-r0', 'P0', 0, {}))
+    else:
+        live = [a for a in live_4090(pods_ls()) if a[1] in m0_pods()] if not dry else [('pod-dry', 'dry')]
+        mine['pod'] = live[-1] if live else None
     j = ar.run('P0-r0', 'P0', 0)
     m = re.search(r'^SMOKE PASSED pod harness tar sha256 ([0-9a-f]{64})', j.get('text', ''), re.M)
     if not dry and (j['rc'] != 0 or not m or m.group(1) != st['harness']):
@@ -400,25 +444,35 @@ def lane_pod(say, resume, dry):
     sg = re.search(r'^engines: .*sglang (\S+);', j.get('text', ''), re.M)
     say(f'P0 passed (job {j["id"]}); sglang {sg.group(1) if sg else "?"}')
 
-    def budget(_c):
+    def before(_c):
+        """The budget stop, then: our pod is live (else book another: setup is per pod, idempotent), and pin to it."""
         if dry:
+            ar.on = 'pod-dry'
             return
-        s = pod_spend(say, m0_pods())
-        if s >= BUDGET_STOP:
-            raise Stop(f'M0 pod spend ${s:.2f} >= ${BUDGET_STOP}: no more pod jobs (the rest: NOT READ, budget)')
+        s_ = pod_spend(say, m0_pods())
+        if s_ >= BUDGET_STOP:
+            raise Stop(f'M0 pod spend ${s_:.2f} >= ${BUDGET_STOP}: no more pod jobs (the rest: NOT READ, budget)')
+        live = [a for a in live_4090(pods_ls()) if a[1] in m0_pods()]
+        if not live:
+            say('our pod is gone: booking another (its first job runs the setup again)')
+            live = [book_pod(say, dry)]
+        ar.on = live[-1][0]
     L.env = {'AXON_M0_SMOKE_OK': st['harness']}
-    L.cells(POD_ORDER, before=budget)
+    L.cells(POD_ORDER, before=before)
     return L
 
 
 def pod_down(say):
-    for pid in m0_pods():
-        t = subprocess.run(['axon-run', 'status'], capture_output=True, text=True, timeout=180).stdout
-        if re.search(rf'{pid}.*running', t):
-            say(f'{pid}: a job is running on it: left up (the idle guard downs it)')
+    """Down our live pods that run no job (the idle guard would, 10 min later)."""
+    st = subprocess.run(['axon-run', 'status'], capture_output=True, text=True, timeout=180).stdout.splitlines()
+    for alias, pid in [a for a in live_4090(pods_ls()) if a[1] in m0_pods()]:
+        busy = any(ln.startswith(alias + ' ') and i + 1 < len(st) and st[i + 1].lstrip().startswith('>')
+                   for i, ln in enumerate(st))
+        if busy:
+            say(f'{alias} {pid}: a job is running on it: left up (the idle guard downs it)')
             continue
         p = subprocess.run(['axon-pods', 'down', pid], capture_output=True, text=True, timeout=600)
-        say(f'axon-pods down {pid}: rc {p.returncode} {(p.stdout + p.stderr).strip()[-160:]}')
+        say(f'axon-pods down {alias} {pid}: rc {p.returncode} {(p.stdout + p.stderr).strip()[-160:]}')
 
 
 def main():
@@ -527,6 +581,18 @@ def selftest():
             shutil.rmtree(t)
     finally:
         round_state = real
+    # pod ids and spend: aliases are reused, so ids; a re-roll's pods all count
+    up = ('re-rolling: pod3 downloaded models too slowly; booking another pod\n'
+          '[axon-pods 07:01:02] created pod3 abcdefgh123456 NVIDIA GeForce RTX 4090 $0.89/h until 12:00\n'
+          '[axon-pods 07:09:00] created pod4 zyxwvuts987654 NVIDIA GeForce RTX 4090 $0.89/h until 12:00\n')
+    assert created_pods(up) == [('pod3', 'abcdefgh123456'), ('pod4', 'zyxwvuts987654')], created_pods(up)
+    ls = ('alias  pod id           gpu                             $/h  uptime   spend status\n'
+          'pod1   q6rlzapbsg2d8s   NVIDIA GeForce RTX 4090       0.890   0h15m $ 0.239 TERMINATED 10-16 00:45\n'
+          'pod3   abcdefgh123456   NVIDIA GeForce RTX 4090       0.890   1h02m $ 0.921 RUNNING    12:00\n'
+          'pod4   zyxwvuts987654   NVIDIA GeForce RTX 4090       0.890   0h06m $ 0.090 TERMINATED 12:00\n'
+          'pod1   r00000000000aa   NVIDIA GeForce RTX 4090       0.890   0h06m $ 9.000 RUNNING    12:00\n')
+    assert abs(spend_of(ls, ['abcdefgh123456', 'zyxwvuts987654']) - 1.011) < 1e-9, spend_of(ls, ['abcdefgh123456'])
+    assert live_4090(ls) == [('pod3', 'abcdefgh123456'), ('pod1', 'r00000000000aa')], live_4090(ls)
     # the staged harness holds every file the jobs run
     tar, hs, commit = (None, None, None)
     t = subprocess.run(['git', '-C', W, 'archive', '--format=tar', 'HEAD', '--'] + HARNESS, capture_output=True)
