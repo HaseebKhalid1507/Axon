@@ -20,7 +20,10 @@ identical across routes for the same messages (`serve_apis_match_chat_completion
 | every route above | OPTIONS | serve.rs: 204 with `Allow`; with `--cors`, a CORS preflight's headers too |
 
 Chat completions and completions: the field table is the module doc of `src/serve/api.rs`;
-tool calling is in [serving.md](serving.md#tool-calling).
+tool calling is in [serving.md](serving.md#tool-calling). A tools request to a Qwen2.5 or
+Qwen3 model is constrained the same way on every route that takes tools (chat completions,
+Responses, ollama's `/api/chat`): a call names one of the request's tools and its arguments
+are a JSON object (`--no-constrain` turns it off).
 
 ## `POST /v1/responses`
 
@@ -30,7 +33,7 @@ openai-python SDK's typed `responses.create` / `responses.stream`.
 
 | field | axon |
 |---|---|
-| `input` | a string (one user message), or items: `message` (or a bare `{role, content}`; roles user, system, developer = system, assistant; content a string or `input_text` / `output_text` / `text` / `refusal` parts, joined with newlines), `function_call` (`call_id`, `name`, `arguments` string), `function_call_output` (`call_id`, `output` string or text parts), `reasoning` (its `content` text, else its `summary`; encrypted-only items carry nothing). A run of reasoning, assistant message and function_call items is one assistant turn. Images, files, audio, `item_reference` and other item types: 400 |
+| `input` | a string (one user message), or items: `message` (or a bare `{role, content}`; roles user, system, developer = system, assistant; content a string or `input_text` / `output_text` / `text` / `refusal` parts, joined with newlines), `function_call` (`call_id`, `name`, `arguments` string), `function_call_output` (`call_id`, `output` string or text parts; without a `call_id` it needs a `name`, as codex's own items such as its goal have, and is a tool message that answers no call), `reasoning` (its `content` text, else its `summary`; encrypted-only items carry nothing). A run of reasoning, assistant message and function_call items is one assistant turn. Images, files, audio, `item_reference` and other item types: 400 |
 | `instructions` | a leading system message (not carried over by `previous_response_id`) |
 | `tools` | `function` tools (`name`, `description`, `parameters`, `strict`), rendered as chat tools in the request's key order. Other types (`web_search`, `namespace`, `custom`, `local_shell`, `file_search`, ...) are dropped and not echoed |
 | `tool_choice` | `auto`, `none`, `required`, `{"type": "function", "name": ...}`; hosted-tool choices and `allowed_tools`: 400 |
