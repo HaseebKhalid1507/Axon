@@ -902,6 +902,94 @@ extern "C" __global__ void bw_spin(const volatile unsigned int* stop, unsigned l
         g.sync().unwrap();
     }
 
+    /// #287 review (gpt-5.6-sol, SHOULD 1): a staging half is freed only
+    /// after a fence that succeeded. The `Gpu`'s driver table is the real one
+    /// with `cuEventRecord` and `cuStreamSynchronize` failing on demand
+    /// (`FAIL`) and `cuMemFreeHost` logging what it frees. A half dropped
+    /// with a copy enqueued while both fail is retired (lent); then
+    /// `Gpu::drop`: with the stream wait still failing, the half is leaked,
+    /// not freed; with it back, the same sequence frees it.
+    #[test]
+    fn staging_freed_only_after_a_fence() {
+        use crate::cuda::ffi::{CUevent, CUresult, CUstream, Driver};
+        use std::ffi::c_void;
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        use std::sync::{Mutex, OnceLock};
+        static REAL: OnceLock<&'static Driver> = OnceLock::new();
+        static FAIL: AtomicBool = AtomicBool::new(false);
+        static FREED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+        /// CUDA_ERROR_UNKNOWN.
+        const UNKNOWN: CUresult = 999;
+        unsafe extern "C" fn record(e: CUevent, s: CUstream) -> CUresult {
+            if FAIL.load(SeqCst) {
+                return UNKNOWN;
+            }
+            // SAFETY: the caller's arguments, to the real entry point.
+            unsafe { (REAL.get().unwrap().cuEventRecord)(e, s) }
+        }
+        unsafe extern "C" fn stream_sync(s: CUstream) -> CUresult {
+            if FAIL.load(SeqCst) {
+                return UNKNOWN;
+            }
+            // SAFETY: as `record`.
+            unsafe { (REAL.get().unwrap().cuStreamSynchronize)(s) }
+        }
+        unsafe extern "C" fn free_host(p: *mut c_void) -> CUresult {
+            FREED.lock().unwrap().push(p as usize);
+            // SAFETY: as `record`.
+            unsafe { (REAL.get().unwrap().cuMemFreeHost)(p) }
+        }
+        for leak in [true, false] {
+            let Some(mut g) = crate::testutil::gpu() else {
+                return;
+            };
+            // Holds the primary context past `g`'s drop: the leaked half is
+            // freed through it at the end.
+            let keep = Gpu::open().unwrap();
+            let real: &'static Driver = REAL.get_or_init(|| g.d);
+            // SAFETY: a table of fn pointers: plain bits, no drop.
+            let mut fake: Driver = unsafe { std::ptr::read(real) };
+            fake.cuEventRecord = record;
+            fake.cuStreamSynchronize = stream_sync;
+            fake.cuMemFreeHost = free_host;
+            g.d = Box::leak(Box::new(fake));
+            let dev = g.alloc(4096).unwrap();
+            let half = g.stage_half(0, 4096).unwrap();
+            half.copy_to(&dev, 0, 4096).unwrap();
+            // The copy ran; the fences below decide alone.
+            g.sync().unwrap();
+            drop(dev);
+            let (p, e) = {
+                let st = g.stage.borrow();
+                let m = st[0].as_ref().unwrap();
+                (m.p as usize, m.done)
+            };
+            FREED.lock().unwrap().clear();
+            FAIL.store(true, SeqCst);
+            drop(half);
+            assert!(
+                g.stage.borrow()[0].as_ref().unwrap().lent,
+                "leak {leak}: both fences failed: the half is retired"
+            );
+            FAIL.store(leak, SeqCst);
+            drop(g);
+            FAIL.store(false, SeqCst);
+            let freed = FREED.lock().unwrap().contains(&p);
+            if leak {
+                assert!(!freed, "no fence succeeded: the half is leaked, not freed");
+                keep.bind().unwrap();
+                // SAFETY: the leaked half's event and allocation, in `keep`'s
+                // (the primary) context, no copy in flight (the sync above).
+                unsafe {
+                    (real.cuEventDestroy_v2)(e);
+                    (real.cuMemFreeHost)(p as *mut c_void);
+                }
+            } else {
+                assert!(freed, "the stream wait succeeded: the half is freed");
+            }
+        }
+    }
+
     /// #285's `save` / `load` loop through `host`, kept across calls (the
     /// bench's "kept, serial"): rounds of up to 64 MiB, each its host copy
     /// and its DMA one after the other (`bytes_mut` waits for the stream).

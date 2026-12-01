@@ -1318,7 +1318,8 @@ pub(crate) struct StageMem {
     busy: bool,
     /// A `StageBuf` of it is alive, or it was retired: dropped with copies
     /// that neither an event nor a stream wait could fence (`StageBuf`'s
-    /// drop), it is never lent again, and freed only after a stream wait.
+    /// drop), it is never lent again, and freed only after a stream wait
+    /// that succeeded (`free_stage`; leaked if none does).
     lent: bool,
 }
 
@@ -1379,7 +1380,8 @@ impl Drop for StageBuf<'_> {
         // The copies enqueued since the last fence: fenced by the half's
         // event, else waited for here (the whole stream). If both fail the
         // half is retired: it stays lent, so `stage_half` refuses it, and
-        // `free_stage` waits for the stream before freeing it.
+        // `free_stage` frees it only once a wait for the stream succeeds
+        // (else leaks it).
         if self.fence().is_ok() || self.buf.gpu.sync().is_ok() {
             let mut st = self.buf.gpu.stage.borrow_mut();
             st[self.i].as_mut().expect("a lent half stays").lent = false;
@@ -1483,29 +1485,47 @@ impl Gpu {
         Ok(())
     }
 
-    /// Free a half no copy uses.
+    /// Free a half no copy uses: a fence that succeeded says so (the
+    /// caller's).
     fn free_mem(&self, m: StageMem) {
-        // SAFETY: ours, freed once; no copy in flight (the caller's).
+        // SAFETY: ours, freed once; no copy in flight (the caller's fence).
         unsafe {
             (self.d.cuEventDestroy_v2)(m.done);
             (self.d.cuMemFreeHost)(m.p.cast());
         }
     }
 
-    /// Free both halves, once their copies ran: the half's event, or the
-    /// whole stream if that wait fails or the half is still lent (retired by
-    /// `StageBuf`'s drop, or a `StageBuf` forgotten: `mem::forget` is safe).
+    /// Free both halves, each only once a fence that succeeded says its
+    /// copies ran: the half's event, or a wait for the whole stream if that
+    /// one fails or the half is still lent (retired by `StageBuf`'s drop, or
+    /// a `StageBuf` forgotten: `mem::forget` is safe). A half no fence
+    /// succeeds on is leaked, not freed (said once a process): a DMA to or
+    /// from it may still run, and freeing page-locked memory under a live
+    /// DMA is worse than a leak at teardown (#287 review, gpt-5.6-sol).
     fn free_stage(&self) {
         let halves = std::mem::take(&mut *self.stage.borrow_mut());
-        for m in halves.into_iter().flatten() {
-            if self.bind().is_err() {
-                continue;
+        for mut m in halves.into_iter().flatten() {
+            let fenced = self.bind().and_then(|()| {
+                if !m.lent && self.settle_mem(&mut m).is_ok() {
+                    Ok(())
+                } else {
+                    self.sync()
+                }
+            });
+            match fenced {
+                Ok(()) => self.free_mem(m),
+                Err(e) => {
+                    static WARNED: std::sync::Once = std::sync::Once::new();
+                    WARNED.call_once(|| {
+                        eprintln!(
+                            "axon: warning: {} bytes of page-locked staging leaked: no wait for \
+                             the copies that may still use them succeeded ({e})",
+                            m.len
+                        )
+                    });
+                    // `m` goes out of scope: a `StageMem` frees nothing.
+                }
             }
-            let mut m = m;
-            if m.lent || self.settle_mem(&mut m).is_err() {
-                let _ = self.sync();
-            }
-            self.free_mem(m);
         }
     }
 }
@@ -1526,7 +1546,8 @@ impl Drop for Gpu {
         // Nothing to do about an error here; the context goes away anyway.
         let _ = self.bind();
         // Every copy done before anything of ours is freed (a forgotten
-        // `StageBuf`'s too).
+        // `StageBuf`'s too). Best effort: `free_stage` frees a staging half
+        // only after a fence of its own succeeded, and leaks it otherwise.
         if !self.stream.is_null() {
             let _ = self.sync();
         }
