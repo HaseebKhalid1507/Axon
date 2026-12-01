@@ -8,7 +8,7 @@ measurements behind them.
 
 Nothing yet.
 
-## [0.1.0] - 2026-11-28
+## [0.1.0] - 2026-12-01
 
 The first version: the tree the `v0.1.0` tag names. That is main `1a1d751` (2026-11-17, #276's merge: everything
 merged to `main` from the start of the project, 2026-10-10, through #276) plus #270's docs and scripts. Its code
