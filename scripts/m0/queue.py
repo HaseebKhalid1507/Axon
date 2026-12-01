@@ -454,8 +454,8 @@ def lane_pod(say, resume, dry):
                 time.sleep(300)
             alias = book_pod(say, dry)[0]
         wait_host(say, alias, dry)
+        ar.on = alias   # every pod job from here on is pinned (before() re-checks it per job)
         ar.submit('P0-r0', 'P0', 0, {}, on=alias)
-    ar.on = None
     j = ar.run('P0-r0', 'P0', 0)
     m = re.search(r'^SMOKE PASSED pod harness tar sha256 ([0-9a-f]{64})', j.get('text', ''), re.M)
     if not dry and (j['rc'] != 0 or not m or m.group(1) != st['harness']):
