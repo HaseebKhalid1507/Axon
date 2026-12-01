@@ -144,6 +144,37 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
   - A void is only for a harness that didn't run the registered configuration. An engine that fails under its
     registered configuration stays **lost**.
 
+- **The bella smoke's rule (clarification during the run, 12-01 ≈ 10:50 EST, after smoke 9d8c and before any B
+  cell).** Stubs 3's smoke is a normal job (no `--timing`), so it runs while Haseeb is awake. His desktop (Xorg,
+  synaps-desktop, zen) keeps bella's GPU at 10–25 % SM, so the harness's own sampler taints the smoke's runs.
+  queue.py required every smoke run to be "clean" and stopped the bella lane on 9d8c's taint-only runs (10:38). The
+  smoke is a functional check, not a timing read. It **passes** when:
+  - its job has rc 0 and prints `M0 JOB END ok`;
+  - its log has no failure line: a failed arm, a STOP, a client's rc ≠ 0, or a gen30b.sh failure;
+  - **every expected run** is present, with **no fault but taint**. The expected runs are `read.py`'s `SMOKE`:
+    10 runs, plus gen's `res.tsv`.
+
+  Taint is logged, not fatal. Any other fault stops the lane. No cell's configuration, rounds or rules change: a
+  real cell's taint still makes its round a taint round.
+- **Smoke 9d8c is not accepted (12-01, the same clarification).** Read against that rule, it fails for a reason
+  other than taint: **Axon's two MoE arms never started**. Those are switch-moe and synaps-moe, on the Pruned-2B.
+  - **Cause.** The smoke exported `AXON_KV_PAGES=512` (the dense cells' smoke pool) for every cell. Axon ec49545
+    refuses a set page count where there is no paged pool, and a MoE serves one request at a time. So Axon said "a
+    paged KV pool (kv_pages); not even 2 fit …" and exited 2.
+  - **Why the check passed it.** A refused engine writes no run file. The smoke's check looked only at the files
+    that existed: "CHECK 8 run file(s)", each taint or clean. Without the taint, the old rule would have passed a
+    smoke that never started B3a / B3b's Axon arm.
+  - **The real cells are not affected.** bella.sh STOPs a real cell when `AXON_KV_PAGES` is set, and B3a / B3b start
+    Axon the way the MoE smoke cells do, minus that variable. The smoke had simply never tested them.
+  - **The fix.** `AXON_KV_PAGES=512` applies to the dense 0.5B smoke cells only. `read.py check` lists every expected
+    run that is missing (`CHECK MISSING`), for the smoke and for the bella cells. queue.py judges the smoke by the
+    rule above, from the result files and the log's failure lines, not from the CHECK lines.
+  - **The test.** `selftest.py smoke` runs bella.sh smoke end to end on fake engines. Its fake nvidia-smi taints
+    every run, and its fake Axon refuses `AXON_KV_PAGES` on a MoE as ec49545 does. The fixed script passes; 9d8c's
+    script fails on the missing Axon runs.
+  - **What runs next.** A new harness needs its own smoke, one per harness as with P0: **smoke r1**, a normal job,
+    before the night's window. The B cells run only on the harness whose smoke passed.
+
 ## Decision rules (written before any run)
 
 - **R1 (B3a).** Axon's gpt-oss **switch TTFT p50** < **2.0 s** → **M1 drops behind M2**. At ≥ 2.0 s, M1 stays
@@ -211,7 +242,8 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
 2. jade: the same selftest from a staged copy of the commit, on another host's Python. (Pre-run clarification:
    over ssh, because axon-run runs scripts on bella only. CPU, fake engines, minutes.)
 3. bella (one short **non-timing** job, small models): every bella cell script on qwen2.5-0.5B and the Pruned-2B
-   MoE, with real Axon and llama-server.
+   MoE, with real Axon and llama-server. One per harness. (Clarification 12-01: it passes on taint-only runs, and
+   every expected run must be present. See "The bella smoke's rule".)
 4. P0 on the pod: setup, then every pod cell at smoke size. A real job runs only on a harness whose smoke passed
    (release 0.1's `need_smoke`).
 

@@ -69,9 +69,9 @@ def make_gguf(path, experts=0):
 def fake_bins(d):
     """Executables the harness can start as each engine: all run fake_engine.py."""
     fe = os.path.join(S, 'fake_engine.py')
-    for n in ('axon', 'llama-server', 'vllm', 'python-sgl'):
+    for n in ('axon', 'llama-server', 'vllm', 'python-sgl', 'llama-bench'):
         p = os.path.join(d, n)
-        open(p, 'w').write(f'#!/bin/sh\nexec {PY} {fe} "$@"\n')
+        open(p, 'w').write(f'#!/bin/sh\n{"FAKE_AS=llama-bench " if n == "llama-bench" else ""}exec {PY} {fe} "$@"\n')
         os.chmod(p, 0o755)
     return {n: os.path.join(d, n) for n in ('axon', 'llama-server', 'vllm', 'python-sgl')}
 
@@ -251,6 +251,51 @@ def t_queue(d, b, m):
     assert 'SELFTEST queue OK' in run([PY, os.path.join(S, 'queue.py'), '--selftest'])
 
 
+# nvidia-smi as bella shows it by day: a foreign process (Haseeb's desktop) at 18 % SM, so every measured run is taint
+SMI = r'''#!/bin/sh
+case "$*" in
+  *pmon*) printf '# gpu  pid  type  sm  mem  enc  dec  command\n# Idx  #  C/G  %%  %%  %%  %%  name\n    0  4194300  G  18  3  -  -  Xorg\n' ;;
+  *query-gpu=name,driver_version,memory.total*) printf 'name, driver_version, memory.total [MiB]\nFake GPU, 0.0, 12227 MiB\n' ;;
+esac
+exit 0
+'''
+
+
+def t_smoke(d, b, m):
+    """bella.sh smoke end to end on the fake engines (HOME = a temp dir: its outputs and its trace live there), judged
+    by queue.py's smoke rule (smoke_verdict). A fake nvidia-smi shows a foreign GPU process, as Haseeb's desktop does by
+    day, so the runs are tainted: taint only passes (a functional check, not a timing read). The fake Axon refuses
+    AXON_KV_PAGES on a MoE as ec49545 does, so a smoke that exports it for its MoE cells (12-01: 9d8c) loses Axon's two
+    MoE arms, and the rule fails it (the runs are missing, and the log has CELL END WITH FAILURES)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('m0queue', os.path.join(S, 'queue.py'))
+    Q = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Q)
+    h = os.path.join(d, 'smoke-home')
+    md, trd, smi = os.path.join(h, 'models'), os.path.join(h, '.cache', 'axon-agent', 'traces'), os.path.join(d, 'smi')
+    for x in (md, trd, smi):
+        os.makedirs(x, exist_ok=True)
+    make_gguf(os.path.join(md, 'qwen2.5-0.5b-q4_k_m.gguf'))
+    make_gguf(os.path.join(md, 'Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf'), experts=128)
+    shutil.copy(os.path.join(SC, 'examples', 'agent-trace-synthetic.json'), os.path.join(trd, 'board-trace-v1.json'))
+    open(os.path.join(smi, 'nvidia-smi'), 'w').write(SMI)
+    os.chmod(os.path.join(smi, 'nvidia-smi'), 0o755)
+    env = dict(os.environ, HOME=h, PATH=smi + ':' + os.environ['PATH'], AXON_M0_AXON=b['axon'],
+               AXON_M0_LLAMA=os.path.dirname(b['llama-server']), AXON_MODELS=md, AXON_M0_TIME_SCALE='0.2',
+               FAKE_POOL='65536', FAKE_TG='4000', AXON_THREADS='2')
+    env.pop('AXON_KV_PAGES', None)
+    p = subprocess.run(['bash', os.path.join(S, 'bella.sh'), 'smoke', '1'], capture_output=True, text=True, env=env,
+                       timeout=900)
+    txt = p.stdout + p.stderr
+    sd = os.path.join(h, '.cache', 'axon-m0', 'results-smoke', 'smoke', 'r1')
+    bad, tainted = Q.smoke_verdict(txt, sd, 1)
+    assert p.returncode == 0 and not bad, f'rc {p.returncode}; smoke verdict: {bad}\n{txt[-3000:]}'
+    assert len(tainted) >= 6, (tainted, txt[-2000:])
+    assert 'CHECK 10 of 10 expected run file(s) present (smoke r1)' in txt, txt[-2000:]
+    sw = json.load(open(os.path.join(sd, 'switch-moe', 'run-axon-switch-smoke-r1.json')))
+    assert 'AXON_GPU_EXPERTS=auto' in sw['config'] and sw['classes']['switch']['n'] == 12, sw['config']
+
+
 def t_scripts(d, b, m):
     """bash -n on the job scripts; pod.sh refuses wrong arguments before touching anything."""
     for f in ('bella.sh', 'gen30b.sh', 'pod/pod.sh', 'pod/pod_setup.sh'):
@@ -259,7 +304,7 @@ def t_scripts(d, b, m):
     assert p.returncode == 1 and 'STOP: usage' in p.stdout, p.stdout
 
 
-TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'p3', 'read', 'queue', 'scripts']
+TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'p3', 'smoke', 'read', 'queue', 'scripts']
 
 
 def main():

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """read.py: M0's reader (docs/log/2026-12-01-m0-baseline-board.md: the cells, rounds, taint rule and R1-R6).
 
-    read.py check DIR                       one job's outputs: every run file under DIR, its faults (the job log)
+    read.py check DIR                       one job's outputs: every run file under DIR, its faults, and every run
+                                            the job should have left but didn't (MISSING; DIR = .../CELL/rR) (the job log)
     read.py state CELL [--res DIR] [--pod DIR] [--jobs FILE]   each round of CELL: counted | taint | lost: why
     read.py board [--res DIR] [--pod DIR] [--jobs FILE] [--json OUT] [--md OUT]   readings, verdicts, recommendation
     read.py --selftest
@@ -41,6 +42,35 @@ _P3_BUG = ("harness bug: pod.sh's P3 ran llama-server without the pre-registered
            "layers' experts on the 4090 and could not allocate its 6 GiB f16 KV (cudaMalloc 6144 MiB failed); fixed in "
            "the commit that added this entry")
 VOID = {('P3', 0): f'12-01, job 1201-074402-6cae: {_P3_BUG}', ('P3', 1): f'12-01, job 1201-074935-2f54: {_P3_BUG}'}
+# bella.sh smoke R: every arm of every cell must leave its run file. An engine that refuses to start writes none, so a
+# check of the files that exist passes it (12-01: smoke 9d8c lost Axon's two MoE arms that way and its check said
+# clean). The same layout as CELLS' sub: (subdir, arms, file tags).
+SMOKE = [('board-05b-q8', ARMS3, ['q8-s1']), ('synaps-05b-q8', ARMS3, ['synaps-4x8-smoke']),
+         ('switch-moe', ['axon', 'llama'], ['switch-smoke']), ('synaps-moe', ['axon', 'llama'], ['synaps-4x8-smoke'])]
+
+
+def expected_runs(cell, r, d):
+    """The run files a bella job of CELL round r must leave under its output dir d: {relpath: path}. The pod cells'
+    and the gen cells' (B4a / B4b: res.tsv, gen30b.sh's own check) are read elsewhere: {}."""
+    spec = SMOKE if cell == 'smoke' else [] if CELLS.get(cell, {}).get('pod') else CELLS.get(cell, {}).get('sub', [])
+    return {os.path.join(sub, f'run-{arm}-{tag}-r{r}.json'): os.path.join(d, sub, f'run-{arm}-{tag}-r{r}.json')
+            for sub, arms, tags in spec for arm in arms for tag in tags}
+
+
+def gen_faults(p):
+    """gen30b.sh's res.tsv: [] if every row has rc=0 and a value, else what isn't so ('missing' without the file)."""
+    if not os.path.exists(p):
+        return ['missing']
+    rows = [ln.rstrip('\n').split('\t') for ln in open(p) if ln.strip()]
+    bad = [f'{x[2]} {x[3]}: {x[5]} {x[4]}' for x in rows if len(x) < 6 or x[5] != 'rc=0' or x[4] == 'NA']
+    return ([] if rows else ['no rows']) + bad[:3]
+
+
+def smoke_faults(d, r):
+    """The smoke's outputs under d (results-smoke/smoke/rR): {run or gen/res.tsv: faults}. A missing run is a fault."""
+    out = {k: faults(load(p)) for k, p in expected_runs('smoke', r, d).items()}
+    out['gen/res.tsv'] = gen_faults(os.path.join(d, 'gen', 'res.tsv'))
+    return out
 
 
 def med(v):
@@ -399,6 +429,14 @@ def cmd_check(d):
     for p in sorted(glob.glob(os.path.join(d, '**', 'res.tsv'), recursive=True)):
         print(f'CHECK {os.path.relpath(p, d)}: {sum(1 for _ in open(p))} rows')
     print(f'CHECK {n} run file(s)')
+    cell, rr = os.path.basename(os.path.dirname(os.path.abspath(d))), os.path.basename(os.path.abspath(d))
+    if rr[:1] == 'r' and rr[1:].isdigit():
+        exp = expected_runs(cell, int(rr[1:]), d)
+        miss = [k for k, p in exp.items() if not os.path.exists(p)]
+        for k in miss:
+            print(f'CHECK MISSING {k}: the job left no run file (an engine that never started?)')
+        if exp:
+            print(f'CHECK {len(exp) - len(miss)} of {len(exp)} expected run file(s) present ({cell} r{rr[1:]})')
 
 
 def to_md(B):
@@ -537,10 +575,36 @@ def selftest():
         rc = board(res, pod, {('B4a', 0): dict(rc=0)})['recommendation']
         assert rc['track_u'] == 'M3a, then M14 (R6) (R4)', rc   # R6 overrides R3; R4 puts M3a in front
         assert to_md(board(res, pod)).count('| R') == 6
+        # the smoke's expected runs: a refused engine leaves no file, and that is a fault, not a pass (12-01, 9d8c)
+        sd = os.path.join(t, 'results-smoke', 'smoke', 'r1')
+        exp = expected_runs('smoke', 1, sd)
+        assert len(exp) == 10 and 'switch-moe/run-axon-switch-smoke-r1.json' in exp, sorted(exp)
+        for k, p in exp.items():
+            if k != 'synaps-moe/run-axon-synaps-4x8-smoke-r1.json':
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                json.dump(dict(errors=0, tainted='board' in k), open(p, 'w'))
+        os.makedirs(os.path.join(sd, 'gen'))
+        open(os.path.join(sd, 'gen', 'res.tsv'), 'w').write('B4\tr1\taxon-a8k\ttg128\t945.0\trc=0\tmd5=x\t-\n')
+        f = smoke_faults(sd, 1)
+        assert f['synaps-moe/run-axon-synaps-4x8-smoke-r1.json'] == ['missing'], f
+        assert f['board-05b-q8/run-axon-q8-s1-r1.json'] == ['taint'] and f['gen/res.tsv'] == [], f
+        assert sum(1 for v in f.values() if v == []) == 7, f
+        import io, contextlib
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            cmd_check(sd)
+        assert 'CHECK MISSING synaps-moe/run-axon-synaps-4x8-smoke-r1.json' in o.getvalue(), o.getvalue()
+        assert 'CHECK 9 of 10 expected run file(s) present (smoke r1)' in o.getvalue(), o.getvalue()
+        open(os.path.join(sd, 'gen', 'res.tsv'), 'a').write('B4\tr1\tllama-ncmoe0\tall\tNA\trc=1\tmd5=-\t-\n')
+        assert smoke_faults(sd, 1)['gen/res.tsv'] == ['llama-ncmoe0 all: rc=1 NA'], smoke_faults(sd, 1)['gen/res.tsv']
+        # a real bella cell's expected runs (B1x: two subdirs); the pod and gen cells have none here
+        assert len(expected_runs('B1x', 2, '/x/B1x/r2')) == 6 and expected_runs('P3', 2, '/x') == {} \
+            and expected_runs('B4a', 0, '/x') == {}
     finally:
         shutil.rmtree(t)
     print('SELFTEST read OK: R1-R6 fire / hold / SPLIT / NOT READ on synthetic results; taint vs lost vs void rounds; '
-          'R2\'s eviction validity and missed targets; R5 ignores a tainted job; the recommendation')
+          'R2\'s eviction validity and missed targets; R5 ignores a tainted job; the recommendation; the smoke\'s '
+          'expected runs (missing = a fault) and check\'s MISSING lines')
 
 
 def main():

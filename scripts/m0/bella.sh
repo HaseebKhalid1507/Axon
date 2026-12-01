@@ -90,12 +90,15 @@ case $CELL in
   B4b) bash "$S/gen30b.sh" "$AX" "$LL" "$M30" cpu "$OUT" 3 || { echo "STOP: B4b failed"; exit 1; } ;;
   smoke)
        DRAIN=60   # the smoke's drain after its cap (a real cell: 300 s, pre-registered)
-       export AXON_KV_PAGES=512   # one 32k-token sequence (release 0.1's smoke pool): the evictors stay small
+       # AXON_KV_PAGES=512, one 32k-token sequence (release 0.1's smoke pool, so the evictors stay small): the dense
+       # 0.5B cells only. Axon refuses a set page count where no paged pool exists (a MoE serves one request at a time:
+       # exit 2), so the MoE cells run the way B3a / B3b do, without it. 12-01: smoke 9d8c exported it for every cell
+       # and lost Axon's two MoE arms.
        M05=$MD/qwen2.5-0.5b-q4_k_m.gguf; MOE=$MD/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
        TR=$HOME/.cache/axon-agent/traces/board-trace-v1.json
-       board "$M05" q8 1 18700 board-05b-q8
-       pool=$(probe "$M05" q8)
-       synaps "$M05" q8 axon,axon-cram,llama "${pool:-32768}" 600 19210 synaps-05b-q8 "${CRAM[@]}" "${A3[@]}"
+       AXON_KV_PAGES=512 board "$M05" q8 1 18700 board-05b-q8
+       pool=$(AXON_KV_PAGES=512 probe "$M05" q8)
+       AXON_KV_PAGES=512 synaps "$M05" q8 axon,axon-cram,llama "${pool:-32768}" 600 19210 synaps-05b-q8 "${CRAM[@]}" "${A3[@]}"
        switch "$MOE" 19410 switch-moe --arm axon=axon::AXON_GPU_EXPERTS=auto --llama-ncmoe 0,4,8 "${A3[@]}"
        synaps "$MOE" f16 axon,llama 32768 300 19610 synaps-moe --axon-parallel 0 --llama-parallel 4 --kv-tokens 32768 \
          --arm axon=axon::AXON_GPU_EXPERTS=auto --llama-ncmoe 0,4,8 "${A3[@]}"

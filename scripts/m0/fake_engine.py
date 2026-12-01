@@ -12,6 +12,9 @@ Speeds: FAKE_PP (prompt tok/s, default 100000), FAKE_TG (tok/s per stream, defau
 Its mode comes from its argv, the way the harness starts each engine:
   fake serve MODEL ... --kv ...                 axon      fake -m MODEL ... -np N ...            llama-server
   fake serve DIR ... --max-model-len N ...      vllm      fake -m sglang.launch_server ...       sglang
+and, not a server (bella.sh's hw(), gen30b.sh): fake --version; fake gen MODEL PROMPT -n N ... (Axon's gen: the reply
+on stdout, its rate lines on stderr); FAKE_AS=llama-bench fake -m MODEL ... -p A,B -n N -o json (llama-bench's rows).
+Axon's start refusals it copies (ec49545): AXON_KV_PAGES=N on a MoE (no paged pool there: exit 2, 12-01's smoke 9d8c).
 """
 import hashlib, json, os, sys, threading, time
 from collections import OrderedDict
@@ -24,6 +27,43 @@ def opt(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
+def experts(path):
+    """A GGUF's expert_count (0: dense, or not a GGUF), through agent_replay's reader."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import agent_replay
+        return agent_replay.gguf_meta(path, (b'expert_count',)).get('expert_count') or 0
+    except Exception:
+        return 0
+
+
+def reply(prompt, n):
+    seed = hashlib.md5(prompt.encode()).hexdigest()
+    return ' '.join('w' + hashlib.md5(f'{seed}{i}'.encode()).hexdigest()[:6] for i in range(n))
+
+
+if argv[:1] == ['--version']:
+    print('axon 0.1.0 (fake)')
+    sys.exit(0)
+if os.environ.get('FAKE_AS') == 'llama-bench':
+    rows = [dict(n_prompt=int(x), n_gen=0, avg_ts=float(os.environ.get('FAKE_PP', '100000')))
+            for x in opt('-p', '512').split(',') if int(x)]
+    rows += [dict(n_prompt=0, n_gen=int(opt('-n', '128')), avg_ts=float(os.environ.get('FAKE_TG', '1000')))]
+    print(json.dumps(rows))
+    sys.exit(0)
+if argv[:1] == ['gen']:
+    m, pr, n = argv[1], argv[2], int(opt('-n', '16'))
+    print(reply(pr, n))
+    if experts(m):
+        ge = opt('--gpu-experts', 'auto')
+        k = 0 if ge == '0' else 3
+        print(f'moe: attention + router on the GPU (0.43 GiB, ctx {opt("--ctx", "4096")}), {experts(m)} experts x '
+              f'{3 - k} layers on the CPU (top-8); {k} of 3 expert layers resident on the GPU (1.00 GiB), kv f16',
+              file=sys.stderr)
+    print(f'prompt eval: {len(pr.split())} tokens in 0.010 s ({float(os.environ.get("FAKE_PP", "100000")):.2f} tok/s)',
+          file=sys.stderr)
+    print(f'decode: {n} tokens in 0.010 s ({float(os.environ.get("FAKE_TG", "1000")):.2f} tok/s)', file=sys.stderr)
+    sys.exit(0)
 if argv[:2] == ['-m', 'sglang.launch_server']:
     MODE = 'sglang'
 elif argv and argv[0] == 'serve' and '--max-model-len' in argv:
@@ -47,6 +87,13 @@ if MODE == 'llama' and os.environ.get('FAKE_LLAMA_NCMOE_MIN'):
         print('llama_init_from_model: failed to initialize the context: failed to allocate buffer for kv cache',
               flush=True)
         sys.exit(1)
+if MODE == 'axon' and os.environ.get('AXON_KV_PAGES') and experts(argv[1]):
+    print(f'moe:         attention + router on the GPU (0.43 GiB, ctx {opt("--ctx", "4096")}), 128 experts x 0 layers on '
+          'the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16', file=sys.stderr)
+    print('axon: a paged KV pool (kv_pages); not even 2 fit. A smaller --ctx, --kv q8 or fewer --parallel, or leave '
+          '--parallel out to size it automatically', file=sys.stderr)
+    print("try 'axon --help'", file=sys.stderr)
+    sys.exit(2)
 PORT = int(opt('--port'))
 POOL = int(os.environ.get('FAKE_POOL', '65536'))
 PP, TG = float(os.environ.get('FAKE_PP', '100000')), float(os.environ.get('FAKE_TG', '1000'))
@@ -54,6 +101,8 @@ SERIAL = (MODE == 'axon' and '--parallel' not in argv) or (MODE == 'llama' and o
 GATE = threading.Lock()
 if MODE == 'axon' and os.environ.get('FAKE_PAGES'):
     POOL = int(os.environ['FAKE_PAGES']) * 64
+if MODE == 'axon' and os.environ.get('AXON_KV_PAGES') and not SERIAL:   # Axon: fewer pages, never more than fit
+    POOL = min(POOL, int(os.environ['AXON_KV_PAGES']) * 64)
 if MODE == 'llama':
     POOL = int(opt('-c', POOL))
 
