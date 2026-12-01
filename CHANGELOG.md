@@ -6,6 +6,21 @@ measurements behind them.
 
 ## Unreleased
 
+### MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (#285)
+- **`serve --cache-ram` and `chat --session` work on mixture-of-experts models.** A MoE model's KV image is its
+  GPU half's cache rows (deepseek2's MLA latent rows too), so the RAM tier keeps a session's pages when another
+  session takes the one cache and copies them back on its next turn, instead of prefilling them again. The same
+  bits: a restored session continues exactly as an unbroken one (tested on the synthetic qwen3moe, gpt-oss and
+  deepseek2 models and on the real Qwen3-30B-A3B (pruned), Qwen3-MOE-4x0.6B and gpt-oss-20b files).
+- **The image's identity** adds the router kernels and the CPU experts' numerics, not where the experts run: a
+  session saved at `--gpu-experts 0` restores at `auto` and back. A file saved under other numerics is refused,
+  naming the field, and the session is prefilled again.
+- In M0's switch cell (four 23k-token sessions in a round robin, +1,110 tokens a switch; run on the pruned
+  Qwen3-30B-A3B), a switch prefilled a median 19,220 tokens before and 1,140 now, with the same replies. The
+  gpt-oss-20b timing is in `docs/log/2026-12-01-moe-kv-image.md`.
+- Sizing: a gpt-oss-20b position takes 48 KiB, so `--cache-ram auto`'s 4 GiB ceiling holds about three and a half
+  25k sessions; set the size for every session you rotate (`docs/serving.md`).
+
 ### gpt-oss experts on the GPU, opt-in: `--gpu-experts N|auto` takes gpt-oss, with the CPU's bits (#271)
 - **`--gpu-experts N|auto` now covers gpt-oss** (`--device cuda`; default 0, so nothing changes without it). The
   experts of N layers (auto: as many as fit after the context's cache) stay on the GPU and run the MXFP4 twins
