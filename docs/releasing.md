@@ -128,9 +128,10 @@ avante and on bella (release-0.1.md's banner).
 If any check fails, delete the draft and the tag, fix the problem, and tag again. Fix it on top of the commit you
 tagged, so that the new tag carries the fix and nothing else. If that commit was main's tip and main hasn't moved,
 that means on main. Otherwise, fix it on a branch cut from the tagged commit (the draft's "Built from commit …"),
-never on main's tip, which would ship every PR main merged since then, unchecked. For 0.1.0 under option 1
-(release-0.1.md's banner) the fix always goes on a branch: main's tip has the PRs merged after `1a1d751` (#274,
-#280, likely #278), which no board measured.
+never on main's tip, which would ship every PR main merged since then, unchecked. Then merge that branch into
+the release PR's branch, and re-run its post-tag checks (release-0.1.md's banner, step 3) against the new tag.
+For 0.1.0 under option 1 (release-0.1.md's banner) the fix always goes on a branch: main's tip has the PRs merged
+after `1a1d751` (#274, #280, #278, #271), which no board measured.
 
 5. **Publish: `scripts/release/publish.sh vX.Y.Z SHA256`**, with the SHA-256 written next to the results above.
    Not the web page's Publish button, and not a bare `gh release edit --draft=false`: neither checks anything.

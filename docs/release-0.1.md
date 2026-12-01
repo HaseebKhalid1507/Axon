@@ -4,12 +4,17 @@
 > release's notes are this page from "In one sentence" to the end of "Known limits": not this banner, not the
 > maintainer's list at the end. Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
 >
-> The release candidate is main `9f3630c`'s binary (2026-11-14), from the release workflow's dry run; the boards
-> below ran on it. The dry run on main `1a1d751` (2026-11-17) built the same `axon`, byte for byte, and this PR's head
-> is `1a1d751` plus docs and scripts. **Main has since merged two PRs that change `src/`:** #274 (`29fd8f8`,
-> 2026-11-17: tool calls constrained by default in `axon serve`) and #280 (`87be6fb`, 2026-11-17: serve's flag parser
-> and its `--help`; `src/serve.rs`, `src/cli.rs`, `src/sample.rs`). #278 (open, `src/serve/responses.rs`) will likely
-> merge before the tag too. So a tag on main's tip builds another `axon`. Two ways, the maintainer's call:
+> **2026-12-01: option 1 was taken.** `v0.1.0` is an annotated tag (object `c52f4c5`) on `b6223cb`, the date commit on
+> this branch; step 3's merge of main is `a5ef4f9`. The record is in the log:
+> [The tag (2026-12-01)](log/2026-11-14-release-0.1-prep.md#the-tag-2026-12-01).
+>
+> The release candidate is main `9f3630c`'s binary (2026-11-14), from the release workflow's dry run; the boards below
+> ran on it. The dry run on main `1a1d751` (2026-11-17) built the same `axon`, byte for byte, and this PR's head is
+> `1a1d751` plus docs and scripts. **Main has since merged four PRs that change `src/`:** #274 (`29fd8f8`, 2026-11-17:
+> tool calls constrained by default in `axon serve`) and #280 (`87be6fb`, 2026-11-17: serve's flag parser and its
+> `--help`; `src/serve.rs`, `src/cli.rs`, `src/sample.rs`). #278 (2026-11-28, `src/serve/responses.rs`) and #271
+> (2026-11-30, gpt-oss experts on the GPU) merged before the tag too. So a tag on main's tip builds another `axon`.
+> Two ways, the maintainer's call:
 >
 > - **Option 1: tag D, this branch's head.** Its `src/` is `1a1d751`'s, so the release is the measured binary;
 >   everything main merged after `1a1d751` waits for the next release. In this order:
@@ -17,15 +22,18 @@
 >      commit is `086b2bb`. A docs-only commit pushed on top of it moves D to the new head. Then
 >      `git diff 1a1d751 D -- src/ Cargo.toml Cargo.lock .cargo .github/workflows/release.yml install.sh` must print
 >      nothing.
->   2. **The tag:** `git tag -s v0.1.0 D && git push origin v0.1.0`. Its run builds the draft, and the hand checks
->      start on it (releasing.md, "The boards' binary" included). Steps 3 and 4 don't wait for them.
->   3. **Only after the tag is pushed:** merge main into this branch locally (`git merge origin/main`, not GitHub's
->      "Update branch" button, which makes the same silent misplacement), then fix CHANGELOG.md by hand. **Every
->      entry main gained after `1a1d751` moves under `## Unreleased`**, in place of "Nothing yet.". On 2026-11-28
->      that is #280's and #274's; #278's is likely too, and whatever else merges before this step. Don't go by a
->      list of PR numbers: #274's heading doesn't name #274. Then comes `## [0.1.0] - <D's date>`, from #269's entry
->      down, exactly as the tag has it. Git merges the two CHANGELOGs without a conflict and puts those entries
->      under `[0.1.0]`, so the hand fix is needed. Before the push, both of these must print nothing:
+>   2. **The tag:** `git tag -s v0.1.0 D && git push origin v0.1.0` (`git tag -a` if no signing key is set up, as on
+>      2026-12-01). Its run builds the draft, and the hand checks start on it (releasing.md, "The boards' binary"
+>      included). Step 3 doesn't wait for them; step 4 does.
+>   3. **Only after the tag is pushed:** `git fetch origin` (in another clone, `git fetch origin tag v0.1.0` too),
+>      then merge main into this branch locally (`git merge --no-commit origin/main`, not GitHub's "Update branch"
+>      button, which makes the same silent misplacement), then fix CHANGELOG.md by hand and commit the merge with the
+>      fix in it, so that no commit on the branch has the misplaced entries. **Every entry main gained after `1a1d751`
+>      moves under `## Unreleased`**, in place of "Nothing yet.". On 2026-12-01 that was #271's, #278's, #280's and
+>      #274's (#282 has no entry). Don't go by a list of PR numbers: #274's heading doesn't name #274. Then comes
+>      `## [0.1.0] - <D's date>`, from #269's entry down, exactly as the tag has it. Git merges the two CHANGELOGs
+>      without a conflict and puts those entries under `[0.1.0]`, so the hand fix is needed. Before the push, all
+>      three of these must print nothing:
 >
 >      ```sh
 >      # Unreleased holds exactly the entries main gained after 1a1d751
@@ -35,15 +43,27 @@
 >      # [0.1.0] to the end of the file is the tag's, byte for byte
 >      diff <(git show v0.1.0:CHANGELOG.md | sed -n '/^## \[0\.1\.0\]/,$p') \
 >           <(sed -n '/^## \[0\.1\.0\]/,$p' CHANGELOG.md)
+>      # Unreleased's text is main's entries after 1a1d751, byte for byte (nothing lost or edited in the move)
+>      first=$(git show 1a1d751:CHANGELOG.md | grep -m1 '^### ')
+>      diff <(git show origin/main:CHANGELOG.md | awk -v f="$first" '$0 == f {exit} p; /^## Unreleased/ {p=1}') \
+>           <(sed -n '/^## Unreleased/,/^## \[0\.1\.0\]/p' CHANGELOG.md | sed '1d;$d')
 >      ```
 >
 >      If the first prints entries with `<`, they are still under `[0.1.0]`; with `>`, they aren't main's.
->      `git log --first-parent --oneline 1a1d751..origin/main` lists the PRs to look at. Push: the required
+>      `git log --first-parent --oneline 1a1d751..origin/main` lists the PRs to look at. The first two catch
+>      an entry in the wrong place; the third catches text lost or changed in the move (a body dropped under a
+>      kept heading, a deleted bullet, a stray "Nothing yet."). It assumes main's new entries sit above
+>      `1a1d751`'s first heading, as they do newest first; the first covers one inserted lower. By eye,
+>      `git diff origin/main -- CHANGELOG.md` touches only the `## Unreleased` heading, the `[0.1.0]` heading and
+>      intro above #269's entry, the #190 line and "Through #113" (+16/−6 on 2026-12-01). Push: the required
 >      `check` then runs on the tree that will land (CI, below).
->   4. **Merge #270 with "Create a merge commit",** not a squash or a rebase: either would drop D from main's
->      history. Then `git merge-base --is-ancestor v0.1.0 origin/main` must succeed.
->   5. **Publish** with `scripts/release/publish.sh` once the hand checks pass. This step doesn't depend on steps 3
->      and 4.
+>   4. **Publish** with `scripts/release/publish.sh` once the hand checks pass. It doesn't need #270 merged:
+>      `release.yml` and `publish.sh` don't require the tag on main.
+>   5. **Then merge #270 with "Create a merge commit",** not a squash or a rebase: either would drop D from main's
+>      history. Then `git merge-base --is-ancestor v0.1.0 origin/main` must succeed. Not before the publish: once
+>      #270 merges, main's README says v0.1.0 is the first release install.sh installs, but a draft isn't
+>      `releases/latest`, so install.sh finds nothing until the publish. And if a hand check fails, the tag is cut
+>      again on a branch from D (releasing.md), and main would already describe a tag that no longer exists.
 >
 >   Merging main into this branch before the tag would bring main's later `src/` into the tag. After the tag,
 >   it can't: the tag names D, and nothing merged later changes that. In this order, main's CHANGELOG is never
@@ -265,17 +285,22 @@ The procedure, its checks and what each refusal means: [releasing.md](releasing.
       tag" has the grep that finds exactly those lines. The tarball ships README.md, so the tag's copy must already
       read as released. The binary doesn't change (nothing under `src/` includes a doc): `git diff 1a1d751 D -- src/
       Cargo.toml Cargo.lock .cargo .github/workflows/release.yml install.sh` prints nothing.
-- [ ] Tag the commit: `git tag -s v0.1.0 <sha> && git push origin v0.1.0`. The tag's run builds the tarball and
+- [x] Tag the commit: `git tag -s v0.1.0 <sha> && git push origin v0.1.0`. The tag's run builds the tarball and
       makes a draft release titled "Axon v0.1.0 (checked; publish with scripts/release/publish.sh)" once the tag
-      still names its commit.
-- [ ] Option 1, after the tag is pushed: merge main into this branch locally and, by hand, move every entry main
-      gained after `1a1d751` under `Unreleased` (#274's and #280's, likely #278's). The banner's two `diff`s must
-      print nothing. Then push, and merge #270 with a merge commit (the banner, steps 3 and 4).
-- [ ] `scripts/release/publish.sh --check v0.1.0`: it prints the tarball's SHA-256. Then the hand checks in
-      releasing.md (pack bytes, md5 gate, a clean machine) on the draft's own tarball.
-- [ ] The draft tarball's `axon` has the SHA-256 the boards measured, `2c19415bf329b30f…` (releasing.md, "The
+      still names its commit. Done 2026-12-01 on `b6223cb`, annotated and unsigned (`git tag -a`: no signing key
+      on the maintainer's machine); run 46589838829 made the draft.
+- [x] Option 1, after the tag is pushed: merge main into this branch locally and, by hand, move every entry main
+      gained after `1a1d751` under `Unreleased`. The banner's three `diff`s must print nothing. Then push (the
+      banner, step 3). Done in `a5ef4f9`: #271's, #278's, #280's and #274's entries; the three print nothing.
+- [ ] After the publish, merge #270 with a merge commit (the banner, step 5).
+- [x] `scripts/release/publish.sh --check v0.1.0`: it prints the tarball's SHA-256. Then the hand checks in
+      releasing.md (pack bytes, md5 gate, a clean machine) on the draft's own tarball. 2026-12-01: `6678e315…`;
+      install.sh and the pack's load on an sm_89 GPU checked; the pack bytes, the md5 gate and the clean machine
+      not run ([log](log/2026-11-14-release-0.1-prep.md#the-tag-2026-12-01)).
+- [x] The draft tarball's `axon` has the SHA-256 the boards measured, `2c19415bf329b30f…` (releasing.md, "The
       boards' binary"). If not, the board lines say "measured on the candidate `9f3630c`, not the release binary".
-- [ ] The draft's notes: this page from "In one sentence" to the end of "Known limits" (not the banner, not this
+      It does: `cmp`-identical to the kept copy.
+- [x] The draft's notes: this page from "In one sentence" to the end of "Known limits" (not the banner, not this
       list), with no `<sb>`, `<sweep>`, `<board>` or "Pending" left in it, keeping the job's "SHA-256 of the
       tarball: …" and "Built from commit …" lines, each exactly once, and the title. A board with no reading by
       the tag (its queue still running, no untainted run, NO_VERDICT) doesn't hold the tag: its sub-bullet goes,
