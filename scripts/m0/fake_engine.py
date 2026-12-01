@@ -37,6 +37,16 @@ for _f in ('--ctx', '--parallel', '--kv', '--port', '-c', '-np', '--max-model-le
         _v = opt(_f)
         if _v is None or _v.startswith('--'):
             sys.exit(f'fake {_f}: bad value {_v!r} in {argv}')
+# FAKE_LLAMA_NCMOE_MIN=N (selftest): llama-server on a card where a MoE's experts don't all fit beside its KV. It
+# dies at context creation the way b12387 did on the 4090 (P3 r0/r1, 12-01: 6 GiB of f16 KV after 48 layers' experts)
+# unless --n-cpu-moe >= N.
+if MODE == 'llama' and os.environ.get('FAKE_LLAMA_NCMOE_MIN'):
+    if int(opt('--n-cpu-moe', '0')) < int(os.environ['FAKE_LLAMA_NCMOE_MIN']):
+        print('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 6144.00 MiB on device 0: cudaMalloc failed: '
+              'out of memory', flush=True)
+        print('llama_init_from_model: failed to initialize the context: failed to allocate buffer for kv cache',
+              flush=True)
+        sys.exit(1)
 PORT = int(opt('--port'))
 POOL = int(os.environ.get('FAKE_POOL', '65536'))
 PP, TG = float(os.environ.get('FAKE_PP', '100000')), float(os.environ.get('FAKE_TG', '1000'))

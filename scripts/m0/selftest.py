@@ -48,13 +48,16 @@ WORDS = ['able', 'about', 'above', 'across', 'after', 'again', 'against', 'almos
          'field', 'fig', 'fight', 'figure', 'fill', 'final', 'find', 'fine', 'finger', 'finish', 'fire', 'first']
 
 
-def make_gguf(path):
-    """A GGUF header with just what agent_replay reads: tokenizer.ggml.tokens ('Ġword' entries) and the KV shape."""
+def make_gguf(path, experts=0):
+    """A GGUF header with just what agent_replay reads: tokenizer.ggml.tokens ('Ġword' entries) and the KV shape
+    (experts > 0: a MoE's expert_count too)."""
     def s(b):
         return struct.pack('<Q', len(b)) + b
     toks = [b'\xc4\xa0' + w.encode() for w in WORDS if 3 <= len(w) <= 9] + [b'<|endoftext|>']
     kv = [(b'qwen2.block_count', 4, struct.pack('<I', 28)), (b'qwen2.attention.head_count_kv', 4, struct.pack('<I', 4)),
           (b'qwen2.attention.head_count', 4, struct.pack('<I', 28)), (b'qwen2.embedding_length', 4, struct.pack('<I', 3584))]
+    if experts:
+        kv.append((b'qwen2.expert_count', 4, struct.pack('<I', experts)))
     with open(path, 'wb') as f:
         f.write(b'GGUF' + struct.pack('<I', 3) + struct.pack('<QQ', 0, len(kv) + 1))
         for k, t, v in kv:
@@ -193,6 +196,53 @@ def t_serve(d, b, m):
     assert l4 > 2 * a4, (a4, l4)   # one-at-a-time vs 8 slots: the fake shows the gap P3 measures
 
 
+PREREG_NCMOE = '4,6,8,10,12,14,16,18,20,22,24'   # the doc's Arms: "--n-cpu-moe from 4 upward (4, 6, 8, ..., 24)"
+
+
+def pod_serve_lines(cell):
+    """pod.sh's serve_c.py invocations in CELL's case branch, as argv lists (pod.sh's own text: no hand copy)."""
+    import shlex
+    t = open(os.path.join(S, 'pod', 'pod.sh')).read().replace('\\\n', ' ')
+    i = t.index(f'\n  {cell})\n')
+    br = t[i:t.index(';;', i)]
+    return [shlex.split(ln.split('serve_c.py', 1)[1].split('2>&1')[0]) for ln in br.splitlines() if 'serve_c.py' in ln]
+
+
+def t_p3(d, b, m):
+    """P3's llama arm carries the pre-registered --n-cpu-moe ladder (12-01: r0 / r1 ran without it and OOM'd on the
+    4090): pod.sh's P3 and P0 MoE lines pass it, the 30B's start line works its way up the ladder on a fake card that
+    only fits from --n-cpu-moe 8, and the same line without the ladder stops before starting anything."""
+    t = open(os.path.join(S, 'pod', 'pod.sh')).read()
+    nc = [ln.split('=', 1)[1].strip() for ln in t.splitlines() if ln.startswith('NCMOE=')]
+    assert nc == [PREREG_NCMOE], nc
+    p3 = pod_serve_lines('P3')
+    assert len(p3) == 1 and '--llama-ncmoe' in p3[0] and p3[0][p3[0].index('--llama-ncmoe') + 1] == '$NCMOE', p3
+    p0 = [x for x in pod_serve_lines('P0') if any(e.startswith('llama') or ',llama' in e for e in x)]
+    assert len(p0) == 2 and all(x[x.index('--llama-ncmoe') + 1] == '$NCMOE' for x in p0), p0
+    moe = os.path.join(d, 'moe.gguf')
+    make_gguf(moe, experts=128)
+    out = os.path.join(d, 'p3')
+    sub = {'${ENG[@]}': ['--axon', b['axon']], '$NEW/llama-server': [b['llama-server']], '$NCMOE': [PREREG_NCMOE],
+           'LD_LIBRARY_PATH=$NEW': [f'LD_LIBRARY_PATH={d}'], '$M30': [moe], '$R': ['0'], '$O/P3': [out]}
+    argv = [y for x in p3[0] for y in sub.get(x, [x])]
+    assert not [x for x in argv if '$' in x], argv
+    sv = os.path.join(S, 'pod', 'serve_c.py')
+    txt = run([PY, sv] + argv + ['--port', '19950'], dict(FAKE_TG='3000', FAKE_LLAMA_NCMOE_MIN='8'))
+    assert 'SERVE END ok' in txt, txt[-3000:]
+    ll = json.load(open(os.path.join(out, 'run-llama-serve-r0.json')))
+    assert ll['ncmoe'] == 8 and ll['ncmoe_ladder'] == PREREG_NCMOE, (ll.get('ncmoe'), ll['config'])
+    assert f'--n-cpu-moe 8 (the first of {[int(x) for x in PREREG_NCMOE.split(",")]}' in ll['config'], ll['config']
+    assert txt.count('did not come up') == 2, txt[-3000:]   # rungs 4 and 6 died at context creation
+    assert [x['c'] for x in ll['cells']] == [1, 4, 8] and ll['errors'] == 0, ll['cells']
+    # 12-01's P3 line (no ladder): stops before any engine starts
+    i = argv.index('--llama-ncmoe')
+    old = argv[:i] + argv[i + 2:]
+    p = subprocess.run([PY, sv] + old + ['--out', os.path.join(d, 'p3-old'), '--port', '19960'], capture_output=True,
+                       text=True, timeout=300, env=dict(os.environ, FAKE_LLAMA_NCMOE_MIN='8'))
+    assert p.returncode != 0 and 'needs --llama-ncmoe' in p.stdout + p.stderr, (p.returncode, p.stdout[-500:], p.stderr[-500:])
+    assert not os.path.exists(os.path.join(d, 'p3-old', 'run-axon-serve-r0.json'))
+
+
 def t_read(d, b, m):
     assert 'SELFTEST read OK' in run([PY, os.path.join(S, 'read.py'), '--selftest'])
 
@@ -209,7 +259,7 @@ def t_scripts(d, b, m):
     assert p.returncode == 1 and 'STOP: usage' in p.stdout, p.stdout
 
 
-TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'read', 'queue', 'scripts']
+TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'p3', 'read', 'queue', 'scripts']
 
 
 def main():

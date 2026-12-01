@@ -13,10 +13,13 @@
 # Once per pod, under a lock, into $AXON_M0_CACHE (default ~/axon-node/cache/axon-m0): llama.cpp b12387's official
 # build (release 0.1's pins) and pod_setup.sh (uv venvs for vLLM 0.34.0 and SGLang 1.0.0 / fallback 0.5.23, the AWQ
 # checkpoints at pinned revisions). The GGUFs are the pod's own (./models: models.tsv rows, axon-run --models).
-#   P0 0  setup, then every pod cell at smoke size (0.5B / its AWQ, the Pruned-2B MoE); prints SMOKE PASSED
+#   P0 N  setup, then every pod cell at smoke size (0.5B / its AWQ, the Pruned-2B MoE), and llama-server on the 30B
+#         through the --n-cpu-moe ladder at C = 1 (P3's start line); prints SMOKE PASSED. N: one P0 per harness
+#         (0 = the first; out/smoke*-rN after it, so a later smoke never collides with an earlier one's files)
 #   P1 R  classic + mix, C = 1/8/16/32, 7B: axon (--parallel 32), vllm-awq, sglang-awq (serve_c.py)
 #   P2 R  agent-32k, speeds 1 and 4, 7B: axon, vllm-awq, sglang-awq (agent_replay.py board, round R)
-#   P3 R  Qwen3-30B-A3B, classic, C = 1/4/8: axon (--gpu-experts auto, one at a time), llama-server -np 8
+#   P3 R  Qwen3-30B-A3B, classic, C = 1/4/8: axon (--gpu-experts auto, one at a time), llama-server -np 8 with the
+#         --n-cpu-moe ladder (NCMOE below; r0 / r1 of 12-01 ran without it: void, a harness bug)
 # A real cell runs only on the harness a P0 smoke passed on (AXON_M0_SMOKE_OK, from queue.py). Outputs come back
 # in the job's log (payload.py); the job's rc is the cell's.
 set -u
@@ -99,24 +102,34 @@ O=$RUN/out; mkdir -p "$O"
 PY=python3
 M7=$MD/Qwen2.5-7B-Instruct-Q4_K_M.gguf; M30=$MD/Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
 M05=$MD/qwen2.5-0.5b-q4_k_m.gguf; MOE=$MD/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
+# llama MoE: the pre-registered --n-cpu-moe ladder, verbatim (docs/log/2026-12-01-m0-baseline-board.md, Arms: "from 4
+# upward (4, 6, 8, ..., 24): the first value that starts and answers wins"). serve_c.py stops a MoE llama arm without it.
+NCMOE=4,6,8,10,12,14,16,18,20,22,24
+SFX=; [ "$R" = 0 ] || SFX=-r$R
 rc=0
 case $CELL in
   P0)
-    need qwen2.5-0.5b-q4_k_m.gguf Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
+    need qwen2.5-0.5b-q4_k_m.gguf Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
     $PY -u h/scripts/m0/pod/serve_c.py --engines axon,vllm-awq,sglang-awq "${ENG[@]}" --model "$M05" \
-      --hf-model "$SD/hf/qwen2.5-0.5b-awq" --cs 2 --workloads classic,mix --ctx 8192 --round 0 --out "$O/smoke-serve" \
-      2>&1 | tee "$O/smoke-serve.log"
+      --hf-model "$SD/hf/qwen2.5-0.5b-awq" --cs 2 --workloads classic,mix --ctx 8192 --round 0 --out "$O/smoke-serve$SFX" \
+      2>&1 | tee "$O/smoke-serve$SFX.log"
     $PY -u h/scripts/agent_replay.py board --engines axon,vllm-awq,sglang-awq "${ENG[@]}" --hf-model "$SD/hf/qwen2.5-0.5b-awq" \
       --kv f16 --rounds 1 --speeds 1 --model "$M05" --trace "$RUN/board-trace-v1.json" --window-s 60 --scale 0.15 \
-      --clip 32768 --port 18610 --out "$O/smoke-agent" 2>&1 | tee "$O/smoke-agent.log"
+      --clip 32768 --port 18610 --out "$O/smoke-agent$SFX" 2>&1 | tee "$O/smoke-agent$SFX.log"
     $PY -u h/scripts/m0/pod/serve_c.py --engines axon,llama "${ENG[@]}" --arm-env axon:AXON_GPU_EXPERTS=auto \
       --axon-parallel 0 --llama-server "$NEW/llama-server" --llama-env "LD_LIBRARY_PATH=$NEW" --llama-parallel 8 \
-      --kv-tokens 65536 --model "$MOE" --cs 1,2 --workloads classic --ctx 8192 --round 0 --out "$O/smoke-moe" \
-      2>&1 | tee "$O/smoke-moe.log"
+      --kv-tokens 65536 --llama-ncmoe "$NCMOE" --model "$MOE" --cs 1,2 --workloads classic --ctx 8192 --round 0 \
+      --out "$O/smoke-moe$SFX" 2>&1 | tee "$O/smoke-moe$SFX.log"
+    # P3's llama start line on the 30B itself, C = 1: a ladder that can't place it stops the lane before any P3 round
+    $PY -u h/scripts/m0/pod/serve_c.py --engines llama "${ENG[@]}" \
+      --llama-server "$NEW/llama-server" --llama-env "LD_LIBRARY_PATH=$NEW" --llama-parallel 8 \
+      --kv-tokens 65536 --llama-ncmoe "$NCMOE" --model "$M30" --cs 1 --workloads classic --ctx 8192 --round 0 \
+      --port 19850 --out "$O/smoke-moe30$SFX" 2>&1 | tee "$O/smoke-moe30$SFX.log"
     bad=0
-    grep -q 'SERVE END ok' "$O/smoke-serve.log" || { echo "SMOKE FAIL: serve cells"; bad=1; }
-    grep -q 'BOARD END ok' "$O/smoke-agent.log" || { echo "SMOKE FAIL: agent cell"; bad=1; }
-    grep -q 'SERVE END ok' "$O/smoke-moe.log" || { echo "SMOKE FAIL: MoE serve cells"; bad=1; }
+    grep -q 'SERVE END ok' "$O/smoke-serve$SFX.log" || { echo "SMOKE FAIL: serve cells"; bad=1; }
+    grep -q 'BOARD END ok' "$O/smoke-agent$SFX.log" || { echo "SMOKE FAIL: agent cell"; bad=1; }
+    grep -q 'SERVE END ok' "$O/smoke-moe$SFX.log" || { echo "SMOKE FAIL: MoE serve cells"; bad=1; }
+    grep -q 'SERVE END ok' "$O/smoke-moe30$SFX.log" || { echo "SMOKE FAIL: the 30B's llama ladder"; bad=1; }
     if [ $bad = 0 ]; then echo "SMOKE PASSED pod harness tar sha256 $HS (commit ${AXON_M0_HARNESS_COMMIT:-?}) sglang $SGL_VER"
     else rc=1; fi ;;
   P1)
@@ -135,7 +148,7 @@ case $CELL in
     need Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf
     $PY -u h/scripts/m0/pod/serve_c.py --engines axon,llama "${ENG[@]}" --arm-env axon:AXON_GPU_EXPERTS=auto \
       --axon-parallel 0 --llama-server "$NEW/llama-server" --llama-env "LD_LIBRARY_PATH=$NEW" --llama-parallel 8 \
-      --kv-tokens 65536 --model "$M30" --cs 1,4,8 --workloads classic --ctx 8192 --round "$R" --out "$O/P3" \
+      --kv-tokens 65536 --llama-ncmoe "$NCMOE" --model "$M30" --cs 1,4,8 --workloads classic --ctx 8192 --round "$R" --out "$O/P3" \
       2>&1 | tee "$O/P3-r$R.log"
     grep -q 'SERVE END' "$O/P3-r$R.log" || rc=1 ;;
 esac

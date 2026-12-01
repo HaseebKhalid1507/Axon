@@ -57,6 +57,7 @@ JOB = {
     'B3a': (3, 90, 8000, 13000, [OSS]), 'B3b': (2, 100, 8000, 13000, [OSS]),
     'B2': (3, 100, 8000, 4800, [G7]), 'B1': (3, 130, 8000, 4800, [G7]), 'B1x': (3, 130, 8000, 4800, [G7, G8]),
     'P1': (2, 60, 16000, 5000, [G7]), 'P3': (2, 45, 16000, 18700, [G30]), 'P2': (2, 120, 16000, 5000, [G7]),
+    'P0': (1, 75, 16000, 18700, POD_MODELS),   # its smoke starts llama-server on the 30B through the ladder (12-01)
 }
 BELLA_ORDER = ['B4a', 'B3a', 'B2', 'B3a', 'B2', 'B3a', 'B2', 'B3b', 'B3b', 'B1', 'B1', 'B1', 'B4b', 'B1x', 'B1x', 'B1x']
 POD_ORDER = ['P1', 'P1', 'P3', 'P3', 'P2', 'P2']
@@ -268,6 +269,9 @@ class Lane:
         if self.done.get(cell, 0) >= wanted or self.used.get(cell, 0) >= 2 * wanted:
             return False
         r = self.next.get(cell, 0)
+        while (cell, r) in read.VOID:   # a harness bug's round: never rerun, never counted; the next number replaces it
+            self.say(f'{cell} r{r}: void, not counted ({read.VOID[(cell, r)][:90]}...)')
+            r += 1
         key = f'{cell}-r{r}'
         j = self.ar.run(key, cell, r, self.env)
         self.used[cell] = self.used.get(cell, 0) + 1
@@ -414,6 +418,22 @@ def lane_bella(say, resume, dry):
     return L
 
 
+def smoke_key(state, harness):
+    """(key, round) of P0 for this harness: its own P0 record if there is one, else the next free P0-rN. One smoke per
+    harness (12-01: P3's ladder fix made a new harness after P0-r0 had passed on 1038c5b's)."""
+    p0 = sorted((x.get('round', 0), k) for k, x in state.items() if x.get('cell') == 'P0')
+    for rnd, k in p0:
+        if state[k].get('harness') == harness:
+            return k, rnd
+    n = max([r for r, _ in p0], default=-1) + 1
+    return f'P0-r{n}', n
+
+
+def in_flight(state):
+    """Keys of jobs submitted (an id) whose end was never recorded (no rc): an earlier driver's, still running."""
+    return [k for k, x in state.items() if x.get('id') and x.get('rc') is None]
+
+
 def wait_host(say, alias, dry, limit=2400):
     """Until axon-run lists pod `alias` as a host (bootstrap done): a job pinned to it never waits on 'no 4090'."""
     t0 = time.time()
@@ -433,7 +453,14 @@ def lane_pod(say, resume, dry):
     L = Lane('pod', say, ar)
     if not dry and pod_spend(say, m0_pods()) >= BUDGET_STOP:
         raise Stop('M0 pod spend is already at the stop')
-    x = ar.state.get('P0-r0')
+    # An earlier driver's jobs still running (12-01: P2 r1 on 1038c5b's harness while P3's fix was made) finish and are
+    # collected first: this harness's smoke never queues behind them, and the pod never idles between them.
+    for k in in_flight(ar.state) if not dry else []:
+        x = ar.state[k]
+        say(f'{k}: job {x["id"]} in flight (harness {str(x.get("harness"))[:12]}): waiting for it')
+        ar.run(k, x['cell'], x['round'])
+    p0, n0 = smoke_key(ar.state, st['harness'])
+    x = ar.state.get(p0)
     if not (x and x.get('id')):
         # 12-01 06:55 (job d5f0): P0 submitted unpinned while pod1 was still bootstrapping waited > 2 min for "a 4090"
         # and the timing autoscaler booked pod2. Now: our pod first (reuse a live one, else book and let `up` finish),
@@ -455,8 +482,8 @@ def lane_pod(say, resume, dry):
             alias = book_pod(say, dry)[0]
         wait_host(say, alias, dry)
         ar.on = alias   # every pod job from here on is pinned (before() re-checks it per job)
-        ar.submit('P0-r0', 'P0', 0, {}, on=alias)
-    j = ar.run('P0-r0', 'P0', 0)
+        ar.submit(p0, 'P0', n0, {}, on=alias)
+    j = ar.run(p0, 'P0', n0)
     m = re.search(r'^SMOKE PASSED pod harness tar sha256 ([0-9a-f]{64})', j.get('text', ''), re.M)
     if not dry and (j['rc'] != 0 or not m or m.group(1) != st['harness']):
         raise Stop(f'P0 smoke: job {j["id"]} rc {j["rc"]}: no SMOKE PASSED for this harness')
@@ -581,7 +608,24 @@ def selftest():
             raise AssertionError('no budget stop')
         except Stop:
             pass
-        assert ar.calls == ['P1-r0', 'P1-r1', 'P3-r0'], ar.calls
+        assert ar.calls == ['P1-r0', 'P1-r1', 'P3-r2'], ar.calls   # P3 r0 / r1: void (read.VOID)
+        # void rounds (read.VOID: P3 r0 / r1, 12-01's harness bug): never run, never counted; r2 / r3 replace them
+        vo = dict(read.VOID)
+        try:
+            read.VOID.clear()
+            read.VOID.update({('P3', 0): 'bug', ('P3', 1): 'bug'})
+            ar = FakeAR({})
+            L = Lane('pod', say, ar)
+            L.cells(POD_ORDER)
+            assert ar.calls == ['P1-r0', 'P1-r1', 'P3-r2', 'P3-r3', 'P2-r0', 'P2-r1'], ar.calls
+            assert L.used['P3'] == 2 and L.done['P3'] == 2, (L.used, L.done)
+            ar = FakeAR({'P3-r2': 'lost: x'})   # a real loss after the void rounds is still lost, not rerun
+            L = Lane('pod', say, ar)
+            L.cells(POD_ORDER)
+            assert [k for k in ar.calls if k.startswith('P3')] == ['P3-r2', 'P3-r3'], ar.calls
+        finally:
+            read.VOID.clear()
+            read.VOID.update(vo)
         # OWNER_ACTIVE turns a counted round into taint, keeps a lost one lost
         round_state = real
         t = tempfile.mkdtemp()
@@ -600,6 +644,13 @@ def selftest():
             shutil.rmtree(t)
     finally:
         round_state = real
+    # one P0 per harness; an earlier driver's job in flight is waited for
+    stt = {'P0-r0': dict(cell='P0', round=0, harness='H1', id='a', rc=0), 'P2-r1': dict(cell='P2', round=1, id='b'),
+           'P2-r0': dict(cell='P2', round=0, id='c', rc=0)}
+    assert smoke_key(stt, 'H1') == ('P0-r0', 0) and smoke_key(stt, 'H2') == ('P0-r1', 1), smoke_key(stt, 'H2')
+    stt['P0-r1'] = dict(cell='P0', round=1, harness='H2', id='d')
+    assert smoke_key(stt, 'H2') == ('P0-r1', 1) and smoke_key(stt, 'H3') == ('P0-r2', 2) and smoke_key({}, 'H') == ('P0-r0', 0)
+    assert in_flight(stt) == ['P2-r1', 'P0-r1'], in_flight(stt)
     # pod ids and spend: aliases are reused, so ids; a re-roll's pods all count
     up = ('re-rolling: pod3 downloaded models too slowly; booking another pod\n'
           '[axon-pods 07:01:02] created pod3 abcdefgh123456 NVIDIA GeForce RTX 4090 $0.89/h until 12:00\n'
@@ -622,7 +673,8 @@ def selftest():
                   'scripts/m0/pod/pod_setup.sh', 'scripts/release/boards/payload.py', 'scripts/agent_replay.py'):
             assert f in names, f'{f} not in the harness tar (commit it)'
     print('SELFTEST queue OK: interleaved order; taint replaces a round, lost counts; 2x wanted bound; rc != 0 stops; '
-          'budget stop before a pod job; OWNER_ACTIVE -> taint; the harness tar has every job file')
+          'budget stop before a pod job; void rounds skipped and uncounted; one P0 per harness; in-flight jobs first; '
+          'OWNER_ACTIVE -> taint; the harness tar has every job file')
 
 
 if __name__ == '__main__':

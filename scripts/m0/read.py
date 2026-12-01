@@ -8,7 +8,8 @@
 
 A round counts when every arm's run in it is present and untainted, with no other fault. A round whose faulty runs
 all have taint as their only fault is 'taint' (queue.py replaces it). Any other fault makes it 'lost' (never rerun,
-reported). Rules read the median over counted rounds; a ratio is the ratio of medians; a 2-round rule needs both
+reported). A round in VOID (a harness bug: the job did not run the pre-registered configuration) is 'void': never
+read, not counted, not lost, and the next round number replaces it. Rules read the median over counted rounds; a ratio is the ratio of medians; a 2-round rule needs both
 rounds on the same side of its threshold (else SPLIT). Fewer counted rounds than a rule needs: NOT READ.
 Unserved / cut requests in the capped synaps cells are part of the measurement (TTFT = infinity), not faults."""
 import glob, json, math, os, statistics, sys
@@ -32,6 +33,14 @@ CELLS = {
     'P2': dict(wanted=2, need=2, pod=True, sub=[('P2', DC, ['f16-s1', 'f16-s4'])]),
 }
 INF = float('inf')
+# Rounds made void by a harness bug: the job did not run the pre-registered configuration, so the round is neither
+# counted nor lost, does not count toward the 2 x wanted jobs, and the next round number replaces it. Every entry is a
+# dated clarification in docs/log/2026-12-01-m0-baseline-board.md, committed before the replacement rounds ran. No
+# rule reads any run of a void round (Axon's included).
+_P3_BUG = ("harness bug: pod.sh's P3 ran llama-server without the pre-registered --n-cpu-moe ladder, so it put all 48 "
+           "layers' experts on the 4090 and could not allocate its 6 GiB f16 KV (cudaMalloc 6144 MiB failed); fixed in "
+           "the commit that added this entry")
+VOID = {('P3', 0): f'12-01, job 1201-074402-6cae: {_P3_BUG}', ('P3', 1): f'12-01, job 1201-074935-2f54: {_P3_BUG}'}
 
 
 def med(v):
@@ -82,7 +91,9 @@ def jobs_index(jobs_file):
 
 
 def round_state(cell, r, res=RES, pod=POD, job=None):
-    """('counted' | 'taint' | 'lost: why', {run name: faults})."""
+    """('counted' | 'taint' | 'lost: why' | 'void: why', {run name: faults})."""
+    if (cell, r) in VOID:
+        return 'void: ' + VOID[(cell, r)], {}
     c = CELLS[cell]
     if c.get('gen'):
         tsv = os.path.join(res, cell, f'r{r}', 'res.tsv')
@@ -207,7 +218,8 @@ def board(res=RES, pod=POD, jobs=None):
     for cell in CELLS:
         rs_all = rounds_of(cell, res, pod)
         st = {r: round_state(cell, r, res, pod, jobs.get((cell, r)))[0] for r in rs_all}
-        B['cells'][cell] = dict(rounds=st, counted=[r for r, s in st.items() if s == 'counted'])
+        B['cells'][cell] = dict(rounds=st, counted=[r for r, s in st.items() if s == 'counted'],
+                                void={r: s[6:] for r, s in st.items() if s.startswith('void: ')})
     R = B['rules']
     # ---- R1: B3a, Axon's switch p50 < 2.0 s -> M1 drops behind M2
     cr = B['cells']['B3a']['counted']
@@ -296,7 +308,8 @@ def board(res=RES, pod=POD, jobs=None):
         rr[r] = (b / a) if a and b else None
     q4 = (t3['llama C=8'] / t3['axon C=8']) if t3.get('llama C=8') and t3.get('axon C=8') else None
     sd = {r: x > 2.0 for r, x in rr.items() if x is not None}
-    R['R4'] = dict(cell='P3', rounds=cr, ratio_llama_over_axon_c8=q4, per_round=rr, table=t3,
+    nc = {r: (load(run_path('P3', r, 'P3', 'llama', 'serve', res, pod)) or {}).get('ncmoe') for r in cr}
+    R['R4'] = dict(cell='P3', rounds=cr, ratio_llama_over_axon_c8=q4, per_round=rr, table=t3, llama_ncmoe=nc,
                    axon_c8_over_c1=(t3['axon C=8'] / t3['axon C=1']) if t3.get('axon C=8') and t3.get('axon C=1') else None,
                    llama_c8_over_c1=(t3['llama C=8'] / t3['llama C=1']) if t3.get('llama C=8') and t3.get('llama C=1') else None,
                    verdict='NOT READ (%d counted rounds, need 2)' % len(cr) if len(cr) < 2 or q4 is None else
@@ -402,12 +415,16 @@ def to_md(B):
     L.append(f"| R3 | P1 | {R['R3']['rounds']} | Axon/vLLM-AWQ classic C=32 {fmt(R['R3']['ratio_classic_c32'])} "
              f"(mix {fmt(R['R3']['ratio_mix_c32'])}) | {R['R3']['verdict']} |")
     L.append(f"| R4 | P3 | {R['R4']['rounds']} | llama -np 8 / Axon at C=8 {fmt(R['R4']['ratio_llama_over_axon_c8'])} "
-             f"| {R['R4']['verdict']} |")
+             f"(llama --n-cpu-moe per round {R['R4'].get('llama_ncmoe')}) | {R['R4']['verdict']} |")
     L.append(f"| R5 | B4a | {R['R5']['rounds']} | Axon tg128 auto/8k {fmt(R['R5']['axon_tg128_auto8k'], 1)} tok/s "
              f"| {R['R5']['verdict']} |")
     L.append(f"| R6 | P2 | {R['R6']['rounds']} | Axon / best TTFT-turn p50 at speed 1: {fmt(R['R6']['q_median'])} "
              f"| {R['R6']['verdict']} |")
     rc = B['recommendation']
+    vo = [f'{c} r{r}: {why}' for c, x in B['cells'].items() for r, why in sorted(x.get('void', {}).items())]
+    if vo:
+        L += ['', 'Void rounds (harness bugs: not read, not counted; replaced by the next round numbers):', '']
+        L += [f'- {v}' for v in vo]
     L += ['', f"Recommendation: Track S first: **{rc['track_s']}**. Track U first: **{rc['track_u']}**. Track B: **{rc['track_b']}**."
           + (f" Not read yet: {', '.join(rc['not_read'])}." if rc['not_read'] else '')]
     return '\n'.join(L)
@@ -482,9 +499,19 @@ def selftest():
         # R4
         def s3(v1, v8):
             return dict(cells=[dict(workload='classic', c=1, agg_tok_s=v1), dict(workload='classic', c=8, agg_tok_s=v8)], errors=0)
+        # 12-01: P3 r0 / r1 are void (harness bug): their runs exist (Axon's clean, llama's failed) and are never read;
+        # r2 / r3 carry the verdict
         for r in (0, 1):
-            put('P3', r, 'P3', 'axon', 'serve', s3(240, 240)); put('P3', r, 'P3', 'llama', 'serve', s3(230, 800))
-        assert board(res, pod)['rules']['R4']['verdict'].startswith('FIRES')
+            put('P3', r, 'P3', 'axon', 'serve', s3(240, 9999)); put('P3', r, 'P3', 'llama', 'serve', dict(failed='engine exited 1'))
+        assert round_state('P3', 0, res, pod)[0].startswith('void: 12-01, job 1201-074402-6cae')
+        assert board(res, pod)['rules']['R4']['verdict'].startswith('NOT READ (0'), board(res, pod)['rules']['R4']
+        for r in (2, 3):
+            put('P3', r, 'P3', 'axon', 'serve', s3(240, 240))
+            put('P3', r, 'P3', 'llama', 'serve', dict(s3(230, 800), ncmoe=8 + r - 2))
+        B = board(res, pod)
+        assert B['rules']['R4']['verdict'].startswith('FIRES') and B['rules']['R4']['rounds'] == [2, 3], B['rules']['R4']
+        assert B['rules']['R4']['llama_ncmoe'] == {2: 8, 3: 9} and sorted(B['cells']['P3']['void']) == [0, 1]
+        assert 'Void rounds' in to_md(B) and 'P3 r1: 12-01, job 1201-074935-2f54' in to_md(B)
         # R6: axon 1.5x slower both rounds -> fires; a tainted vllm run makes the round 'taint'
         for r in (0, 1):
             put('P2', r, 'P2', 'axon', 'f16-s1', dict(ttft_turn_p50=0.15, goodput_tok_s=100, errors=0))
@@ -512,7 +539,7 @@ def selftest():
         assert to_md(board(res, pod)).count('| R') == 6
     finally:
         shutil.rmtree(t)
-    print('SELFTEST read OK: R1-R6 fire / hold / SPLIT / NOT READ on synthetic results; taint vs lost rounds; '
+    print('SELFTEST read OK: R1-R6 fire / hold / SPLIT / NOT READ on synthetic results; taint vs lost vs void rounds; '
           'R2\'s eviction validity and missed targets; R5 ignores a tainted job; the recommendation')
 
 

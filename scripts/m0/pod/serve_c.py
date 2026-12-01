@@ -51,6 +51,13 @@ def main():
     CL.engine_ns(a)
     os.makedirs(a.out, exist_ok=True)
     engines = a.engines.split(',')
+    # A MoE GGUF's llama arm on the GPU takes the pre-registered --n-cpu-moe ladder (docs/log/2026-12-01-m0-baseline-
+    # board.md, Arms). 12-01: P3 r0 / r1 ran without it, and llama-server put all 48 layers' experts on the 4090 and
+    # could not allocate its KV (both rounds void, harness bug). A MoE without --llama-ncmoe now stops here.
+    moe = (AR.gguf_meta(a.model, (b'expert_count',)).get('expert_count') or 0) if os.path.exists(a.model) else 0
+    if moe and not a.llama_ncmoe and any(AR.arm_of(a, e)['kind'] == 'llama' for e in engines):
+        sys.exit(f'STOP: {os.path.basename(a.model)} is a MoE ({moe} experts): a llama arm needs --llama-ncmoe '
+                 '(the pre-registered ladder)')
     k = a.round % len(engines)
     order = engines[k:] + engines[:k]
     fails = []
@@ -69,6 +76,8 @@ def main():
             t0 = time.time()
             proc, eng, tokens, cfg = AR.start_engine(e, a, a.kv, port, a.out, a.kv_tokens)
             rec.update(config=cfg, kv_tokens=tokens, engine_start_s=round(time.time() - t0, 2), gpu_before=AR.gpu_state())
+            if rec['engine_kind'] == 'llama' and a.llama_ncmoe:
+                rec.update(ncmoe=getattr(a, '_ncmoe', None), ncmoe_ladder=a.llama_ncmoe)   # the rung that came up
             url = f'http://127.0.0.1:{port}'
             w = subprocess.run([sys.executable, SD, 'warm', url, '--c', '4', '--n', '8', '--ctx', str(a.ctx)],
                                capture_output=True, text=True, timeout=1800)

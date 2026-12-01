@@ -126,11 +126,34 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
   (axon-run, 12-01) taints a `--timing bella` job during which Haseeb used bella: "OWNER_ACTIVE during run". A
   round whose job carries it is a **taint** round (replaced), the same as GPU taint. A lost round stays lost.
 
+- **Harness-bug void (clarification during the run, 12-01 ≈ 08:45 EST, after P3 r0 / r1 failed and before any P3
+  round on the fixed harness).** The Arms paragraph promises llama's `--n-cpu-moe` ladder for a MoE. pod.sh's P3, and
+  P0's MoE smoke, never passed it. So llama-server b12387 started Qwen3-30B-A3B with `-ngl 99`, all 48 layers' experts
+  on the 4090 (Q4_K_M ≈ 18.6 GB) beside 6 GiB of f16 KV (`-c 65536`), and died at context creation (`cudaMalloc 6144
+  MiB … failed to allocate buffer for kv cache`; jobs 1201-074402-6cae and 1201-074935-2f54). The harness didn't run
+  the registered configuration, so llama did not fail under it.
+  - Those two rounds are **void**: neither counted nor lost, outside the 2 × wanted bound, replaced by **P3 r2 / r3**.
+    `read.py`'s `VOID` names them, and the board lists them.
+  - No rule reads any run of a void round. That includes Axon's, whose runs in them completed: P3's verdict reads r2 /
+    r3 only. No P3 number was looked at for this decision. llama never started, and Axon's r0 / r1 runs were not opened.
+  - The fix: `NCMOE=4,6,…,24` in pod.sh, the Arms paragraph's ladder verbatim (rung 0, every expert on the GPU, is
+    what r0 / r1 ran). P3 and P0's MoE smoke pass it. `serve_c.py` stops a MoE llama arm without a ladder. Each llama
+    run records the rung that came up, and R4 reports it.
+  - A new harness needs its own P0 ("Stubs" 4), so P0 runs again (P0-r1). It adds llama-server's start on the 30B
+    through the ladder at C = 1, so a ladder that can't place the 30B stops the lane before a P3 round.
+  - A void is only for a harness that didn't run the registered configuration. An engine that fails under its
+    registered configuration stays **lost**.
+
 ## Decision rules (written before any run)
 
 - **R1 (B3a).** Axon's gpt-oss **switch TTFT p50** < **2.0 s** → **M1 drops behind M2**. At ≥ 2.0 s, M1 stays
   first. (The plan expects ≥ 30 s: 17–20k tokens at ~500 tok/s.) llama-server's switch p50 is reported next to it:
   M1's bar (≤ 0.5 s).
+  *Note (12-01, during the run, before any B3a job):* okarin's #285 work and shady's review found that **R1 cannot
+  fire on bella**. Every switch adds 1,110 new tokens, and at bella's ~509 tok/s of prefill that alone is ≈ 2.2 s,
+  above R1's 2.0 s. On bella R1 can only hold (M1 stays first). Its reading is still reported. The plan's M1 bar is
+  amended (plan §M1) to **switch − stay ≤ 0.5 s over ≥ 9 pairs on bella**. B3a sends switches only (no stay
+  requests), so M0 does not read the amended bar: it is M1's own acceptance test. R1 itself is unchanged.
 - **R2 (B2).** **axon-cram meets every U1 target B2 measures** → **M2 is only the flip, and M4 moves up** (on the
   tier / engine line, M4a and M4b come straight after M2's flip). The targets: U1 turn p50 ≤ 0.15 s and p99 ≤ 1 s;
   resume p50 ≤ 0.5 s in **each** gap bucket; new p50 ≤ 1.5 s; burst tok/s ≥ 390; interactive ITL p99 ≤ 150 ms;
@@ -170,7 +193,8 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
 - **bella: ≈ 10 h** of `--timing bella` in owner-asleep windows (B4a 0.5, B3 2.8, B2 2.3, B1 4.0, B4b 0.3), plus
   B1x's 3.5 h at tail priority. Never kill an owner process. If bella is held, wait.
 - **Order:**
-  - pod: P0 → P1 → P3 → P2 r0 → P2 r1 (decision-bearing first).
+  - pod: P0 → P1 → P3 → P2 r0 → P2 r1 (decision-bearing first). After 12-01's P3 void: P0-r1 (the fixed harness's
+    smoke) → P3 r2 → P3 r3, on the same pod, after P2 r1.
   - bella: B4a → B3a r0 → B2 r0 → B3a r1 → B2 r1 → B3a r2 → B2 r2 → B3b r0–r1 → B1 r0–r2 → B4b → B1x r0–r2,
     then the taint replacements in the same cell order. Rounds interleave across cells, so no cell has all its
     rounds in one desktop / thermal state. (Pre-run clarification: B3a and B3b are separate jobs, so a job ends
