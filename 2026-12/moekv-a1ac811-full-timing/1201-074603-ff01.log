@@ -1,0 +1,240 @@
+[axon-run 07:46:03] submitted 1201-074603-ff01 by /home/haseeb/.cache/axon-wt-moekv: /usr/bin/bash board-switch.sh ./axon-base-c3bc90d ./axon-a1ac811 ./agent_replay.py ./cells.py ./moe_switch_bench.py ./kv_resume_bench.py gpt-oss-20b-MXFP4.gguf 3
+[axon-run 09:47:01] timing job waiting: owner window ends 10:00 (12m left): its expected 13m would overrun it
+[axon-run 10:00:02] timing job waiting: owner window outside hours: 01:30-10:00 local, now 10:00; opens 01:30 (15h29m); no input for 3h40m
+[axon-run 13:18:08] bella timing window: ASLEEP -- no input for 1h10m >= 15m; 12:30-15:30 local, now 13:18, ends 15:30 -> --timing bella may start (foreign GPU quiet still needed)
+[axon-run 13:18:08] any X input on bella from now on marks this run OWNER_ACTIVE (TAINTED at its end); the run itself is never touched
+[axon-run 13:18:08] scope axon-job-1201-074603-ff01-1796149088.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 19000 MB): an OOM here kills only this job
+[axon-run 13:18:08] job 1201-074603-ff01 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-074603-ff01-1796149088 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q gpu /usr/bin/bash board-switch.sh ./axon-base-c3bc90d ./axon-a1ac811 ./agent_replay.py ./cells.py ./moe_switch_bench.py ./kv_resume_bench.py gpt-oss-20b-MXFP4.gguf 3
+== 13:18:08 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 72.41, P8, 1337 MiB
+== base 20c10fb46379d131 cand 43d92d500e06ec70 model gpt-oss-20b-MXFP4.gguf rounds 3
+== runner: agent_replay.py 7f363f383129baf6 cells.py 03d109a7479a458b
+== B3a round 0 base 13:18:08
+13:18:15 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+13:18:15 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-base-c3bc90d serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19501 --ctx 32768 --kv f16 --cache-ram 6G
+13:18:22 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+[axon-run 13:18:41] FOREIGN_GPU sample max=3% mean=0.8% n=6
+[axon-run 13:19:15] FOREIGN_GPU sample max=1% mean=0.2% n=6
+[axon-run 13:19:48] FOREIGN_GPU sample max=8% mean=2.7% n=6
+[axon-run 13:20:22] FOREIGN_GPU sample max=1% mean=0.2% n=6 (Xorg 1129143 1%)
+[axon-run 13:20:56] FOREIGN_GPU sample max=3% mean=1.5% n=6
+[axon-run 13:21:29] FOREIGN_GPU sample max=10% mean=3.3% n=6 (Xorg 1129143 10%)
+[axon-run 13:22:03] FOREIGN_GPU sample max=12% mean=3.5% n=6
+[axon-run 13:22:36] FOREIGN_GPU sample max=13% mean=3.2% n=6 (Xorg 1129143 2%)
+[axon-run 13:23:10] FOREIGN_GPU sample max=4% mean=1.2% n=6 (Xorg 1129143 4%)
+[axon-run 13:23:43] FOREIGN_GPU sample max=6% mean=1.3% n=6 (Xorg 1129143 2%)
+[axon-run 13:24:17] FOREIGN_GPU sample max=4% mean=1.0% n=6
+[axon-run 13:24:50] FOREIGN_GPU sample max=8% mean=2.2% n=6 (Xorg 1129143 8%)
+[axon-run 13:25:24] FOREIGN_GPU sample max=4% mean=1.8% n=6
+[axon-run 13:25:57] FOREIGN_GPU sample max=6% mean=1.7% n=6 (Xorg 1129143 2%)
+[axon-run 13:26:31] FOREIGN_GPU sample max=4% mean=0.7% n=6
+[axon-run 13:27:04] FOREIGN_GPU sample max=16% mean=3.7% n=6
+[axon-run 13:27:38] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:28:11] FOREIGN_GPU sample max=10% mean=2.3% n=6 (Xorg 1129143 10%)
+[axon-run 13:28:45] FOREIGN_GPU sample max=5% mean=2.7% n=6 (Xorg 1129143 5%)
+[axon-run 13:29:18] FOREIGN_GPU sample max=4% mean=1.0% n=6
+[axon-run 13:29:52] FOREIGN_GPU sample max=4% mean=1.2% n=6 (Xorg 1129143 3%)
+[axon-run 13:30:25] FOREIGN_GPU sample max=11% mean=1.8% n=6
+[axon-run 13:30:59] FOREIGN_GPU sample max=8% mean=2.7% n=6 (Xorg 1129143 4%)
+[axon-run 13:31:32] FOREIGN_GPU sample max=10% mean=2.7% n=6 (Xorg 1129143 6%)
+[axon-run 13:32:06] FOREIGN_GPU sample max=11% mean=2.3% n=6 (Xorg 1129143 3%)
+[axon-run 13:32:39] FOREIGN_GPU sample max=8% mean=2.3% n=6 (Xorg 1129143 8%)
+[axon-run 13:33:13] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:33:46] FOREIGN_GPU sample max=3% mean=0.8% n=6 (Xorg 1129143 2%)
+[axon-run 13:34:19] FOREIGN_GPU sample max=4% mean=1.0% n=6 (Xorg 1129143 2%)
+[axon-run 13:34:53] FOREIGN_GPU sample max=2% mean=1.0% n=6
+[axon-run 13:35:26] FOREIGN_GPU sample max=7% mean=2.2% n=6
+[axon-run 13:36:00] FOREIGN_GPU sample max=11% mean=2.8% n=6
+[axon-run 13:36:33] FOREIGN_GPU sample max=5% mean=1.5% n=6
+13:37:00 RUN axon switch round 0: switch=68.1521/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=False foreign=1.9/22 (1117 s; engine started in 7.5 s)
+13:37:03 CELL END ok
+== B3a round 0 cand 13:37:03
+[axon-run 13:37:07] FOREIGN_GPU sample max=3% mean=0.5% n=6
+13:37:10 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+13:37:10 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19501 --ctx 32768 --kv f16 --cache-ram 6G
+13:37:21 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+[axon-run 13:37:41] FOREIGN_GPU sample max=22% mean=3.8% n=6
+[axon-run 13:38:14] FOREIGN_GPU sample max=9% mean=2.3% n=6 (Xorg 1129143 9%)
+[axon-run 13:38:48] FOREIGN_GPU sample max=1% mean=0.2% n=6 (Xorg 1129143 1%)
+[axon-run 13:39:22] FOREIGN_GPU sample max=8% mean=3.8% n=6 (Xorg 1129143 8%)
+[axon-run 13:39:56] FOREIGN_GPU sample max=10% mean=2.5% n=6
+[axon-run 13:40:30] FOREIGN_GPU sample max=11% mean=3.8% n=6
+[axon-run 13:41:04] FOREIGN_GPU sample max=10% mean=4.0% n=6 (Xorg 1129143 5%)
+[axon-run 13:41:38] FOREIGN_GPU sample max=10% mean=3.2% n=6
+[axon-run 13:42:12] FOREIGN_GPU sample max=7% mean=1.3% n=6
+[axon-run 13:42:46] FOREIGN_GPU sample max=11% mean=3.8% n=6
+[axon-run 13:43:20] FOREIGN_GPU sample max=1% mean=0.2% n=6 (Xorg 1129143 1%)
+13:43:26 RUN axon switch round 0: switch=5.0456/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=False foreign=2.7/13 (365 s; engine started in 10.7 s)
+13:43:30 CELL END ok
+== B3a round 1 cand 13:43:30
+13:43:36 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+13:43:36 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19521 --ctx 32768 --kv f16 --cache-ram 6G
+13:43:42 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+[axon-run 13:43:54] FOREIGN_GPU sample max=1% mean=0.2% n=6
+[axon-run 13:44:28] FOREIGN_GPU sample max=8% mean=1.7% n=6
+[axon-run 13:45:02] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:45:36] FOREIGN_GPU sample max=2% mean=0.3% n=6
+[axon-run 13:46:10] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:46:44] FOREIGN_GPU sample max=8% mean=2.0% n=6
+[axon-run 13:47:18] FOREIGN_GPU sample max=3% mean=1.2% n=6
+[axon-run 13:47:52] FOREIGN_GPU sample max=7% mean=2.0% n=6
+[axon-run 13:48:26] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:49:00] FOREIGN_GPU sample max=6% mean=1.0% n=6
+[axon-run 13:49:34] FOREIGN_GPU sample max=5% mean=1.7% n=6
+13:49:47 RUN axon switch round 1: switch=5.055/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=False foreign=1.5/9 (365 s; engine started in 5.6 s)
+13:49:50 CELL END ok
+== B3a round 1 base 13:49:50
+13:49:57 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+13:49:57 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-base-c3bc90d serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19521 --ctx 32768 --kv f16 --cache-ram 6G
+13:50:05 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+[axon-run 13:50:08] FOREIGN_GPU sample max=5% mean=0.8% n=6
+[axon-run 13:50:42] FOREIGN_GPU sample max=14% mean=5.2% n=6 (Xorg 1129143 14%)
+[axon-run 13:51:16] FOREIGN_GPU sample max=2% mean=0.5% n=6
+[axon-run 13:51:50] FOREIGN_GPU sample max=5% mean=2.2% n=6
+[axon-run 13:52:24] FOREIGN_GPU sample max=9% mean=2.0% n=6
+[axon-run 13:52:58] FOREIGN_GPU sample max=7% mean=2.7% n=6
+[axon-run 13:53:32] FOREIGN_GPU sample max=8% mean=2.0% n=6
+[axon-run 13:54:06] FOREIGN_GPU sample max=8% mean=2.5% n=6 (Xorg 1129143 8%)
+[axon-run 13:54:39] FOREIGN_GPU sample max=5% mean=1.2% n=6
+[axon-run 13:55:14] FOREIGN_GPU sample max=5% mean=0.8% n=6 (Xorg 1129143 5%)
+[axon-run 13:55:47] FOREIGN_GPU sample max=9% mean=2.8% n=6 (Xorg 1129143 9%)
+[axon-run 13:56:21] FOREIGN_GPU sample max=5% mean=1.2% n=6
+[axon-run 13:56:55] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 13:57:29] FOREIGN_GPU sample max=3% mean=0.5% n=6
+[axon-run 13:58:03] FOREIGN_GPU sample max=6% mean=1.0% n=6
+[axon-run 13:58:38] FOREIGN_GPU sample max=7% mean=1.5% n=6 (Xorg 1129143 7%)
+[axon-run 13:59:13] FOREIGN_GPU sample max=10% mean=3.0% n=6 (Xorg 1129143 10%)
+[axon-run 13:59:47] FOREIGN_GPU sample max=13% mean=4.5% n=6 (Xorg 1129143 1%)
+[axon-run 14:00:22] FOREIGN_GPU sample max=4% mean=2.7% n=6 (Xorg 1129143 2%)
+[axon-run 14:00:55] FOREIGN_GPU sample max=7% mean=3.5% n=6 (Xorg 1129143 4%)
+[axon-run 14:01:30] FOREIGN_GPU sample max=3% mean=1.3% n=6 (Xorg 1129143 2%)
+[axon-run 14:02:01] FOREIGN_GPU sample max=5% mean=1.0% n=5
+[axon-run 14:02:33] FOREIGN_GPU sample max=0% mean=0.0% n=5
+[axon-run 14:03:08] FOREIGN_GPU sample max=3% mean=0.5% n=6
+[axon-run 14:03:42] FOREIGN_GPU sample max=3% mean=0.7% n=6 (Xorg 1129143 3%)
+[axon-run 14:04:17] FOREIGN_GPU sample max=6% mean=2.0% n=6
+[axon-run 14:04:51] FOREIGN_GPU sample max=5% mean=1.3% n=6 (Xorg 1129143 3%)
+[axon-run 14:05:25] FOREIGN_GPU sample max=2% mean=1.0% n=6 (Xorg 1129143 2%)
+[axon-run 14:05:59] FOREIGN_GPU sample max=8% mean=2.3% n=6 (Xorg 1129143 2%)
+[axon-run 14:06:34] FOREIGN_GPU sample max=6% mean=1.8% n=6
+[axon-run 14:07:13] FOREIGN_GPU sample max=6% mean=2.5% n=6 (Xorg 1129143 3%)
+[axon-run 14:07:47] FOREIGN_GPU sample max=5% mean=1.7% n=6 (Xorg 1129143 5%)
+[axon-run 14:08:21] FOREIGN_GPU sample max=3% mean=1.8% n=6 (Xorg 1129143 2%)
+[axon-run 14:08:55] FOREIGN_GPU sample max=7% mean=2.0% n=6 (Xorg 1129143 2%)
+[axon-run 14:09:30] FOREIGN_GPU sample max=4% mean=1.5% n=6 (Xorg 1129143 2%)
+[axon-run 14:10:04] FOREIGN_GPU sample max=7% mean=1.8% n=6
+[axon-run 14:10:38] FOREIGN_GPU sample max=3% mean=0.8% n=6
+[axon-run 14:11:13] FOREIGN_GPU sample max=4% mean=1.2% n=6
+14:11:46 RUN axon switch round 1: switch=82.4523/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=False foreign=1.5/15 (1301 s; engine started in 8.7 s)
+[axon-run 14:11:47] FOREIGN_GPU sample max=16% mean=4.2% n=6 (Xorg 1129143 16%)
+14:11:50 CELL END ok
+== B3a round 2 base 14:11:50
+14:11:59 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+14:11:59 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-base-c3bc90d serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19541 --ctx 32768 --kv f16 --cache-ram 6G
+14:12:11 axon ready: --ctx 32768 --kv f16; one cache, 32768 tokens; arm axon: --cache-ram 6G AXON_GPU_EXPERTS=auto; tokenization check 512 words = 512 tokens
+[axon-run 14:12:21] FOREIGN_GPU sample max=14% mean=4.5% n=6 (Xorg 1129143 1%)
+[axon-run 14:12:55] FOREIGN_GPU sample max=11% mean=2.2% n=6
+[axon-run 14:13:25] FOREIGN_GPU sample max=5% mean=2.2% n=5 (Xorg 1129143 5%)
+[axon-run 14:14:00] FOREIGN_GPU sample max=8% mean=3.3% n=6 (Xorg 1129143 4%)
+[axon-run 14:14:35] FOREIGN_GPU sample max=7% mean=2.7% n=6
+[axon-run 14:15:09] FOREIGN_GPU sample max=2% mean=0.7% n=6
+[axon-run 14:15:44] FOREIGN_GPU sample max=5% mean=1.5% n=6
+[axon-run 14:16:17] FOREIGN_GPU sample max=3% mean=0.8% n=6
+[axon-run 14:16:52] FOREIGN_GPU sample max=13% mean=3.8% n=6
+[axon-run 14:17:26] FOREIGN_GPU sample max=5% mean=2.0% n=6 (Xorg 1129143 4%)
+[axon-run 14:18:02] FOREIGN_GPU sample max=7% mean=1.8% n=6
+[axon-run 14:18:33] FOREIGN_GPU sample max=10% mean=2.4% n=5
+[axon-run 14:19:03] FOREIGN_GPU sample max=0% mean=0.0% n=5
+[axon-run 14:19:34] FOREIGN_GPU sample max=4% mean=0.8% n=5
+[axon-run 14:20:04] FOREIGN_GPU sample max=4% mean=1.2% n=5
+[axon-run 14:20:39] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 14:21:14] FOREIGN_GPU sample max=2% mean=0.3% n=6
+[axon-run 14:21:49] FOREIGN_GPU sample max=6% mean=1.7% n=6
+[axon-run 14:22:24] FOREIGN_GPU sample max=9% mean=2.5% n=6
+[axon-run 14:22:54] FOREIGN_GPU sample max=8% mean=2.2% n=5
+[axon-run 14:23:25] FOREIGN_GPU sample max=7% mean=3.4% n=5 (kitty 3336286 4%)
+[axon-run 14:24:00] FOREIGN_GPU sample max=11% mean=3.0% n=6 (Xorg 1129143 11%)
+[axon-run 14:24:35] FOREIGN_GPU sample max=6% mean=1.3% n=6
+[axon-run 14:25:10] FOREIGN_GPU sample max=3% mean=1.0% n=6
+[axon-run 14:25:45] FOREIGN_GPU sample max=7% mean=1.2% n=6
+[axon-run 14:26:19] FOREIGN_GPU sample max=10% mean=2.3% n=6
+[axon-run 14:26:53] FOREIGN_GPU sample max=7% mean=2.2% n=6 (Xorg 1129143 6%)
+[axon-run 14:27:28] FOREIGN_GPU sample max=5% mean=1.7% n=6 (Xorg 1129143 4%)
+[axon-run 14:28:02] FOREIGN_GPU sample max=5% mean=1.5% n=6
+[axon-run 14:28:36] FOREIGN_GPU sample max=7% mean=2.2% n=6
+[axon-run 14:29:10] FOREIGN_GPU sample max=3% mean=0.8% n=6
+[axon-run 14:29:44] FOREIGN_GPU sample max=6% mean=2.2% n=6 (Xorg 1129143 6%)
+[axon-run 14:30:18] FOREIGN_GPU sample max=5% mean=1.7% n=6
+[axon-run 14:30:53] FOREIGN_GPU sample max=7% mean=1.8% n=6 (Xorg 1129143 7%)
+[axon-run 14:31:27] FOREIGN_GPU sample max=5% mean=2.0% n=6 (kitty 3336286 4%)
+[axon-run 14:32:01] FOREIGN_GPU sample max=0% mean=0.0% n=6
+[axon-run 14:32:35] FOREIGN_GPU sample max=8% mean=2.0% n=6
+[axon-run 14:33:09] FOREIGN_GPU sample max=4% mean=0.7% n=6
+[axon-run 14:33:45] FOREIGN_GPU sample max=3% mean=0.8% n=6
+[axon-run 14:34:19] FOREIGN_GPU sample max=3% mean=1.0% n=6
+[axon-run 14:34:54] FOREIGN_GPU sample max=13% mean=3.0% n=6 (Xorg 1129143 13%)
+14:35:09 RUN axon switch round 2: switch=84.8134/12 bursts=None itl_burst_p99=None unserved=0 errors=0 tainted=False foreign=1.7/18 (1378 s; engine started in 11.9 s)
+14:35:12 CELL END ok
+== B3a round 2 cand 14:35:12
+14:35:26 cell {"name": "switch", "requests": 12, "sessions": 4, "primes": [["main0", 23006], ["main1", 23006], ["main2", 23006], ["main3", 23006]], "prime_tokens": 92024, "max_prompt": 26336, "classes": {"switch": {"n": 12, "prompt_tokens": 302712, "max_tokens": 1536}}, "pool": null, "evictors_per_gap": null, "serial": true, "cap_s": null, "drain_s": null}
+14:35:26 start axon (axon) kv f16: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --port 19541 --ctx 32768 --kv f16 --cache-ram 6G
+[axon-run 14:35:28] FOREIGN_GPU sample max=8% mean=1.5% n=6 (Xorg 1129143 1%)
+14:35:51 RUN axon switch round 2: FAILED engine exited 2; log b3a-cand/axon-f16-19541.log
+14:35:51 CELL END WITH FAILURES ['axon: engine exited 2; log b3a-cand/axon-f16-19541.log']
+== B3a summary
+B3A base r0: switch p50 68.1521 s p99 73.4029 s n 12 errors 0 tainted False foreign (1.9, 22) computed p50 19220.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [63.0339, 63.3893, 63.4436, 63.5123, 67.9822, 68.1934, 68.1521, 68.2111, 73.2412, 73.4029, 73.2129, 73.2867]
+B3A base r1: switch p50 82.4523 s p99 103.4141 s n 12 errors 0 tainted False foreign (1.5, 15) computed p50 19220.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [67.4128, 66.6455, 69.5967, 92.246, 74.7012, 103.4141, 93.1917, 77.6951, 82.9826, 82.4523, 87.1011, 84.997]
+B3A base r2: switch p50 84.8134 s p99 92.2351 s n 12 errors 0 tainted False foreign (1.7, 18) computed p50 19220.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [78.4357, 81.6984, 82.4304, 83.5509, 90.6182, 88.4818, 84.8134, 83.4306, 90.8356, 90.3898, 92.2351, 90.95]
+B3A base: median of 3 untainted rounds' switch p50 = 82.4523 s
+B3A cand r0: switch p50 5.0456 s p99 5.2561 s n 12 errors 0 tainted False foreign (2.7, 13) computed p50 1140.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [4.8849, 4.8289, 4.8639, 4.7837, 5.0369, 5.0456, 5.0501, 5.1093, 5.147, 5.1259, 5.2561, 5.2318]
+B3A cand r1: switch p50 5.055 s p99 5.2588 s n 12 errors 0 tainted False foreign (1.5, 9) computed p50 1140.0 md5 6ccac83ddf8f8fb0cda917079ef54b1d
+      ttfts [4.8948, 4.8253, 4.8826, 4.8107, 5.055, 5.0558, 5.0154, 5.0625, 5.1492, 5.1275, 5.2588, 5.2312]
+B3A cand: median of 2 untainted rounds' switch p50 = 5.0503 s
+B3A md5 r0: EQUAL {'base': ['6ccac83ddf8f8fb0cda917079ef54b1d'], 'cand': ['6ccac83ddf8f8fb0cda917079ef54b1d']}
+B3A md5 r1: EQUAL {'base': ['6ccac83ddf8f8fb0cda917079ef54b1d'], 'cand': ['6ccac83ddf8f8fb0cda917079ef54b1d']}
+B3A md5 r2: EQUAL {'base': ['6ccac83ddf8f8fb0cda917079ef54b1d'], 'cand': []}
+== moe_switch_bench (cand, 157-token deltas, switch vs stay) 14:35:51
+14:35:51 M host parabellum model /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf env {'AXON_GPU_EXPERTS': 'auto'}
+14:35:51 ## cand r0: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19580 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 14:35:59] FOREIGN_GPU sample max=20% mean=5.4% n=5
+14:36:07 Traceback (most recent call last):
+14:36:07   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 177, in <module>
+14:36:07     sys.exit(main())
+14:36:07              ~~~~^^
+14:36:07   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 149, in main
+14:36:07     allres.append(one_round(name, path, extra, env, a, a.port + rnd, rnd))
+14:36:07                   ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+14:36:07   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 66, in one_round
+14:36:07     wait_up(port, proc)
+14:36:07     ~~~~~~~^^^^^^^^^^^^
+14:36:07   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/kv_resume_bench.py", line 123, in wait_up
+14:36:07     raise RuntimeError(f"server exited {proc.returncode}")
+14:36:07 RuntimeError: server exited 2
+== moe_switch_bench (cand, 1,110-token deltas, switch vs stay) 14:36:07
+14:36:07 M host parabellum model /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf env {'AXON_GPU_EXPERTS': 'auto'}
+14:36:07 ## cand r0: /home/haseeb/.cache/axon-podjob/board-switch-86163e417896/axon-a1ac811 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19590 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+14:36:20 Traceback (most recent call last):
+14:36:20   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 177, in <module>
+14:36:20     sys.exit(main())
+14:36:20              ~~~~^^
+14:36:20   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 149, in main
+14:36:20     allres.append(one_round(name, path, extra, env, a, a.port + rnd, rnd))
+14:36:20                   ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+14:36:20   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/moe_switch_bench.py", line 66, in one_round
+14:36:20     wait_up(port, proc)
+14:36:20     ~~~~~~~^^^^^^^^^^^^
+14:36:20   File "/home/haseeb/.cache/axon-podjob-runs/board-switch-sMKquyaA/bsw-4eZD/kv_resume_bench.py", line 123, in wait_up
+14:36:20     raise RuntimeError(f"server exited {proc.returncode}")
+14:36:20 RuntimeError: server exited 2
+== foreign GPU (pmon: samples over 25 % SM by processes other than axon)
+  0 foreign samples over 25 % of 2108 process samples
+== copied to /home/haseeb/.cache/axon-moekv/results/1201-143620-parabellum-bsw
+BOARD-SWITCH DONE
+[axon-run 14:36:20] LEFT BEHIND in the job's scope: pid 890360 nvidia-smi pmon -s u -d 5 -o T: stopping them (SIGTERM, SIGKILL after 10 s)
+[axon-run 14:36:20] all gone after SIGTERM
+[axon-run 14:36:20] exit 0 after 4692.3s (host bella)
+[axon-run 14:36:21] FOREIGN_GPU max=22% mean=1.8% samples=821 top: Xorg 1129143 22%
+[axon-run 14:36:21] OWNER idle throughout: no X input since the start (idle 2h29m at the end; window 12:30-15:30)
