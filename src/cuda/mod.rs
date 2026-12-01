@@ -13,8 +13,10 @@
 //! is !Send and !Sync, and everything on it (buffers, modules, graphs, the
 //! GPU model) borrows it: all of it stays on the thread that opened it, by
 //! construction. That is the invariant; making `Gpu` Send would be sound
-//! (bind on every entry point already makes no thread-affinity assumption)
-//! but nothing needs it: generation and chat run on one thread.
+//! (bind on every entry point already makes no thread-affinity assumption;
+//! a lent staging half, `StageBuf`, borrows the `Gpu`) but nothing needs
+//! it: generation and chat run on one thread. The kept staging's `RefCell`
+//! makes it !Sync on its own too.
 //!
 //! Streams: the stream is non-blocking (unordered with the legacy default
 //! stream), as graph capture requires, so every copy and memset is enqueued
@@ -1182,7 +1184,10 @@ impl HostBuf<'_> {
     }
 
     /// Enqueue a copy of `n` bytes from `src` + `off` into our first bytes.
-    pub fn copy_from(&mut self, src: &DevBuf, off: usize, n: usize) -> Result<(), String> {
+    /// `&self`: the host reaches our bytes only through `bytes_mut`, which
+    /// borrows us mutably (no copy can be enqueued meanwhile) and waits for
+    /// the copies enqueued before it.
+    pub fn copy_from(&self, src: &DevBuf, off: usize, n: usize) -> Result<(), String> {
         self.check_range(off, n, src.len)?;
         self.gpu.bind()?;
         self.pending.set(true);
@@ -1202,10 +1207,11 @@ impl HostBuf<'_> {
 impl HostBuf<'_> {
     /// Enqueue `height` rows of `width` bytes from `src`, row i at
     /// `off + i * pitch` there, to row i at `at + i * host_pitch` here (one
-    /// strided copy: a cache's rows of every layer at once).
+    /// strided copy: a cache's rows of every layer at once). `&self` as
+    /// `copy_from`.
     #[allow(clippy::too_many_arguments)]
     pub fn copy_2d_from(
-        &mut self,
+        &self,
         at: usize,
         host_pitch: usize,
         src: &DevBuf,
@@ -1310,14 +1316,20 @@ pub(crate) struct StageMem {
     done: ffi::CUevent,
     /// `done` was recorded and not waited for since.
     busy: bool,
-    /// A `StageBuf` of it is alive.
+    /// A `StageBuf` of it is alive, or it was retired: dropped with copies
+    /// that neither an event nor a stream wait could fence (`StageBuf`'s
+    /// drop), it is never lent again, and freed only after a stream wait.
     lent: bool,
 }
 
 /// Half `i` of the kept staging, lent as a `HostBuf` that frees nothing
-/// (`Gpu::stage_half`). Dropped with copies enqueued to or from it, it
-/// records the half's event after them, so the half is next handed out only
-/// once they ran.
+/// (`Gpu::stage_half`): copies are enqueued through `&HostBuf` (`Deref`),
+/// the host reaches the bytes through `bytes_mut`. Fenced (`fence`) or
+/// dropped with copies enqueued to or from it, it records the half's event
+/// after them, so the host touches the half again (`bytes_mut`, the next
+/// `stage_half`) only once they ran. No `DerefMut`: a `&mut HostBuf` could
+/// be moved out of (`mem::replace`), and its drop would free the kept
+/// memory.
 pub(crate) struct StageBuf<'g> {
     buf: std::mem::ManuallyDrop<HostBuf<'g>>,
     i: usize,
@@ -1330,34 +1342,47 @@ impl<'g> std::ops::Deref for StageBuf<'g> {
     }
 }
 
-impl<'g> std::ops::DerefMut for StageBuf<'g> {
-    fn deref_mut(&mut self) -> &mut HostBuf<'g> {
-        &mut self.buf
+impl StageBuf<'_> {
+    /// Record the half's event after the copies enqueued to or from it so
+    /// far: `bytes_mut` and the next `stage_half` wait for that event
+    /// rather than the whole stream.
+    pub(crate) fn fence(&mut self) -> Result<(), String> {
+        if !self.buf.pending.get() {
+            return Ok(());
+        }
+        let gpu = self.buf.gpu;
+        let mut st = gpu.stage.borrow_mut();
+        let m = st[self.i].as_mut().expect("a lent half stays");
+        gpu.bind()?;
+        // SAFETY: our event and stream.
+        let r = unsafe { (gpu.d.cuEventRecord)(m.done, gpu.stream) };
+        check(gpu.d, r, "cuEventRecord")?;
+        m.busy = true;
+        self.buf.pending.set(false);
+        Ok(())
+    }
+
+    /// The bytes, once every copy enqueued to or from the half ran: its
+    /// event (`fence`), then the stream if copies came after that.
+    pub(crate) fn bytes_mut(&mut self) -> Result<&mut [u8], String> {
+        {
+            let gpu = self.buf.gpu;
+            let mut st = gpu.stage.borrow_mut();
+            gpu.settle_mem(st[self.i].as_mut().expect("a lent half stays"))?;
+        }
+        self.buf.bytes_mut()
     }
 }
 
 impl Drop for StageBuf<'_> {
     fn drop(&mut self) {
-        let gpu = self.buf.gpu;
-        let mut st = gpu.stage.borrow_mut();
-        let m = st[self.i].as_mut().expect("a lent half stays");
-        m.lent = false;
-        if self.buf.pending.get() {
-            // SAFETY: our event and stream.
-            let r = gpu.bind().and_then(|()| {
-                check(
-                    gpu.d,
-                    unsafe { (gpu.d.cuEventRecord)(m.done, gpu.stream) },
-                    "cuEventRecord",
-                )
-            });
-            match r {
-                Ok(()) => m.busy = true,
-                // No fence after the copies: wait for them all here.
-                Err(_) => {
-                    let _ = gpu.sync();
-                }
-            }
+        // The copies enqueued since the last fence: fenced by the half's
+        // event, else waited for here (the whole stream). If both fail the
+        // half is retired: it stays lent, so `stage_half` refuses it, and
+        // `free_stage` waits for the stream before freeing it.
+        if self.fence().is_ok() || self.buf.gpu.sync().is_ok() {
+            let mut st = self.buf.gpu.stage.borrow_mut();
+            st[self.i].as_mut().expect("a lent half stays").lent = false;
         }
     }
 }
@@ -1370,14 +1395,15 @@ impl Gpu {
     /// (`cuMemHostAlloc` and zeroing 64 MiB took 61.8 ms on a pod,
     /// docs/log/2026-10-27-kv-ram-tier.md); allocated (zeroed) at first use,
     /// again when `len` grows past it, and freed with the `Gpu`. Err if the
-    /// half is lent already.
+    /// half is lent already (or retired: `StageBuf`'s drop).
     pub(crate) fn stage_half(&self, i: usize, len: usize) -> Result<StageBuf<'_>, String> {
+        assert!(i < 2, "staging half {i}: there are two");
         // A half is never empty (`host_alloc(0)` holds no allocation).
         let len = len.max(1);
         let mut st = self.stage.borrow_mut();
         if let Some(m) = &mut st[i] {
             if m.lent {
-                return Err(format!("staging half {i} is lent already"));
+                return Err(format!("staging half {i} is lent already (or retired)"));
             }
             self.settle_mem(m)?;
         }
@@ -1386,9 +1412,10 @@ impl Gpu {
                 // Settled above: no copy uses it.
                 self.free_mem(m);
             }
+            // Before the allocation: nothing to free if it fails.
+            self.bind()?;
             // A zeroed buffer (host_alloc) whose ownership moves here.
             let b = std::mem::ManuallyDrop::new(self.host_alloc(len)?);
-            self.bind()?;
             let mut e: ffi::CUevent = std::ptr::null_mut();
             // SAFETY: context current; writes the event.
             let r = unsafe { (self.d.cuEventCreate)(&mut e, ffi::CU_EVENT_DISABLE_TIMING) };
@@ -1434,9 +1461,14 @@ impl Gpu {
         self.stage.borrow().iter().flatten().map(|m| m.len).sum()
     }
 
-    /// Free the kept staging (the next `stage_half` allocates afresh).
+    /// Free the kept staging (the next `stage_half` allocates afresh); no
+    /// half may be lent.
     #[cfg(test)]
     pub(crate) fn stage_release(&self) {
+        assert!(
+            self.stage.borrow().iter().flatten().all(|m| !m.lent),
+            "the staging released while lent"
+        );
         self.free_stage();
     }
 
@@ -1460,17 +1492,17 @@ impl Gpu {
         }
     }
 
-    /// Free both halves, once their copies ran (the whole stream, if a
-    /// wait fails).
+    /// Free both halves, once their copies ran: the half's event, or the
+    /// whole stream if that wait fails or the half is still lent (retired by
+    /// `StageBuf`'s drop, or a `StageBuf` forgotten: `mem::forget` is safe).
     fn free_stage(&self) {
         let halves = std::mem::take(&mut *self.stage.borrow_mut());
         for m in halves.into_iter().flatten() {
-            debug_assert!(!m.lent, "the staging freed while lent");
             if self.bind().is_err() {
                 continue;
             }
             let mut m = m;
-            if self.settle_mem(&mut m).is_err() {
+            if m.lent || self.settle_mem(&mut m).is_err() {
                 let _ = self.sync();
             }
             self.free_mem(m);
@@ -1493,6 +1525,11 @@ impl Drop for Gpu {
     fn drop(&mut self) {
         // Nothing to do about an error here; the context goes away anyway.
         let _ = self.bind();
+        // Every copy done before anything of ours is freed (a forgotten
+        // `StageBuf`'s too).
+        if !self.stream.is_null() {
+            let _ = self.sync();
+        }
         self.free_stage();
         if !self.stream.is_null() {
             // SAFETY: our stream, destroyed once; pending work completes first.
