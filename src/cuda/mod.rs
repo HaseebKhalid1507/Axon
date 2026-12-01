@@ -103,6 +103,8 @@ pub struct Gpu {
     dev: CUdevice,
     ctx: CUcontext,
     stream: CUstream,
+    /// The page-locked staging kept for cache images (`stage_half`).
+    stage: std::cell::RefCell<[Option<StageMem>; 2]>,
 }
 
 /// What `Gpu::info` reports.
@@ -240,6 +242,7 @@ impl Gpu {
             dev,
             ctx,
             stream: std::ptr::null_mut(),
+            stage: Default::default(),
         };
         gpu.bind()?;
         let mut stream: CUstream = std::ptr::null_mut();
@@ -1298,6 +1301,183 @@ impl HostBuf<'_> {
     }
 }
 
+/// One half of the page-locked staging a `Gpu` keeps for cache images
+/// (`Gpu::stage_half`).
+pub(crate) struct StageMem {
+    p: *mut u8,
+    len: usize,
+    /// Recorded on the stream after the copies last enqueued to or from it.
+    done: ffi::CUevent,
+    /// `done` was recorded and not waited for since.
+    busy: bool,
+    /// A `StageBuf` of it is alive.
+    lent: bool,
+}
+
+/// Half `i` of the kept staging, lent as a `HostBuf` that frees nothing
+/// (`Gpu::stage_half`). Dropped with copies enqueued to or from it, it
+/// records the half's event after them, so the half is next handed out only
+/// once they ran.
+pub(crate) struct StageBuf<'g> {
+    buf: std::mem::ManuallyDrop<HostBuf<'g>>,
+    i: usize,
+}
+
+impl<'g> std::ops::Deref for StageBuf<'g> {
+    type Target = HostBuf<'g>;
+    fn deref(&self) -> &HostBuf<'g> {
+        &self.buf
+    }
+}
+
+impl<'g> std::ops::DerefMut for StageBuf<'g> {
+    fn deref_mut(&mut self) -> &mut HostBuf<'g> {
+        &mut self.buf
+    }
+}
+
+impl Drop for StageBuf<'_> {
+    fn drop(&mut self) {
+        let gpu = self.buf.gpu;
+        let mut st = gpu.stage.borrow_mut();
+        let m = st[self.i].as_mut().expect("a lent half stays");
+        m.lent = false;
+        if self.buf.pending.get() {
+            // SAFETY: our event and stream.
+            let r = gpu.bind().and_then(|()| {
+                check(
+                    gpu.d,
+                    unsafe { (gpu.d.cuEventRecord)(m.done, gpu.stream) },
+                    "cuEventRecord",
+                )
+            });
+            match r {
+                Ok(()) => m.busy = true,
+                // No fence after the copies: wait for them all here.
+                Err(_) => {
+                    let _ = gpu.sync();
+                }
+            }
+        }
+    }
+}
+
+impl Gpu {
+    /// Half `i` (0 or 1) of the page-locked staging this GPU keeps for
+    /// cache images (kvio): at least `len` bytes, every copy last enqueued
+    /// to or from it done. Two halves, so the host fills or drains one while
+    /// the other's copies run. Kept rather than allocated per use
+    /// (`cuMemHostAlloc` and zeroing 64 MiB took 61.8 ms on a pod,
+    /// docs/log/2026-10-27-kv-ram-tier.md); allocated (zeroed) at first use,
+    /// again when `len` grows past it, and freed with the `Gpu`. Err if the
+    /// half is lent already.
+    pub(crate) fn stage_half(&self, i: usize, len: usize) -> Result<StageBuf<'_>, String> {
+        // A half is never empty (`host_alloc(0)` holds no allocation).
+        let len = len.max(1);
+        let mut st = self.stage.borrow_mut();
+        if let Some(m) = &mut st[i] {
+            if m.lent {
+                return Err(format!("staging half {i} is lent already"));
+            }
+            self.settle_mem(m)?;
+        }
+        if st[i].as_ref().is_none_or(|m| m.len < len) {
+            if let Some(m) = st[i].take() {
+                // Settled above: no copy uses it.
+                self.free_mem(m);
+            }
+            // A zeroed buffer (host_alloc) whose ownership moves here.
+            let b = std::mem::ManuallyDrop::new(self.host_alloc(len)?);
+            self.bind()?;
+            let mut e: ffi::CUevent = std::ptr::null_mut();
+            // SAFETY: context current; writes the event.
+            let r = unsafe { (self.d.cuEventCreate)(&mut e, ffi::CU_EVENT_DISABLE_TIMING) };
+            if let Err(err) = check(self.d, r, "cuEventCreate") {
+                // SAFETY: allocated just above, never copied to or from.
+                unsafe { (self.d.cuMemFreeHost)(b.p.cast()) };
+                return Err(err);
+            }
+            st[i] = Some(StageMem {
+                p: b.p,
+                len: b.len,
+                done: e,
+                busy: false,
+                lent: false,
+            });
+        }
+        let m = st[i].as_mut().expect("just set");
+        m.lent = true;
+        Ok(StageBuf {
+            buf: std::mem::ManuallyDrop::new(HostBuf {
+                gpu: self,
+                p: m.p,
+                len: m.len,
+                pending: std::cell::Cell::new(false),
+            }),
+            i,
+        })
+    }
+
+    /// Wait for every copy in flight to or from the kept staging.
+    pub(crate) fn stage_settle(&self) -> Result<(), String> {
+        let mut st = self.stage.borrow_mut();
+        let mut r = Ok(());
+        for m in st.iter_mut().flatten() {
+            r = r.and(self.settle_mem(m));
+        }
+        r
+    }
+
+    /// Page-locked bytes the kept staging holds.
+    #[cfg(test)]
+    pub(crate) fn stage_held(&self) -> usize {
+        self.stage.borrow().iter().flatten().map(|m| m.len).sum()
+    }
+
+    /// Free the kept staging (the next `stage_half` allocates afresh).
+    #[cfg(test)]
+    pub(crate) fn stage_release(&self) {
+        self.free_stage();
+    }
+
+    fn settle_mem(&self, m: &mut StageMem) -> Result<(), String> {
+        if m.busy {
+            self.bind()?;
+            // SAFETY: our event.
+            let r = unsafe { (self.d.cuEventSynchronize)(m.done) };
+            check(self.d, r, "cuEventSynchronize")?;
+            m.busy = false;
+        }
+        Ok(())
+    }
+
+    /// Free a half no copy uses.
+    fn free_mem(&self, m: StageMem) {
+        // SAFETY: ours, freed once; no copy in flight (the caller's).
+        unsafe {
+            (self.d.cuEventDestroy_v2)(m.done);
+            (self.d.cuMemFreeHost)(m.p.cast());
+        }
+    }
+
+    /// Free both halves, once their copies ran (the whole stream, if a
+    /// wait fails).
+    fn free_stage(&self) {
+        let halves = std::mem::take(&mut *self.stage.borrow_mut());
+        for m in halves.into_iter().flatten() {
+            debug_assert!(!m.lent, "the staging freed while lent");
+            if self.bind().is_err() {
+                continue;
+            }
+            let mut m = m;
+            if self.settle_mem(&mut m).is_err() {
+                let _ = self.sync();
+            }
+            self.free_mem(m);
+        }
+    }
+}
+
 impl Drop for HostBuf<'_> {
     fn drop(&mut self) {
         if !self.p.is_null() && self.gpu.bind().is_ok() {
@@ -1313,6 +1493,7 @@ impl Drop for Gpu {
     fn drop(&mut self) {
         // Nothing to do about an error here; the context goes away anyway.
         let _ = self.bind();
+        self.free_stage();
         if !self.stream.is_null() {
             // SAFETY: our stream, destroyed once; pending work completes first.
             unsafe { (self.d.cuStreamDestroy_v2)(self.stream) };
