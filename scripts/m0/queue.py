@@ -414,29 +414,48 @@ def lane_bella(say, resume, dry):
     return L
 
 
+def wait_host(say, alias, dry, limit=2400):
+    """Until axon-run lists pod `alias` as a host (bootstrap done): a job pinned to it never waits on 'no 4090'."""
+    t0 = time.time()
+    while not dry:
+        t = subprocess.run(['axon-run', 'status'], capture_output=True, text=True, timeout=180).stdout
+        if re.search(rf'^{re.escape(alias)}\s', t, re.M):
+            say(f'{alias} is an axon-run host ({time.time() - t0:.0f} s)')
+            return
+        if time.time() - t0 > limit:
+            raise Stop(f'{alias} not an axon-run host after {limit} s')
+        time.sleep(20)
+
+
 def lane_pod(say, resume, dry):
     st = stage(say, 'pod')
     ar = AxonRun('pod', say, st, dry)
     L = Lane('pod', say, ar)
     if not dry and pod_spend(say, m0_pods()) >= BUDGET_STOP:
         raise Stop('M0 pod spend is already at the stop')
-    mine = {}
     x = ar.state.get('P0-r0')
     if not (x and x.get('id')):
-        # one 4090 at a time: wait until no other 4090 pod is live
-        t0 = time.time()
-        while not dry:
-            other = [a for a in live_4090(pods_ls()) if a[1] not in m0_pods()]
-            if not other:
-                break
-            if time.time() - t0 > 6 * 3600:
-                raise Stop(f'another 4090 pod has been live for 6 h: {other}')
-            say(f'waiting: another 4090 pod is live ({other}); one at a time')
-            time.sleep(300)
-        mine['pod'] = book_pod(say, dry, on_created=lambda alias: ar.submit('P0-r0', 'P0', 0, {}))
-    else:
-        live = [a for a in live_4090(pods_ls()) if a[1] in m0_pods()] if not dry else [('pod-dry', 'dry')]
-        mine['pod'] = live[-1] if live else None
+        # 12-01 06:55 (job d5f0): P0 submitted unpinned while pod1 was still bootstrapping waited > 2 min for "a 4090"
+        # and the timing autoscaler booked pod2. Now: our pod first (reuse a live one, else book and let `up` finish),
+        # then wait until axon-run lists it as a host, then P0 pinned to it (--on).
+        ours = [a for a in live_4090(pods_ls()) if a[1] in m0_pods()] if not dry else []
+        if ours:
+            alias = ours[-1][0]
+            say(f'our pod {alias} {ours[-1][1]} is live: P0 goes there (no booking)')
+        else:
+            t0 = time.time()
+            while not dry:   # one 4090 at a time
+                other = [a for a in live_4090(pods_ls()) if a[1] not in m0_pods()]
+                if not other:
+                    break
+                if time.time() - t0 > 6 * 3600:
+                    raise Stop(f'another 4090 pod has been live for 6 h: {other}')
+                say(f'waiting: another 4090 pod is live ({other}); one at a time')
+                time.sleep(300)
+            alias = book_pod(say, dry)[0]
+        wait_host(say, alias, dry)
+        ar.submit('P0-r0', 'P0', 0, {}, on=alias)
+    ar.on = None
     j = ar.run('P0-r0', 'P0', 0)
     m = re.search(r'^SMOKE PASSED pod harness tar sha256 ([0-9a-f]{64})', j.get('text', ''), re.M)
     if not dry and (j['rc'] != 0 or not m or m.group(1) != st['harness']):
