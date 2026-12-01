@@ -1,0 +1,27 @@
+[axon-run 06:19:39] submitted 1201-061939-ae69 by /home/haseeb/.cache/axon-wt-moekv: /home/haseeb/.cache/axon-moekv/bin/axon-test-dbg-a1ac811 moe::kv_tests session_continues_moe serve_moe_cache_ram ds2_cuda_session_image_only_through_moe --nocapture --test-threads 1
+[axon-run 06:24:40] scope axon-job-1201-061939-ae69-1796124280.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 16295 MB): an OOM here kills only this job
+[axon-run 06:24:40] job 1201-061939-ae69 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-061939-ae69-1796124280 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /home/haseeb/.cache/axon-moekv/bin/axon-test-dbg-a1ac811 moe::kv_tests session_continues_moe serve_moe_cache_ram ds2_cuda_session_image_only_through_moe --nocapture --test-threads 1
+axon-q 06:24:41 start slot 16-23: /home/haseeb/.cache/axon-moekv/bin/axon-test-dbg-a1ac811 moe::kv_tests session_continues_moe serve_moe_cache_ram ds2_cuda_session_image_only_through_moe --nocapture --test-threads 1
+
+running 7 tests
+test chat::tests::session_continues_moe ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+ok
+test moe::ds2_tests::ds2_cuda_session_image_only_through_moe ... moe:         attention + router on the GPU (0.00 GiB, ctx 64), 4 experts x 2 layers on the CPU (top-2), kv f16
+ok
+test moe::kv_tests::moe_image_deepseek2_fixture ... ok
+test moe::kv_tests::moe_image_gptoss_fixture ... ok
+test moe::kv_tests::moe_image_models ... qwen3moe 30B-A3B pruned: attention + router on the GPU (0.43 GiB, ctx 200), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+qwen3moe 4x0.6B: attention + router on the GPU (0.30 GiB, ctx 200), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+gpt-oss-20b: attention + router on the GPU (1.78 GiB, ctx 200), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB)
+ok
+test moe::kv_tests::moe_image_qwen3moe_fixture ... ok
+test serve::tests::serve_moe_cache_ram ... moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1018 filtered out; finished in 147.62s
+
+[axon-run 06:27:08] exit 0 after 147.9s (host bella)
