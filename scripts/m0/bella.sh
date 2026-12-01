@@ -89,14 +89,14 @@ case $CELL in
   B4a) bash "$S/gen30b.sh" "$AX" "$LL" "$M30" auto "$OUT" 3 || { echo "STOP: B4a failed"; exit 1; } ;;
   B4b) bash "$S/gen30b.sh" "$AX" "$LL" "$M30" cpu "$OUT" 3 || { echo "STOP: B4b failed"; exit 1; } ;;
   smoke)
-       export AXON_KV_PAGES=256   # a 16k-token pool: the evictors stay small
+       export AXON_KV_PAGES=512   # one 32k-token sequence (release 0.1's smoke pool): the evictors stay small
        M05=$MD/qwen2.5-0.5b-q4_k_m.gguf; MOE=$MD/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
        TR=$HOME/.cache/axon-agent/traces/board-trace-v1.json
        board "$M05" q8 1 18700 board-05b-q8
        pool=$(probe "$M05" q8)
-       synaps "$M05" q8 axon,axon-cram,llama "${pool:-16384}" 600 19210 synaps-05b-q8 "${CRAM[@]}" "${A3[@]}"
+       synaps "$M05" q8 axon,axon-cram,llama "${pool:-32768}" 600 19210 synaps-05b-q8 "${CRAM[@]}" "${A3[@]}"
        switch "$MOE" 19410 switch-moe --arm axon=axon::AXON_GPU_EXPERTS=auto --llama-ncmoe 0,4,8 "${A3[@]}"
-       synaps "$MOE" f16 axon,llama 16384 300 19610 synaps-moe --axon-parallel 0 --llama-parallel 4 --kv-tokens 16384 \
+       synaps "$MOE" f16 axon,llama 32768 300 19610 synaps-moe --axon-parallel 0 --llama-parallel 4 --kv-tokens 32768 \
          --arm axon=axon::AXON_GPU_EXPERTS=auto --llama-ncmoe 0,4,8 "${A3[@]}"
        bash "$S/gen30b.sh" "$AX" "$LL" "$MOE" smoke "$OUT/gen" 1 || echo "smoke gen failed" ;;
   *) echo "STOP: no cell '$CELL'"; exit 1 ;;
