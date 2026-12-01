@@ -1,6 +1,6 @@
-# Axon 0.1.0: release notes (draft)
+# Axon 0.1.0: release notes
 
-> **Draft** until the GitHub release is published. Tagging, the date and the release are the maintainer's call. The
+> **Published 2026-12-01:** [v0.1.0](https://github.com/HaseebKhalid1507/Axon/releases/tag/v0.1.0). The
 > release's notes are this page from "In one sentence" to the end of "Known limits": not this banner, not the
 > maintainer's list at the end. Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
 >
@@ -306,6 +306,7 @@ The procedure, its checks and what each refusal means: [releasing.md](releasing.
       the tag (its queue still running, no untainted run, NO_VERDICT) doesn't hold the tag: its sub-bullet goes,
       and the bullet says which board wasn't measured on the candidate and why, in one line. The 10-27 agent line
       then stands as written, its caveat included. Nothing from the failed 11-15 run is cited.
-- [ ] Publish: `scripts/release/publish.sh v0.1.0 <SHA-256>`, with the SHA-256 written next to the checks.
+- [x] Publish: `scripts/release/publish.sh v0.1.0 <SHA-256>`, with the SHA-256 written next to the checks. Done
+      2026-12-01, 07:23 UTC (`6678e315…`); `curl … main/install.sh | sh` installs v0.1.0, `axon` `2c19415b…`.
 - [ ] No `cargo publish` under the name `axon`: it's taken on crates.io (aep/axon); pick a package name first
       (`[lib] name = "axon"` can stay).
