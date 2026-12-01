@@ -47,13 +47,16 @@ curl -N localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \
 ## What it does
 
 - **CPU and GPU, one binary.** x86-64 CPUs, NVIDIA GPUs, or a model split across both. [More](docs/models.md#hardware)
-- **Models.** Qwen2.5, Qwen3, Llama 3, Gemma 3, gpt-oss, Qwen3-30B-A3B, Moonlight. [More](docs/models.md#architectures)
+- **Models.** Qwen2.5, Qwen3, Llama 3, Mistral, Gemma 3, gpt-oss, Qwen3-30B-A3B, Moonlight; GGUF from Q2_K to F16,
+  and Hugging Face safetensors, FP8 included. [More](docs/models.md)
 - **`axon serve`.** OpenAI and ollama APIs, streamed tool calls, continuous batching. [More](docs/serving.md)
 - **Constrained tool calls.** On Qwen2.5 and Qwen3, a call is JSON naming an offered tool, by default (*main only*);
   v0.1.0 has an opt-in, JSON-only version (`AXON_CONSTRAIN=1`, Qwen2.5). [More](docs/serving.md#tool-calling)
 - **Sessions, drafting.** Resume a chat from saved KV; lossless speculative decoding. [More](docs/usage.md#generation)
 - **RAM checked first.** A load that won't fit in RAM is refused, with the numbers. [More](docs/usage.md#memory-limits)
 - **A library too.** Load and run a model in-process from Rust. [More](docs/library.md)
+- **Almost no dependencies.** Five crates; no ggml, no BLAS, no CUDA toolkit to build.
+  [More](docs/how-it-works.md#built-from-scratch)
 
 ## Works with
 
@@ -67,23 +70,33 @@ libraries, the `ollama` CLI, **codex** (0.169's goal tool needs #278, *main only
 in all 15 single-stream cells (Qwen2.5 0.5B–7B, Qwen3 8B), by +2.4 % (7B decode) to +64.6 %. Replaying agent traffic
 on Qwen2.5-7B, turn TTFT p50: 0.06 s vs 0.141 s for a tuned llama-server. [More](docs/release-0.1.md#numbers-honestly)
 
-Older boards, more models, and ollama (tok/s, medians, RunPod RTX 4090 unless marked; **bold**: Axon is behind):
+Older boards, with more models and ollama: tokens per second, medians of interleaved rounds, RunPod RTX 4090 unless
+marked. `pp2100` is a ~2,100-token prompt, `tg128` 128 decoded tokens. **Bold** marks where Axon is behind.
 
-| model | prompt: Axon / llama.cpp / ollama | decode (tg128): Axon / llama.cpp / ollama |
-|---|---|---|
-| Qwen2.5-0.5B | pp2100: 111,300 / 62,816 / 51,584 (1.77×) | 1,042 / 875 / 671 (1.19×) |
-| Qwen2.5-7B | pp2100: 13,632 / 12,064 / 11,655 (1.13×) | 186 / 181 / 167 (1.03×) |
-| Qwen3-8B | pp2100: 12,450 / 11,710 / 11,340 (1.06×) | 170 / 165 / 153 (1.03×) |
-| Gemma 3 4B | pp2100: 8,782 / 17,920 / – (**0.49×**) | – |
-| Qwen3-30B-A3B (MoE) | pp2100: 12,212 / 9,289 / – (1.31×) | 219.7 / 252.5 / – (**0.87×**) |
-| Moonlight-16B-A3B (MoE) | pp2100: 7,004 / 12,272 / – (**0.57×**) | 272.9 / 285.5 / – (**0.96×**) |
-| gpt-oss-20b (MoE) † | pp512: 265 / 995 / – (**0.27×**) | 46.6 / 23.4 / – (1.99×) |
+| model | test | Axon | llama.cpp | ollama | Axon / llama.cpp |
+|---|---|---:|---:|---:|---:|
+| Qwen2.5-0.5B | pp2100 | 111,300 | 62,816 | 51,584 | 1.77× |
+| | tg128 | 1,042 | 875 | 671 | 1.19× |
+| Qwen2.5-7B | pp2100 | 13,632 | 12,064 | 11,655 | 1.13× |
+| | tg128 | 186 | 181 | 167 | 1.03× |
+| Qwen3-8B | pp2100 | 12,450 | 11,710 | 11,340 | 1.06× |
+| | tg128 | 170 | 165 | 153 | 1.03× |
+| Gemma 3 4B | pp2100 | 8,782 | 17,920 | – | **0.49×** |
+| Qwen3-30B-A3B (MoE) | pp2100 | 12,212 | 9,289 | – | 1.31× |
+| | tg128 | 219.7 | 252.5 | – | **0.87×** |
+| Moonlight-16B-A3B (MoE) | pp2100 | 7,004 | 12,272 | – | **0.57×** |
+| | tg128 | 272.9 | 285.5 | – | **0.96×** |
+| gpt-oss-20b (MoE) † | pp512 | 265 | 995 | – | **0.27×** |
+| | tg128 | 46.6 | 23.4 | – | 1.99× |
 
-Ratios are Axon / llama.cpp. Dense rows: 2026-10-18, main `7f42c02`, llama.cpp `ff5a233` as `llama-bench -ngl 99 -r 1`
-at its defaults (`-ub 512`), ollama 0.40.6. Gemma: #35's run, 10-16. MoE rows: 10-26, llama.cpp `4413a19`, every
-expert on the GPU; #154 has since brought the 30B's decode to 0.95×. † A laptop RTX 5070 Ti, 10-18 (#98), experts on
-the CPU for both engines, Axon's prompt 486 tokens; gpt-oss's experts on the GPU (#271) are *main only*, not measured
-clean yet. Method, caveats, every known loss: [docs/results.md](docs/results.md#known-losses-and-gaps-as-of-3014eeb).
+Dense rows: 2026-10-18, main `7f42c02`, llama.cpp `ff5a233` as `llama-bench -ngl 99 -r 1` at its defaults (`-ub 512`),
+ollama 0.40.6. Gemma: #35's run, 10-16. MoE rows: 10-26, llama.cpp `4413a19`, every expert on the GPU; #154 has since
+brought the 30B's decode to 0.95×. † A laptop RTX 5070 Ti, 10-18 (#98), experts on the CPU for both engines, Axon's
+prompt 486 tokens. *Main only:* #271 puts gpt-oss's experts on the GPU. On a 4090 pod (11-30, clean), pinned to bella's
+17 and 14 resident layers, it decoded ×2.87 and ×2.07 and prefilled ×3.2–3.3 and ×2.3 against main's CPU experts on that
+pod, whose older CPU makes that base slow, so the ratios don't carry over to bella
+([log](docs/log/2026-11-14-oss-twin.md#stage-b-timing-at-eea9d92-one-4090-pod-run-11-30-clean)). Method, caveats, every
+known loss: [docs/results.md](docs/results.md#known-losses-and-gaps-as-of-3014eeb).
 
 **Behind on serving many users:** from 8 concurrent requests up, vLLM and SGLang lead, with 1.8–3.8× Axon's tokens
 at 128 (H100 SXM, Qwen2.5-7B, 10-19; [board](docs/results.md#serving-runpod-h100-sxm-main-c15c90e-2026-10-19)).
@@ -91,6 +104,8 @@ at 128 (H100 SXM, Qwen2.5-7B, 10-19; [board](docs/results.md#serving-runpod-h100
 ## Why Axon
 
 - **Cheap means every machine counts.** The CPU and consumer GPUs are first-class targets, not fallbacks.
+- **One binary, a one-second start.** No Python. With its kernels compiled ahead it started in 1.0 s, against 42–71 s
+  for vLLM and SGLang on the same H100 (10-19). [More](docs/results.md#serving-runpod-h100-sxm-main-c15c90e-2026-10-19)
 - **Reproducible bits.** Batching, chunking and drafting don't change a reply, by default. [More](docs/determinism.md)
 - **Measured in the open.** Every number has a date and hardware, and the losses are [written down](docs/results.md).
 
