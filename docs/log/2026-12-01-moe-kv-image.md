@@ -1,4 +1,4 @@
-# MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (PR #TBD)
+# MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (PR #285)
 
 - Date: 2026-12-01. Branch: feat/moe-kv-image. Base: main c3bc90d. Status: open
 - Pick / design: M1 of the multi-session / bigger-models plan (Fable 5.2, 12-01; `specs/multiuser-bigmodels-plan.md`
@@ -38,7 +38,22 @@ U2 row). The plan's M1 bar: gpt-oss-20b on bella, 25k sessions alternating, swit
 roadmap's: an evicted 25k MoE session resumes in under 0.5 s on a 4090, md5 equal to solo.
 
 ## How it was verified
-Gates and job ids: the PR's table (pending at opening).
+Binaries from a1ac811 (its release binary is byte-identical to 1db5605's, the code commit: sha256 43d92d50…); base
+main c3bc90d. Every job on bella (no pods for M1).
+
+| gate | result | job |
+|---|---|---|
+| clippy `-D warnings` (lib, tests, bin), rustfmt | clean | local, rustc scripts |
+| new tests, GPU, release / debug assertions | 7 passed, 0 failed / 7 passed, 0 failed | 1201-061939-c4fd / -ae69 |
+| fast tier, release | 938 passed, 0 failed, 69 ignored | 1201-061941-659d |
+| fast tier, debug (CPU) | 956 passed, 0 failed, 69 ignored | 1201-061941-8c65 |
+| md5 of `gen`, main vs a1ac811, same host, `-n 64`, 5 prompts | 0 of 60 pairs differ | 1201-061942-909d |
+| full tier, debug / release | pending at this commit | 1201-062359-964d / -caa0 |
+| switch cells of record (bella `--timing`) | pending (the clean-GPU guard) | 1201-074603-ff01 |
+
+The md5 rows: 6 dense models on `--device cuda` (qwen2.5-0.5b, Qwen3-0.6B, Llama-3.2-1B, qwen2.5-1.5b, Qwen2.5-7B,
+Qwen3-8B), and gpt-oss-20b, Qwen3-30B-A3B pruned, Qwen3-MOE-4x0.6B at `--gpu-experts 0` and `auto` (17 / 3 / 28
+layers resident). The new tests on the real files placed 14 of 24 gpt-oss layers, 3 of 3 and 28 of 28.
 
 New tests:
 - `moe::kv_tests::moe_image_{qwen3moe,gptoss,deepseek2}_fixture`: on each synthetic fixture (qwen3moe f16 and q8;
@@ -60,18 +75,37 @@ New tests:
   refuses; the MoE backend images MLA.
 
 ## Results
-Pending (bella's clean window). Method: `scripts/moe_switch_bench.py`, gpt-oss-20b-MXFP4, `--ctx 32768`,
-AXON_GPU_EXPERTS=auto, AXON_THREADS=16, `--cache-ram 6G` on both binaries (main's banner: tier off on a MoE).
-Three sessions of ~25k tokens sharing a 6,006-token prefix, primed once; then three rounds round-robin, each turn
-the session's history + 157 new tokens and a 32-token greedy reply, streamed. Every turn after priming is a switch.
-In the last round each switch is followed by a stay turn of the same session: the delta's own prefill, so switch -
-stay is the switch's own cost. Two rounds, interleaved (base cand / cand base). md5 of every session's replies must
-be equal across binaries (restore == re-prefill, end to end).
+Pending: job 1201-074603-ff01 (bella `--timing`), waiting for a quiet GPU. Method:
+1. **The M0 board's own switch cell (B3a)**, by its runner: gojo's `scripts/m0/cells.py` and `scripts/agent_replay.py`
+   (snapshot sha256 03d109a7… / 7f363f38…, whose `describe` equals the pre-registered `scripts/examples/m0-switch.json`
+   @ feat/m0-baseline-board 20a56c4). Four sessions primed to 23,006 tokens (6,006 shared), then 12 serial
+   round-robin requests, each 2 s after the previous reply, +1,110 tokens, a 128-token reply. The board's axon arm
+   (AXON_GPU_EXPERTS=auto, `--ctx 32768`, `--kv f16`), plus `--cache-ram 6G` on both binaries. 3 rounds each, order
+   alternating; the board's switch TTFT p50 and its reply md5 per round.
+2. **The split** (`scripts/moe_switch_bench.py`, cand): three ~25k sessions; in the last round a stay turn after
+   each switch, so switch - stay is the switch's own cost. At 157-token deltas (2 rounds) and at B3a's 1,110 (1).
+
+Read the numbers against this floor. B3a adds 1,110 tokens a switch, and gpt-oss-20b prefills at pp512 ≈ 509 tok/s
+on bella at `auto`, ctx 32k (#271's log), so B3a's switch TTFT is ≈ 2.2 s or more even with an instant restore.
+The plan's "switch TTFT p50 ≤ 0.5 s" is reachable on B3a only once gpt-oss prefills at ≥ ~2.5k tok/s. M1 owns
+switch - stay.
+
+Mechanics runs so far (test lane, not timing):
+- B3a on the pruned 30B (1201-061929-410c): base computed a median 19,220 tokens a switch, cand 1,140; the board's
+  md5 equal.
+- The bench on gpt-oss with CPU experts and 3k sessions (1201-060423-7f5f): base switch p50 37.2 s, cand 3.0 s
+  (stay 2.2 s, 8 threads, ~70 tok/s), every cand switch restoring 2.2–2.4k tokens; the reply md5s equal.
 
 ## What didn't work
-Nothing yet.
+- My first switch cell (3 sessions, 157-token deltas) wasn't the board's. B3a (4 sessions, +1,110 a switch) is
+  what M0 reads, so it is the cell of record and mine became the split.
 
 ## Follow-ups
+- The one-cache restore (`kvio::Rows::load`) allocates and zeroes a 64 MiB pinned buffer per call, then copies
+  in rounds: memcpy from the tier's pageable pages, H2D, and a whole-stream wait before the next round. On the pruned 30B a
+  ~20k-token restore (≈ 120 MB) took ≈ 35 ms (≈ 3.4 GB/s; bella's pinned H2D is 22–28 GB/s). For gpt-oss's
+  ≈ 1 GB at 20k tokens that is ≈ 0.3 s, ESTIMATED. Overlapping rounds needs per-buffer events (`bytes_mut` waits for
+  the whole stream); a persistent buffer and no zeroing are the cheap half.
 - The CPU `Qwen2::kv_ident` names FMA (`cpu_class`) but not AXON_REPACK, though identity.rs says per-row kernels
   round differently from the r8 repack: a CPU session saved under AXON_REPACK=0 would restore as bytes under the
   default. Pre-existing; not changed here (it would move every CPU session file to a re-prefill once).
