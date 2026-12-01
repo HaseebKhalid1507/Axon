@@ -20,6 +20,12 @@ measurements behind them.
   gpt-oss-20b timing is in `docs/log/2026-12-01-moe-kv-image.md`.
 - Sizing: a gpt-oss-20b position takes 48 KiB, so `--cache-ram auto`'s 4 GiB ceiling holds about three and a half
   25k sessions; set the size for every session you rotate (`docs/serving.md`).
+- **A session's identity names more, so two kinds of saved session files are prefilled again once:**
+  - Under YaRN, the model identity hashes YaRN's parameters, its (sin, cos) multiplier included. Before, a session
+    saved under one `--yarn-mscale` was restored as bytes under another: rows made with another multiplier, a
+    silently wrong continuation (found by #285's second review; it predates #285, which extended it to MoE).
+  - On the CPU, the identity names `AXON_REPACK` (r8 or per-row kernels, which round differently), as the
+    fingerprint's CPU field does.
 
 ### gpt-oss experts on the GPU, opt-in: `--gpu-experts N|auto` takes gpt-oss, with the CPU's bits (#271)
 - **`--gpu-experts N|auto` now covers gpt-oss** (`--device cuda`; default 0, so nothing changes without it). The

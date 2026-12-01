@@ -28,6 +28,16 @@
 - `src/serve/tier.rs`, `src/serve/engine.rs`: no change. The one-cache tier (`CacheTier`) is written against the
   image and turns on by itself for a MoE model (which serves one request at a time on one cache).
 - `scripts/moe_switch_bench.py`: the session-switch TTFT bench (below).
+- Review fix (c9ab7db, the second family's MUST): `model_ident` hashes YaRN's parameters, its (sin, cos)
+  multiplier (`rope::mscale`) included. `--yarn-mscale` multiplies every RoPE table without moving a frequency, so
+  a session saved under one multiplier was restored as bytes under another: rows RoPE'd with another table, a
+  silently wrong continuation. Pre-existing for dense sessions; this PR extended it to MoE. Without YaRN the hash
+  is the frequencies' alone, as before (asserted), so no other model's session files change. In the same commit,
+  the CPU `Qwen2::kv_ident`'s `class` is `identity::cpu()`, which adds AXON_REPACK (the gap below). Existing CPU
+  sessions and YaRN models' sessions are prefilled again once. Tests: `kvsave::tests::model_ident_names_yarn_mscale`
+  (the multiplier moves no frequency but moves the identity), `cpu_ident_names_repack`, and
+  `chat::tests::session_yarn_mscale_moe` (Qwen3-MOE-4x0.6B saved at `--yarn-mscale 1.05`, opened at 1.2: no
+  byte loads, the restore names `rope`, the rows differ, and the reply equals a fresh one; at 1.05 the bytes load).
 - `--cache-ram`'s help and docs/serving.md: MoE models have the tier now.
 
 ## Why
@@ -101,11 +111,11 @@ Mechanics runs so far (test lane, not timing):
   what M0 reads, so it is the cell of record and mine became the split.
 
 ## Follow-ups
-- The one-cache restore (`kvio::Rows::load`) allocates and zeroes a 64 MiB pinned buffer per call, then copies
+- (#287 takes this up.) The one-cache restore (`kvio::Rows::load`) allocates and zeroes a 64 MiB pinned buffer per call, then copies
   in rounds: memcpy from the tier's pageable pages, H2D, and a whole-stream wait before the next round. On the pruned 30B a
   ~20k-token restore (≈ 120 MB) took ≈ 35 ms (≈ 3.4 GB/s; bella's pinned H2D is 22–28 GB/s). For gpt-oss's
   ≈ 1 GB at 20k tokens that is ≈ 0.3 s, ESTIMATED. Overlapping rounds needs per-buffer events (`bytes_mut` waits for
   the whole stream); a persistent buffer and no zeroing are the cheap half.
-- The CPU `Qwen2::kv_ident` names FMA (`cpu_class`) but not AXON_REPACK, though identity.rs says per-row kernels
-  round differently from the r8 repack: a CPU session saved under AXON_REPACK=0 would restore as bytes under the
-  default. Pre-existing; not changed here (it would move every CPU session file to a re-prefill once).
+- The CPU `Qwen2::kv_ident` named FMA (`cpu_class`) but not AXON_REPACK, though identity.rs says per-row kernels
+  round differently from the r8 repack. Pre-existing; fixed here after all (c9ab7db), with the YaRN gap, since that
+  commit changed the identity anyway. The rest of the review's follow-ups are in #286; restore speed is #287.
