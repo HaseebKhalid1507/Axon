@@ -64,7 +64,7 @@ synaps() {   # MODEL KV ENGINES POOL CAP PORT SUBDIR [cells.py args...]
   local m=$1 kv=$2 eng=$3 pool=$4 cap=$5 port=$6 sub=$7; shift 7
   local sm=(); [ -n "$smoke" ] && sm=(--smoke)
   python3 -u "$S/cells.py" run synaps "${sm[@]}" --model "$m" --kv "$kv" --engines "$eng" --round "$R" --pool "$pool" \
-    --cap-s "$cap" --drain-s 300 --axon "$AX" --llama-server "$LL/llama-server" "${LENV[@]}" --port "$port" \
+    --cap-s "$cap" --drain-s "${DRAIN:-300}" --axon "$AX" --llama-server "$LL/llama-server" "${LENV[@]}" --port "$port" \
     --out "$OUT/$sub" "$@" || echo "synaps rc $?"
 }
 switch() {   # MODEL PORT SUBDIR [cells.py args...]
@@ -89,6 +89,7 @@ case $CELL in
   B4a) bash "$S/gen30b.sh" "$AX" "$LL" "$M30" auto "$OUT" 3 || { echo "STOP: B4a failed"; exit 1; } ;;
   B4b) bash "$S/gen30b.sh" "$AX" "$LL" "$M30" cpu "$OUT" 3 || { echo "STOP: B4b failed"; exit 1; } ;;
   smoke)
+       DRAIN=60   # the smoke's drain after its cap (a real cell: 300 s, pre-registered)
        export AXON_KV_PAGES=512   # one 32k-token sequence (release 0.1's smoke pool): the evictors stay small
        M05=$MD/qwen2.5-0.5b-q4_k_m.gguf; MOE=$MD/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
        TR=$HOME/.cache/axon-agent/traces/board-trace-v1.json

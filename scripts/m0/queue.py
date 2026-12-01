@@ -145,7 +145,7 @@ class AxonRun:
         return x
 
     def submit(self, key, cell, rnd, env, on=None):
-        wanted, mm, ram, ws, models = JOB.get(cell, (1, 40, 6000, 2000, [G05, GMOE]))
+        wanted, mm, ram, ws, models = JOB.get(cell, (1, 90, 6000, 2000, [G05, GMOE]))   # the smoke: ~45 min
         name = f'm0-{cell}-r{rnd}-{self.st["commit"][:7]}'
         if self.lane == 'bella':
             timing = [] if cell == 'smoke' else ['--timing', 'bella']
@@ -393,7 +393,7 @@ def lane_bella(say, resume, dry):
     ar = AxonRun('bella', say, st, dry)
     L = Lane('bella', say, ar)
     j = ar.run('smoke-r0', 'smoke', 0)
-    if j['rc'] != 0 or 'M0 JOB END ok' not in j.get('text', 'M0 JOB END ok'):
+    if not dry and (j['rc'] != 0 or 'M0 JOB END ok' not in j.get('text', '')):
         raise Stop(f'bella smoke: job {j["id"]} rc {j["rc"]}')
     if not dry:
         bad = [ln for ln in j['text'].splitlines() if ln.startswith('CHECK ') and 'clean' not in ln and 'rows' not in ln
