@@ -122,6 +122,9 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
   over counted rounds**, and a ratio is a ratio of medians. With exactly 2 rounds, both must fall on the same side of
   a threshold. Otherwise the verdict is **SPLIT: no change to the plan**.
 - Fewer counted rounds than needed: **NOT READ**, with the reason (taint, budget, RAM, window).
+- **Owner input (pre-run clarification, 12-01, made before any job was submitted).** case's owner window
+  (axon-run, 12-01) taints a `--timing bella` job during which Haseeb used bella: "OWNER_ACTIVE during run". A
+  round whose job carries it is a **taint** round (replaced), the same as GPU taint. A lost round stays lost.
 
 ## Decision rules (written before any run)
 
@@ -168,14 +171,21 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
   B1x's 3.5 h at tail priority. Never kill an owner process. If bella is held, wait.
 - **Order:**
   - pod: P0 → P1 → P3 → P2 r0 → P2 r1 (decision-bearing first).
-  - bella: B4a → B3 r0 → B2 r0 → B3 r1 → B2 r1 → B3 r2 → B2 r2 → B1 r0–r2 → B4b → B1x r0–r2. Rounds interleave
-    across cells, so no cell has all its rounds in one desktop / thermal state.
+  - bella: B4a → B3a r0 → B2 r0 → B3a r1 → B2 r1 → B3a r2 → B2 r2 → B3b r0–r1 → B1 r0–r2 → B4b → B1x r0–r2,
+    then the taint replacements in the same cell order. Rounds interleave across cells, so no cell has all its
+    rounds in one desktop / thermal state. (Pre-run clarification: B3a and B3b are separate jobs, so a job ends
+    sooner and fits the owner window.)
+  - One job per cell round (`scripts/m0/queue.py`; release 0.1's queue). A job with rc ≠ 0 (a STOP, its bound, an
+    OOM) stops its lane: nothing is retried blind.
+  - Pod booking: the driver books the pod itself, `axon-pods up 4090 --hours 5 --disk 90` with the four GGUFs at
+    boot, right after submitting P0. The timing autoscaler's pod has 50 GB of disk, and M0 needs ≈ 54 GB.
 
 ## Stubs before anything is spent
 
 1. `scripts/m0/selftest.py` (avante, no GPU, no model): every cell on fake engines in each engine's dialect
    (`fake_engine.py`), the readers on synthetic results, the driver on a fake axon-run.
-2. jade (axon-run `--cpu`): the same selftest from a staged copy of the commit, on another host's Python.
+2. jade: the same selftest from a staged copy of the commit, on another host's Python. (Pre-run clarification:
+   over ssh, because axon-run runs scripts on bella only. CPU, fake engines, minutes.)
 3. bella (one short **non-timing** job, small models): every bella cell script on qwen2.5-0.5B and the Pruned-2B
    MoE, with real Axon and llama-server.
 4. P0 on the pod: setup, then every pod cell at smoke size. A real job runs only on a harness whose smoke passed

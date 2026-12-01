@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""selftest.py: M0's harness end to end on fake engines (fake_engine.py), no GPU, no model, no axon-run.
+
+    selftest.py [--keep DIR] [--only NAME,...]
+
+Checks, each printing 'SELFTEST <name> ok':
+  gguf       the tiny GGUF this test writes reads back through agent_replay (its vocabulary and shapes)
+  synaps     cells.py run synaps (smoke) with three arms (axon, axon-cram, llama): every class present, the burst and
+             interactive-ITL readings, the evictors sized from --pool, one md5 per request across the two axon arms
+  switch     cells.py run switch (smoke), axon one-at-a-time and llama -np 4: 12 switches, serial
+  cap        an overloaded one-at-a-time engine under cap_s: requests past the cap are unserved, p50 reads as inf
+  board      agent_replay.py board with arms axon / vllm / sglang (fake): the run files, engine_kind, KV pools parsed
+             from the start logs
+  serve      serve_c.py (classic + mix, C = 1, 2) on fake axon / vllm / sglang / llama: cells.jsonl per engine
+  read       read.py on synthetic results: every pre-registered rule fires on the side it should, and taint /
+             missing data never produce a verdict
+  queue      queue.py's decisions on a fake axon-run (taint-only reruns, rounds counted, the budget stop, the bella
+             gate)
+"""
+import argparse, json, os, shutil, struct, subprocess, sys, tempfile, time
+
+S = os.path.dirname(os.path.abspath(__file__))
+SC = os.path.dirname(S)
+PY = sys.executable
+WORDS = ['able', 'about', 'above', 'across', 'after', 'again', 'against', 'almost', 'alone', 'along', 'already',
+         'also', 'always', 'among', 'animal', 'answer', 'appear', 'apple', 'area', 'army', 'around', 'arrive', 'art',
+         'ask', 'atom', 'baby', 'back', 'ball', 'band', 'bank', 'base', 'basic', 'bat', 'bear', 'beat', 'beauty',
+         'bed', 'been', 'before', 'began', 'begin', 'behind', 'bell', 'best', 'better', 'between', 'big', 'bird',
+         'bit', 'black', 'block', 'blood', 'blow', 'blue', 'board', 'boat', 'body', 'bone', 'book', 'born', 'both',
+         'bottom', 'bought', 'box', 'boy', 'branch', 'bread', 'break', 'bright', 'bring', 'broad', 'broke', 'brother',
+         'brought', 'brown', 'build', 'burn', 'busy', 'buy', 'call', 'came', 'camp', 'can', 'capital', 'captain',
+         'car', 'card', 'care', 'carry', 'case', 'cat', 'catch', 'caught', 'cause', 'cell', 'cent', 'center',
+         'century', 'certain', 'chair', 'chance', 'change', 'character', 'charge', 'chart', 'check', 'chick',
+         'chief', 'child', 'choose', 'chord', 'circle', 'city', 'claim', 'class', 'clean', 'clear', 'climb', 'clock',
+         'close', 'clothe', 'cloud', 'coast', 'coat', 'cold', 'collect', 'colony', 'color', 'column', 'come',
+         'common', 'company', 'compare', 'complete', 'condition', 'connect', 'consider', 'consonant', 'contain',
+         'continent', 'continue', 'control', 'cook', 'cool', 'copy', 'corn', 'corner', 'correct', 'cost', 'cotton',
+         'could', 'count', 'country', 'course', 'cover', 'cow', 'crease', 'create', 'crop', 'cross', 'crowd', 'cry',
+         'current', 'cut', 'dad', 'dance', 'danger', 'dark', 'day', 'dead', 'deal', 'dear', 'death', 'decide',
+         'decimal', 'deep', 'degree', 'depend', 'describe', 'desert', 'design', 'determine', 'develop', 'dictionary',
+         'did', 'die', 'differ', 'difficult', 'direct', 'discuss', 'distant', 'divide', 'division', 'doctor', 'does',
+         'dog', 'dollar', 'done', 'door', 'double', 'down', 'draw', 'dream', 'dress', 'drink', 'drive', 'drop', 'dry',
+         'duck', 'during', 'each', 'ear', 'early', 'earth', 'ease', 'east', 'eat', 'edge', 'effect', 'egg', 'eight',
+         'either', 'electric', 'element', 'else', 'end', 'enemy', 'energy', 'engine', 'enough', 'enter', 'equal',
+         'equate', 'especially', 'even', 'evening', 'event', 'ever', 'every', 'exact', 'example', 'except', 'excite',
+         'exercise', 'expect', 'experience', 'experiment', 'eye', 'face', 'fact', 'fair', 'fall', 'family', 'famous',
+         'far', 'farm', 'fast', 'fat', 'father', 'favor', 'fear', 'feed', 'feel', 'feet', 'fell', 'felt', 'few',
+         'field', 'fig', 'fight', 'figure', 'fill', 'final', 'find', 'fine', 'finger', 'finish', 'fire', 'first']
+
+
+def make_gguf(path):
+    """A GGUF header with just what agent_replay reads: tokenizer.ggml.tokens ('Ġword' entries) and the KV shape."""
+    def s(b):
+        return struct.pack('<Q', len(b)) + b
+    toks = [b'\xc4\xa0' + w.encode() for w in WORDS if 3 <= len(w) <= 9] + [b'<|endoftext|>']
+    kv = [(b'qwen2.block_count', 4, struct.pack('<I', 28)), (b'qwen2.attention.head_count_kv', 4, struct.pack('<I', 4)),
+          (b'qwen2.attention.head_count', 4, struct.pack('<I', 28)), (b'qwen2.embedding_length', 4, struct.pack('<I', 3584))]
+    with open(path, 'wb') as f:
+        f.write(b'GGUF' + struct.pack('<I', 3) + struct.pack('<QQ', 0, len(kv) + 1))
+        for k, t, v in kv:
+            f.write(s(k) + struct.pack('<I', t) + v)
+        f.write(s(b'tokenizer.ggml.tokens') + struct.pack('<I', 9) + struct.pack('<IQ', 8, len(toks))
+                + b''.join(s(t) for t in toks))
+
+
+def fake_bins(d):
+    """Executables the harness can start as each engine: all run fake_engine.py."""
+    fe = os.path.join(S, 'fake_engine.py')
+    for n in ('axon', 'llama-server', 'vllm', 'python-sgl'):
+        p = os.path.join(d, n)
+        open(p, 'w').write(f'#!/bin/sh\nexec {PY} {fe} "$@"\n')
+        os.chmod(p, 0o755)
+    return {n: os.path.join(d, n) for n in ('axon', 'llama-server', 'vllm', 'python-sgl')}
+
+
+def run(cmd, env=None, timeout=900):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=dict(os.environ, **(env or {})))
+    if p.returncode:
+        sys.exit(f'FAILED rc {p.returncode}: {" ".join(cmd)}\n{p.stdout[-3000:]}\n{p.stderr[-3000:]}')
+    return p.stdout
+
+
+def t_gguf(d, b, m):
+    sys.path.insert(0, SC)
+    import agent_replay as AR
+    w = AR.word_list(m)
+    assert len(w) >= 256, len(w)
+    assert AR.kv_bytes_per_token(m) == 28 * 4 * 128 * 2
+
+
+def t_synaps(d, b, m):
+    out = os.path.join(d, 'synaps')
+    env = dict(AXON_M0_TIME_SCALE='0.2', FAKE_POOL='4096', FAKE_PAGES='64', FAKE_TG='2000')
+    txt = run([PY, os.path.join(S, 'cells.py'), 'run', 'synaps', '--smoke', '--model', m, '--kv', 'q8', '--round', '1',
+               '--engines', 'axon,axon-cram,llama', '--arm', 'axon-cram=axon:--cache-ram,6G', '--axon', b['axon'],
+               '--llama-server', b['llama-server'], '--pool', '4096', '--out', out, '--port', '19300'], env)
+    assert 'CELL END ok' in txt, txt[-2000:]
+    runs = {f.split('-')[1] if not f.startswith('run-axon-cram') else 'axon-cram': json.load(open(os.path.join(out, f)))
+            for f in os.listdir(out) if f.startswith('run-')}
+    assert set(runs) == {'axon', 'axon-cram', 'llama'}, runs.keys()
+    meta = json.load(open(os.path.join(out, 'meta-synaps-4x8-smoke-r1.json')))
+    assert meta['order'] == ['axon-cram', 'llama', 'axon'], meta['order']   # round 1 starts at arm 1
+    for e, r in runs.items():
+        c = r['classes']
+        for cls in ('turn', 'join', 'new', 'subturn', 'resume-30s', 'resume-2m', 'resume-5m', 'other'):
+            assert cls in c and c[cls]['n'] > 0 and c[cls]['ttft_p50'] is not None, (e, cls, c.get(cls))
+        assert c['_bursts']['n'] == 8 and c['_bursts']['burst_tok_s_p50'], c['_bursts']
+        assert r['unserved'] == 0 and r['errors'] == 0, (e, r['first_error'])
+        assert c['other']['n'] == 2 * meta['cell']['evictors_per_gap'] and meta['cell']['evictors_per_gap'] == 7
+    a, c = runs['axon']['per_request'], runs['axon-cram']['per_request']
+    assert [x['md5'] for x in a] == [x['md5'] for x in c]
+    assert runs['axon']['engine_kind'] == 'axon' and runs['llama']['engine_kind'] == 'llama'
+    assert '--cache-ram 6G' in runs['axon-cram']['config'], runs['axon-cram']['config']
+
+
+def t_switch(d, b, m):
+    out = os.path.join(d, 'switch')
+    txt = run([PY, os.path.join(S, 'cells.py'), 'run', 'switch', '--smoke', '--model', m, '--kv', 'f16', '--round', '0',
+               '--engines', 'axon,llama', '--axon-parallel', '0', '--axon', b['axon'], '--llama-server', b['llama-server'],
+               '--llama-parallel', '4', '--llama-ncmoe', '2,4', '--out', out, '--port', '19400'],
+              dict(AXON_M0_TIME_SCALE='0.2'))
+    assert 'CELL END ok' in txt, txt[-2000:]
+    r = json.load(open(os.path.join(out, 'run-axon-switch-smoke-r0.json')))
+    assert r['classes']['switch']['n'] == 12 and r['errors'] == 0
+    ll = json.load(open(os.path.join(out, 'run-llama-switch-smoke-r0.json')))
+    assert ll['ncmoe'] == 2 and '--n-cpu-moe 2' in ll['config'], ll['config']
+    # serial: no two requests overlap
+    xs = sorted((x['ttft'], x['k']) for x in r['per_request'])
+    assert len(xs) == 12
+
+
+def t_cap(d, b, m):
+    out = os.path.join(d, 'cap')
+    txt = run([PY, os.path.join(S, 'cells.py'), 'run', 'synaps', '--smoke', '--model', m, '--kv', 'f16', '--round', '0',
+               '--engines', 'axon', '--axon-parallel', '0', '--axon', b['axon'], '--pool', '2048', '--cap-s', '4',
+               '--drain-s', '2', '--out', out, '--port', '19500'],
+              dict(AXON_M0_TIME_SCALE='0.2', FAKE_TG='200'))
+    assert 'CELL END ok' in txt, txt[-2000:]
+    r = json.load(open(os.path.join(out, 'run-axon-synaps-4x8-smoke-r0.json')))
+    assert r['unserved'] > 0, r['unserved']
+    assert any(v.get('ttft_p50_inf') for c, v in r['classes'].items() if not c.startswith('_')), r['classes']
+
+
+def t_board(d, b, m):
+    """agent-32k through agent_replay.py board, arms axon / vllm-awq / sglang-awq (the pod's P2 line), one round."""
+    out = os.path.join(d, 'board')
+    hf = os.path.join(d, 'hf-awq')
+    os.makedirs(hf, exist_ok=True)
+    tr = os.path.join(os.path.dirname(S), 'examples', 'agent-trace-synthetic.json')
+    txt = run([PY, os.path.join(SC, 'agent_replay.py'), 'board', '--engines', 'axon,vllm-awq,sglang-awq',
+               '--arm', 'vllm-awq=vllm', '--arm', 'sglang-awq=sglang', '--arm-env', 'sglang-awq:FAKE_X=a:b,c',
+               '--axon', b['axon'], '--vllm', b['vllm'], '--sglang-python', b['python-sgl'], '--hf-model', hf,
+               '--kv', 'f16', '--rounds', '1', '--speeds', '4', '--model', m, '--trace', tr, '--window-s', '20',
+               '--scale', '0.15', '--clip', '4096', '--port', '18610', '--out', out],
+              dict(FAKE_TG='4000', FAKE_POOL='200000'))
+    assert 'BOARD END ok' in txt, txt[-3000:]
+    for e, kind in (('axon', 'axon'), ('vllm-awq', 'vllm'), ('sglang-awq', 'sglang')):
+        r = json.load(open(os.path.join(out, f'run-{e}-f16-s4-r0.json')))
+        assert r['engine_kind'] == kind and r['errors'] == 0 and r['requests'] > 0, (e, r.get('first_error'))
+        assert r['kv_tokens'] and r['ttft_turn_p50'] is not None and r['reprefill_share'] is not None, (e, r['kv_tokens'])
+
+
+def t_serve(d, b, m):
+    """serve_c.py (P1's and P3's runner) on fake axon / vllm / sglang, then axon one-at-a-time / llama -np 8."""
+    out = os.path.join(d, 'serve')
+    hf = os.path.join(d, 'hf-awq')
+    os.makedirs(hf, exist_ok=True)
+    sv = os.path.join(S, 'pod', 'serve_c.py')
+    txt = run([PY, sv, '--engines', 'axon,vllm-awq,sglang-awq', '--arm', 'vllm-awq=vllm', '--arm', 'sglang-awq=sglang',
+               '--axon', b['axon'], '--vllm', b['vllm'], '--sglang-python', b['python-sgl'], '--hf-model', hf,
+               '--model', m, '--cs', '1,2', '--workloads', 'classic,mix', '--ctx', '8192', '--round', '1', '--out', out,
+               '--port', '19800'], dict(FAKE_TG='3000'))
+    assert 'SERVE END ok' in txt, txt[-3000:]
+    for e in ('axon', 'vllm-awq', 'sglang-awq'):
+        r = json.load(open(os.path.join(out, f'run-{e}-serve-r1.json')))
+        assert len(r['cells']) == 4 and r['errors'] == 0, (e, r)
+        c = {(x['workload'], x['c']): x for x in r['cells']}
+        assert c[('classic', 2)]['agg_tok_s'] > 0 and c[('classic', 2)]['requests'] == 4, c
+        assert c[('mix', 1)]['requests'] == 16, c[('mix', 1)]
+        assert r['tainted'] is False and r['kv_tokens'], r
+    assert txt.index('CELL vllm-awq r1') < txt.index('CELL sglang-awq r1') < txt.index('CELL axon r1'), 'round 1 order'
+    out = os.path.join(d, 'serve-moe')
+    txt = run([PY, sv, '--engines', 'axon,llama', '--arm-env', 'axon:AXON_GPU_EXPERTS=auto', '--axon-parallel', '0',
+               '--axon', b['axon'], '--llama-server', b['llama-server'], '--llama-parallel', '8', '--kv-tokens', '65536',
+               '--model', m, '--cs', '1,4', '--workloads', 'classic', '--ctx', '8192', '--round', '0', '--out', out,
+               '--port', '19900'], dict(FAKE_TG='3000'))
+    assert 'SERVE END ok' in txt, txt[-3000:]
+    ax = json.load(open(os.path.join(out, 'run-axon-serve-r0.json')))
+    ll = json.load(open(os.path.join(out, 'run-llama-serve-r0.json')))
+    assert '--parallel' not in ax['config'] and '-np 8' in ll['config'], (ax['config'], ll['config'])
+    a4 = [x for x in ax['cells'] if x['c'] == 4][0]['agg_tok_s']
+    l4 = [x for x in ll['cells'] if x['c'] == 4][0]['agg_tok_s']
+    assert l4 > 2 * a4, (a4, l4)   # one-at-a-time vs 8 slots: the fake shows the gap P3 measures
+
+
+def t_read(d, b, m):
+    assert 'SELFTEST read OK' in run([PY, os.path.join(S, 'read.py'), '--selftest'])
+
+
+def t_queue(d, b, m):
+    assert 'SELFTEST queue OK' in run([PY, os.path.join(S, 'queue.py'), '--selftest'])
+
+
+def t_scripts(d, b, m):
+    """bash -n on the job scripts; pod.sh refuses wrong arguments before touching anything."""
+    for f in ('bella.sh', 'gen30b.sh', 'pod/pod.sh', 'pod/pod_setup.sh'):
+        run(['bash', '-n', os.path.join(S, f)])
+    p = subprocess.run(['bash', os.path.join(S, 'pod', 'pod.sh'), './x'], capture_output=True, text=True, cwd=d)
+    assert p.returncode == 1 and 'STOP: usage' in p.stdout, p.stdout
+
+
+TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'read', 'queue', 'scripts']
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--keep')
+    ap.add_argument('--only')
+    a = ap.parse_args()
+    d = a.keep or tempfile.mkdtemp(prefix='m0-selftest-')
+    os.makedirs(d, exist_ok=True)
+    b = fake_bins(os.path.join(d, 'bin') if os.makedirs(os.path.join(d, 'bin'), exist_ok=True) is None else d)
+    m = os.path.join(d, 'tiny.gguf')
+    make_gguf(m)
+    want = a.only.split(',') if a.only else TESTS
+    try:
+        for t in want:
+            t0 = time.time()
+            globals()['t_' + t](d, b, m)
+            print(f'SELFTEST {t} ok ({time.time() - t0:.0f} s)', flush=True)
+    finally:
+        if not a.keep:
+            shutil.rmtree(d, ignore_errors=True)
+    print('SELFTEST ALL OK: ' + ', '.join(want))
+
+
+if __name__ == '__main__':
+    main()

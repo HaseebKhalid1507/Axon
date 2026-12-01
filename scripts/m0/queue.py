@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""queue.py: M0's driver, one cell round per job (docs/log/2026-12-01-m0-baseline-board.md; release 0.1's queue.py
+pattern: scripts/release/boards/queue.py, whose payload path it reuses).
+
+    queue.py bella [--resume] [--dry]    the bella lane: smoke (a normal job, small models), then the timing cells
+    queue.py pod [--resume] [--dry]      the 4090 lane: book one pod, P0 (setup + smoke), then the real cells
+    queue.py status                      every cell's rounds (read.py state) and the pod spend so far
+    queue.py --selftest                  the lanes' decisions on a fake axon-run (no GPU, no job, no pod)
+
+Run on bella from a clean checkout of the PR's commit, detached:
+    setsid nohup python3 scripts/m0/queue.py bella > ~/.cache/axon-m0/bella.log 2>&1 &
+    setsid nohup python3 scripts/m0/queue.py pod   > ~/.cache/axon-m0/pod.log 2>&1 &
+
+Each lane stages the harness once (`git archive` of the commit: scripts/agent_replay.py, scripts/m0,
+scripts/release/boards/payload.py, scripts/examples/m0-*) and runs the cells in the pre-registered order, one job at
+a time. After each job it reads the round's state (read.py): 'counted', 'taint' (every faulty run has taint as its
+only fault, or Haseeb used bella during it: axon-run's OWNER_ACTIVE) or 'lost' (any other fault). A cell gets rounds
+until `wanted` rounds have run that weren't taint-only, at most 2 x wanted jobs. A rerun depends on taint only.
+A job with rc != 0 (a STOP, the bound, an OOM, a kill) stops its lane: nothing is retried blind.
+
+bella: the smoke is a normal axon-run job (no --timing: small models, minutes). It must print 'M0 JOB END ok' and every
+smoke run must be clean, else the lane stops. Every real cell is `--timing bella`: axon-run starts it only inside
+the owner-asleep window (case, 12-01). The lane submits no timing job until the window exists in axon-run
+(`axon-run window` answers), or ~/.cache/axon-m0/GO-BELLA exists (the foreman's override; it never bypasses
+axon-run's own gate).
+pod: `axon-pods up 4090 --hours 5 --disk 90 --models (the four GGUFs)` right after P0 is submitted (so the timing
+autoscaler's 50-GB pod is never needed); P0 must print SMOKE PASSED; every later job gets AXON_M0_SMOKE_OK. Spend
+is logged to ~/.cache/axon-m0/pod-spend.log after every job; no pod job is submitted once M0's pods have spent
+$5.50. At the end the lane downs its pod if no job is on it.
+"""
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time
+
+S = os.path.dirname(os.path.abspath(__file__))
+W = os.path.dirname(os.path.dirname(S))
+sys.path.insert(0, S)
+sys.path.insert(0, os.path.join(W, 'scripts', 'release', 'boards'))
+import payload  # noqa: E402
+import read  # noqa: E402
+
+M0 = os.path.expanduser('~/.cache/axon-m0')
+AXON = os.path.join(M0, 'bin', 'axon-ec49545')
+AX_SHA = '20c10fb46379d131feacd748c321775b66fce6e4f625b207751780e6f274a4fb'
+TRACE = os.path.expanduser('~/.cache/axon-agent/traces/board-trace-v1.json')
+HARNESS = ['scripts/agent_replay.py', 'scripts/m0', 'scripts/release/boards/payload.py', 'scripts/examples/m0-switch.json',
+           'scripts/examples/m0-synaps-4x8.json']
+RUN_LOGS = os.path.expanduser('~/.cache/axon-run/logs')
+TAG = 'm0-board'
+BUDGET_STOP = 5.50
+POD_HOURS, POD_DISK = 5, 90
+G7, G8, OSS, G30 = ('Qwen2.5-7B-Instruct-Q4_K_M.gguf', 'Qwen3-8B-Q4_K_M.gguf', 'gpt-oss-20b-MXFP4.gguf',
+                    'Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf')
+G05, GMOE = 'qwen2.5-0.5b-q4_k_m.gguf', 'Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf'
+POD_MODELS = [G05, GMOE, G7, G30]
+# cell: (wanted rounds, --max-min, --ram MB, --ws MB, models)
+JOB = {
+    'B4a': (1, 60, 4000, 18700, [G30]), 'B4b': (1, 75, 6000, 18700, [G30]),
+    'B3a': (3, 90, 8000, 13000, [OSS]), 'B3b': (2, 100, 8000, 13000, [OSS]),
+    'B2': (3, 100, 8000, 4800, [G7]), 'B1': (3, 130, 8000, 4800, [G7]), 'B1x': (3, 130, 8000, 4800, [G7, G8]),
+    'P1': (2, 60, 16000, 5000, [G7]), 'P3': (2, 45, 16000, 18700, [G30]), 'P2': (2, 120, 16000, 5000, [G7]),
+}
+BELLA_ORDER = ['B4a', 'B3a', 'B2', 'B3a', 'B2', 'B3a', 'B2', 'B3b', 'B3b', 'B1', 'B1', 'B1', 'B4b', 'B1x', 'B1x', 'B1x']
+POD_ORDER = ['P1', 'P1', 'P3', 'P3', 'P2', 'P2']
+
+
+class Stop(Exception):
+    pass
+
+
+def say_to(f):
+    def say(msg):
+        line = f'{time.strftime("%F %T")} {msg}'
+        print(line, flush=True)
+        if f:
+            with open(f, 'a') as fh:
+                fh.write(line + '\n')
+    return say
+
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def harness_tar():
+    st = subprocess.run(['git', '-C', W, 'status', '--porcelain', '--'] + HARNESS, capture_output=True, text=True)
+    if st.returncode or st.stdout.strip():
+        raise Stop(f'uncommitted changes in the harness: {st.stdout.strip()[:300]}')
+    t = subprocess.run(['git', '-C', W, 'archive', '--format=tar', 'HEAD', '--'] + HARNESS, capture_output=True)
+    if t.returncode:
+        raise Stop(f'git archive: {t.stderr.decode()[:200]}')
+    commit = subprocess.run(['git', '-C', W, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    return t.stdout, hashlib.sha256(t.stdout).hexdigest(), commit
+
+
+def stage(say, lane):
+    """bella: the harness unpacked at M0/h-<sha12> (the jobs' cwd). pod: + the staged inputs pod.sh takes."""
+    tar, hs, commit = harness_tar()
+    d = os.path.join(M0, f'h-{hs[:12]}')
+    if not os.path.exists(os.path.join(d, '.done')):
+        if sha256_file(AXON) != AX_SHA:
+            raise Stop(f'{AXON} is not the pre-registered binary')
+        tmp = d + f'.tmp{os.getpid()}'
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(os.path.join(tmp, 'pod'))
+        with tarfile.open(fileobj=__import__('io').BytesIO(tar)) as t:
+            t.extractall(tmp, filter='data')
+        open(os.path.join(tmp, 'pod', 'harness.tar'), 'wb').write(tar)
+        shutil.copy(os.path.join(tmp, 'scripts', 'm0', 'pod', 'pod.sh'), os.path.join(tmp, 'pod', 'pod.sh'))
+        os.chmod(os.path.join(tmp, 'pod', 'pod.sh'), 0o755)
+        for src, n in ((AXON, 'axon'), (TRACE, 'board-trace-v1.json')):
+            subprocess.run(['cp', '--reflink=auto', '-p', src, os.path.join(tmp, 'pod', n)], check=True)
+        with open(os.path.join(tmp, 'pod', 'SHA256SUMS'), 'w') as f:
+            for n in ('axon', 'board-trace-v1.json', 'harness.tar'):
+                f.write(f'{sha256_file(os.path.join(tmp, "pod", n))}  {n}\n')
+        open(os.path.join(tmp, '.done'), 'w').write(commit + '\n')
+        os.rename(tmp, d)
+        say(f'staged {d} (harness {hs[:16]}, commit {commit[:12]})')
+    return dict(dir=d, harness=hs, commit=commit)
+
+
+class AxonRun:
+    """Submit / wait / collect through axon-run (bella) and axon-podjob (pod). Jobs already in the lane's
+    jobs.jsonl are waited for, never submitted again (--resume)."""
+    WAITING = ('queued', 'running', 'paused', 'starting', 'placed')
+
+    def __init__(self, lane, say, st, dry=False, poll=30):
+        self.lane, self.say, self.st, self.dry, self.poll = lane, say, st, dry, poll
+        self.bin = shutil.which('axon-run') or os.path.expanduser('~/.local/bin/axon-run')
+        self.podjob = shutil.which('axon-podjob') or os.path.expanduser('~/.local/bin/axon-podjob')
+        self.jobs_f = os.path.join(M0, f'jobs-{lane}.jsonl')
+        self.state = {}
+        if os.path.exists(self.jobs_f):
+            for ln in open(self.jobs_f):
+                x = json.loads(ln)
+                self.state[x['key']] = x
+
+    def record(self, key, **kw):
+        x = dict(self.state.get(key, {}), key=key, **kw)
+        self.state[key] = x
+        with open(self.jobs_f, 'a') as f:
+            f.write(json.dumps(x) + '\n')
+        return x
+
+    def submit(self, key, cell, rnd, env):
+        wanted, mm, ram, ws, models = JOB.get(cell, (1, 40, 6000, 2000, [G05, GMOE]))
+        name = f'm0-{cell}-r{rnd}-{self.st["commit"][:7]}'
+        if self.lane == 'bella':
+            timing = [] if cell == 'smoke' else ['--timing', 'bella']
+            cmd = [self.bin, '--detach', *timing, '--vram', '11000', '--ram', str(ram), '--ws', str(ws), '--models',
+                   ','.join(models), '--max-min', str(mm), '--name', name, '--tag', TAG, '--expect', 'M0 JOB END ok',
+                   '--', os.path.join(self.st['dir'], 'scripts', 'm0', 'bella.sh'), cell, str(rnd)]
+            cwd = self.st['dir']
+        else:
+            sd = os.path.join(self.st['dir'], 'pod')
+            models = POD_MODELS if cell == 'P0' else models
+            cmd = [self.podjob, '--detach', '--timing', '4090', '--vram', '20000', '--ram', str(ram), '--ws', str(ws),
+                   '--models', ','.join(models), '--max-min', str(mm if cell != 'P0' else 75), '--name', name,
+                   '--expect', 'POD END rc 0', '--', os.path.join(sd, 'pod.sh')] + \
+                [os.path.join(sd, n) for n in ('axon', 'board-trace-v1.json', 'harness.tar', 'SHA256SUMS')] + [cell, str(rnd)]
+            cwd = M0
+        env = dict(os.environ, AXON_M0_HARNESS=self.st['harness'], AXON_M0_HARNESS_COMMIT=self.st['commit'], **env)
+        if self.dry:
+            self.say(f'DRY submit {name}: {" ".join(cmd)}')
+            return None
+        p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=300)
+        m = re.search(r'job (\d{4}-\d{6}-[0-9a-f]{4})', p.stdout + p.stderr)
+        if not m:
+            raise Stop(f'submit {name}: rc {p.returncode}: {(p.stdout + p.stderr)[-500:]}')
+        jid = m.group(1)
+        self.record(key, id=jid, name=name, cell=cell, round=rnd, harness=self.st['harness'], at=time.strftime('%F %T'))
+        self.say(f'submitted {name}: {jid}')
+        return jid
+
+    def wait(self, jid):
+        bad_since = None
+        while True:
+            d = None
+            try:
+                p = subprocess.run([self.bin, 'status', jid], capture_output=True, text=True, timeout=180)
+                t = p.stdout
+                i = t.find('--- log tail')
+                d = json.loads(t[:i] if i >= 0 else t)
+            except (subprocess.SubprocessError, ValueError, OSError):
+                d = None
+            if d is None:
+                bad_since = bad_since or time.time()
+                if time.time() - bad_since > 3600:
+                    raise Stop(f'axon-run status {jid}: unreadable for an hour')
+            else:
+                bad_since = None
+                if d.get('rc') is not None and d.get('state') not in self.WAITING:
+                    return dict(id=jid, rc=d['rc'], tainted=d.get('tainted'), state=d.get('state'), host=d.get('host'),
+                                pod=d.get('pod'), why=d.get('taint_why') or d.get('why'))
+            time.sleep(self.poll)
+
+    def log_text(self, jid):
+        lp = os.path.join(RUN_LOGS, jid + '.log')
+        return open(lp, errors='replace').read() if os.path.exists(lp) else ''
+
+    def collect_pod(self, key, j, text):
+        jd = os.path.join(M0, 'results', 'pod', 'jobs', key)
+        if os.path.exists(os.path.join(jd, '.merged')):
+            return
+        try:
+            data, _ = payload.extract(text)
+        except ValueError as e:
+            self.say(f'{key}: job {j["id"]} rc {j["rc"]}: no outputs in its log ({e})')
+            return
+        shutil.rmtree(jd, ignore_errors=True)
+        payload.unpack(data, jd)
+        payload.merge(os.path.join(jd, 'out'), os.path.join(M0, 'results', 'pod'))
+        open(os.path.join(jd, '.merged'), 'w').write(json.dumps(j) + '\n')
+        self.say(f'{key}: job {j["id"]} on {j.get("host")} (pod {j.get("pod")}): outputs merged')
+
+    def run(self, key, cell, rnd, env=None):
+        x = self.state.get(key)
+        jid = x['id'] if x and x.get('id') else self.submit(key, cell, rnd, env or {})
+        if jid is None:
+            return dict(id=None, rc=0, tainted=False, owner_active=False, text='')
+        j = self.wait(jid)
+        text = self.log_text(jid)
+        j['owner_active'] = 'OWNER_ACTIVE' in text
+        if self.lane == 'pod':
+            self.collect_pod(key, j, text)
+        self.record(key, id=jid, cell=cell, round=rnd, rc=j['rc'], tainted=j['tainted'], owner_active=j['owner_active'],
+                    host=j.get('host'), pod=j.get('pod'), done=time.strftime('%F %T'))
+        j['text'] = text
+        return j
+
+
+def window_live(ar):
+    """case's owner-asleep gate is in axon-run (`axon-run window` answers), or the foreman's override exists."""
+    if os.path.exists(os.path.join(M0, 'GO-BELLA')):
+        return 'override file GO-BELLA'
+    try:
+        p = subprocess.run([ar.bin, 'window'], capture_output=True, text=True, timeout=120)
+    except (subprocess.SubprocessError, OSError):
+        return None
+    t = p.stdout + p.stderr
+    if p.returncode == 0 and re.search(r'ASLEEP|AWAKE|OUTSIDE HOURS', t):
+        return 'axon-run window: ' + t.strip().splitlines()[0][:120]
+    return None
+
+
+def round_state(cell, rnd, job, smoke=False):
+    """read.py's state, plus axon-run's OWNER_ACTIVE (Haseeb used bella during the run): taint."""
+    res = os.path.join(M0, 'results-smoke' if smoke else 'results')
+    st, f = read.round_state(cell, rnd, res, os.path.join(M0, 'results', 'pod'), job)
+    if job and job.get('owner_active'):
+        st = 'taint' if st in ('counted', 'taint') else st + '; OWNER_ACTIVE'
+    return st
+
+
+class Lane:
+    def __init__(self, lane, say, ar, env=None):
+        self.lane, self.say, self.ar, self.env = lane, say, ar, env or {}
+        self.used = {}      # cell -> jobs used
+        self.done = {}      # cell -> rounds that weren't taint-only
+        self.next = {}      # cell -> next round number
+
+    def one(self, cell):
+        """One more round of cell, if it still needs one. False: nothing to do."""
+        wanted = JOB[cell][0]
+        if self.done.get(cell, 0) >= wanted or self.used.get(cell, 0) >= 2 * wanted:
+            return False
+        r = self.next.get(cell, 0)
+        key = f'{cell}-r{r}'
+        j = self.ar.run(key, cell, r, self.env)
+        self.used[cell] = self.used.get(cell, 0) + 1
+        self.next[cell] = r + 1
+        if j['rc'] != 0:
+            raise Stop(f'{cell} r{r}: job {j["id"]} rc {j["rc"]} ({j.get("state")}): the lane stops')
+        st = 'counted' if self.ar.dry else round_state(cell, r, j)
+        if st != 'taint':
+            self.done[cell] = self.done.get(cell, 0) + 1
+        self.say(f'{cell} r{r}: {st} (job {j["id"]}; {self.done.get(cell, 0)}/{wanted} rounds, '
+                 f'{self.used[cell]}/{2 * wanted} jobs)')
+        return True
+
+    def cells(self, order, before=None):
+        for c in order:
+            if before:
+                before(c)
+            self.one(c)
+        for c in dict.fromkeys(order):   # taint replacements, in the same cell order
+            while True:
+                if before:
+                    before(c)
+                if not self.one(c):
+                    break
+
+
+def notify(say, txt):
+    n = shutil.which('axon-notify') or os.path.expanduser('~/.local/bin/axon-notify')
+    try:
+        p = subprocess.run([n, '--session', os.environ.get('AXON_FOREMAN') or 'axon', '--source', 'axon-gates',
+                            '--severity', 'high', txt[:3800]], capture_output=True, text=True, timeout=180)
+        say(f'notify rc {p.returncode}')
+    except (subprocess.SubprocessError, OSError) as e:
+        say(f'notify failed: {e}')
+
+
+# --------------------------------------------------------------------------------------------- pod spend
+
+
+def pods_ls():
+    p = subprocess.run(['axon-pods', 'ls'], capture_output=True, text=True, timeout=120)
+    return p.stdout
+
+
+def pod_spend(say, pods):
+    """M0's pods (their ids in M0/pods.txt) -> total spend so far, from `axon-pods spend`."""
+    p = subprocess.run(['axon-pods', 'spend'], capture_output=True, text=True, timeout=120)
+    tot = 0.0
+    for pid in pods:
+        m = [float(x) for x in re.findall(rf'{re.escape(pid)}\S*\s.*?\$\s*([0-9]+\.[0-9]+)', p.stdout)]
+        if m:
+            tot += max(m)
+    with open(os.path.join(M0, 'pod-spend.log'), 'a') as f:
+        f.write(f'{time.strftime("%F %T")} M0 pods {pods}: ${tot:.2f}\n')
+        f.write(''.join('    ' + ln + '\n' for ln in p.stdout.splitlines() if any(x in ln for x in pods)))
+    say(f'pod spend (M0 pods {",".join(pods) or "none"}): ${tot:.2f}')
+    return tot
+
+
+def book_pod(say, dry):
+    cmd = ['axon-pods', 'up', '4090', '--hours', str(POD_HOURS), '--disk', str(POD_DISK), '--models', ','.join(POD_MODELS)]
+    if dry:
+        say('DRY ' + ' '.join(cmd))
+        return 'dry'
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
+    out = p.stdout + p.stderr
+    open(os.path.join(M0, f'pod-up-{time.strftime("%m%d-%H%M%S")}.log'), 'w').write(out)
+    m = re.search(r'\b(pod\d+)\b.*?\b([a-z0-9]{14})\b', out) or re.search(r'\bid[ =:]+([a-z0-9]{10,})', out)
+    if p.returncode or not m:
+        raise Stop(f'axon-pods up: rc {p.returncode}: {out[-500:]}')
+    ids = [g for g in m.groups() if g]
+    with open(os.path.join(M0, 'pods.txt'), 'a') as f:
+        f.write(' '.join(ids) + '\n')
+    say(f'booked {" ".join(ids)}: {POD_HOURS} h reservation, {POD_DISK} GB, models {",".join(POD_MODELS)}')
+    return ids[0]
+
+
+def m0_pods():
+    f = os.path.join(M0, 'pods.txt')
+    return [ln.split()[0] for ln in open(f) if ln.strip()] if os.path.exists(f) else []
+
+
+# --------------------------------------------------------------------------------------------- lanes
+
+
+def lane_bella(say, resume, dry):
+    st = stage(say, 'bella')
+    ar = AxonRun('bella', say, st, dry)
+    L = Lane('bella', say, ar)
+    j = ar.run('smoke-r0', 'smoke', 0)
+    if j['rc'] != 0 or 'M0 JOB END ok' not in j.get('text', 'M0 JOB END ok'):
+        raise Stop(f'bella smoke: job {j["id"]} rc {j["rc"]}')
+    if not dry:
+        bad = [ln for ln in j['text'].splitlines() if ln.startswith('CHECK ') and 'clean' not in ln and 'rows' not in ln
+               and 'run file' not in ln]
+        if bad:
+            raise Stop('bella smoke: faulty runs: ' + ' | '.join(bad[:6]))
+    say(f'bella smoke passed (job {j["id"]}); harness {st["harness"][:16]}')
+    t0 = time.time()
+    while not dry:
+        w = window_live(ar)
+        if w:
+            say(f'owner window: {w}')
+            break
+        if time.time() - t0 > 7 * 86400:
+            raise Stop('no owner-asleep window in axon-run after 7 days')
+        time.sleep(600)
+    L.cells(BELLA_ORDER)
+    return L
+
+
+def lane_pod(say, resume, dry):
+    st = stage(say, 'pod')
+    ar = AxonRun('pod', say, st, dry)
+    L = Lane('pod', say, ar)
+    pods = m0_pods()
+    if not dry and pod_spend(say, pods) >= BUDGET_STOP:
+        raise Stop('M0 pod spend is already at the stop')
+    # P0: submit, then book (the job waits for a 4090; the pod is ours, 90 GB, the four GGUFs at boot)
+    x = ar.state.get('P0-r0')
+    if not (x and x.get('id')):
+        jid = ar.submit('P0-r0', 'P0', 0, {})
+        if not dry:
+            live = re.search(r'4090', pods_ls() or '')
+            if not live:
+                pods.append(book_pod(say, dry))
+    j = ar.run('P0-r0', 'P0', 0)
+    m = re.search(r'^SMOKE PASSED pod harness tar sha256 ([0-9a-f]{64})', j.get('text', ''), re.M)
+    if not dry and (j['rc'] != 0 or not m or m.group(1) != st['harness']):
+        raise Stop(f'P0 smoke: job {j["id"]} rc {j["rc"]}: no SMOKE PASSED for this harness')
+    sg = re.search(r'^engines: .*sglang (\S+);', j.get('text', ''), re.M)
+    say(f'P0 passed (job {j["id"]}); sglang {sg.group(1) if sg else "?"}')
+
+    def budget(_c):
+        if dry:
+            return
+        s = pod_spend(say, m0_pods())
+        if s >= BUDGET_STOP:
+            raise Stop(f'M0 pod spend ${s:.2f} >= ${BUDGET_STOP}: no more pod jobs (the rest: NOT READ, budget)')
+    L.env = {'AXON_M0_SMOKE_OK': st['harness']}
+    L.cells(POD_ORDER, before=budget)
+    return L
+
+
+def pod_down(say):
+    for pid in m0_pods():
+        t = subprocess.run(['axon-run', 'status'], capture_output=True, text=True, timeout=180).stdout
+        if re.search(rf'{pid}.*running', t):
+            say(f'{pid}: a job is running on it: left up (the idle guard downs it)')
+            continue
+        p = subprocess.run(['axon-pods', 'down', pid], capture_output=True, text=True, timeout=600)
+        say(f'axon-pods down {pid}: rc {p.returncode} {(p.stdout + p.stderr).strip()[-160:]}')
+
+
+def main():
+    a = sys.argv[1:]
+    if a == ['--selftest']:
+        return selftest()
+    if not a or a[0] not in ('bella', 'pod', 'status'):
+        sys.exit(__doc__)
+    os.makedirs(M0, exist_ok=True)
+    if a[0] == 'status':
+        for c in read.CELLS:
+            os.system(f'{sys.executable} {os.path.join(S, "read.py")} state {c}')
+        pod_spend(print, m0_pods())
+        return
+    say = say_to(os.path.join(M0, f'queue-{a[0]}.log'))
+    dry, resume = '--dry' in a, '--resume' in a
+    ok, msg = True, ''
+    try:
+        L = (lane_bella if a[0] == 'bella' else lane_pod)(say, resume, dry)
+        msg = f'done: jobs per cell {L.used}, rounds {L.done}'
+    except Stop as e:
+        ok, msg = False, f'STOPPED: {e}'
+    say(f'M0 {a[0]} lane {msg}')
+    if a[0] == 'pod' and not dry:
+        pod_down(say)
+        msg += f'; pod spend ${pod_spend(say, m0_pods()):.2f}'
+    if not dry:
+        notify(say, f'[axon-gates] m0-board {a[0]} lane {msg}')
+    sys.exit(0 if ok else 1)
+
+
+# --------------------------------------------------------------------------------------------- selftest
+
+
+def selftest():
+    """The lanes' round logic on a fake runner: taint replaces a round, lost doesn't, 2x wanted bounds the jobs,
+    rc != 0 stops, the budget stop."""
+    class FakeAR:
+        dry = False
+
+        def __init__(self, plan):
+            self.plan, self.calls = plan, []
+
+        def run(self, key, cell, rnd, env=None):
+            self.calls.append(key)
+            st = self.plan.get(key, 'counted')
+            return dict(id='J' + key, rc=1 if st == 'rc1' else 0, state='done', text='', st=st)
+    log = []
+    say = log.append
+    global round_state
+    real = round_state
+    try:
+        def fake_state(cell, rnd, j, smoke=False):
+            return j['st']
+        round_state = fake_state
+        ar = FakeAR({'B3a-r1': 'taint', 'B3a-r3': 'taint', 'B2-r0': 'lost: x', 'B1-r0': 'taint', 'B1-r1': 'taint',
+                     'B1-r2': 'taint', 'B1-r3': 'taint', 'B1-r4': 'taint', 'B1-r5': 'taint'})
+        L = Lane('bella', say, ar)
+        L.cells(BELLA_ORDER)
+        c = ar.calls
+        assert [k for k in c if k.startswith('B3a')] == ['B3a-r0', 'B3a-r1', 'B3a-r2', 'B3a-r3', 'B3a-r4'], c
+        assert [k for k in c if k.startswith('B2')] == ['B2-r0', 'B2-r1', 'B2-r2'], c   # lost counts, no rerun
+        assert len([k for k in c if k.startswith('B1-')]) == 6, c                          # 2 x wanted
+        assert c.index('B3a-r0') < c.index('B2-r0') < c.index('B3a-r1') < c.index('B2-r1') and c[0] == 'B4a-r0', c
+        assert c.index('B1x-r2') < c.index('B3a-r3'), c   # replacements after the pre-registered order
+        assert L.done.get('B1', 0) == 0 and L.done['B3a'] == 3
+        # rc != 0 stops the lane
+        ar = FakeAR({'B2-r1': 'rc1'})
+        L = Lane('bella', say, ar)
+        try:
+            L.cells(BELLA_ORDER)
+            raise AssertionError('rc 1 did not stop')
+        except Stop:
+            pass
+        assert ar.calls[-1] == 'B2-r1'
+        # budget stop before a pod job
+        ar = FakeAR({})
+        L = Lane('pod', say, ar)
+        spent = [0.0]
+
+        def budget(_c):
+            spent[0] += 1.5
+            if spent[0] >= BUDGET_STOP:
+                raise Stop('budget')
+        try:
+            L.cells(POD_ORDER, before=budget)
+            raise AssertionError('no budget stop')
+        except Stop:
+            pass
+        assert ar.calls == ['P1-r0', 'P1-r1', 'P3-r0'], ar.calls
+        # OWNER_ACTIVE turns a counted round into taint, keeps a lost one lost
+        round_state = real
+        t = tempfile.mkdtemp()
+        try:
+            global M0
+            m0 = M0
+            M0 = t
+            d = os.path.join(t, 'results', 'B4a', 'r0')
+            os.makedirs(d)
+            open(os.path.join(d, 'res.tsv'), 'w').write('B4\tr1\taxon-a8k\ttg128\t30\trc=0\tmd5=x\t-\n')
+            assert round_state('B4a', 0, dict(rc=0)) == 'counted'
+            assert round_state('B4a', 0, dict(rc=0, owner_active=True)) == 'taint'
+            assert round_state('B4a', 0, dict(rc=3, owner_active=True)).startswith('lost')
+        finally:
+            M0 = m0
+            shutil.rmtree(t)
+    finally:
+        round_state = real
+    # the staged harness holds every file the jobs run
+    tar, hs, commit = (None, None, None)
+    t = subprocess.run(['git', '-C', W, 'archive', '--format=tar', 'HEAD', '--'] + HARNESS, capture_output=True)
+    if t.returncode == 0:
+        names = tarfile.open(fileobj=__import__('io').BytesIO(t.stdout)).getnames()
+        for f in ('scripts/m0/bella.sh', 'scripts/m0/cells.py', 'scripts/m0/read.py', 'scripts/m0/gen30b.sh',
+                  'scripts/m0/pod/pod.sh', 'scripts/m0/pod/serve_c.py', 'scripts/m0/pod/sd_client.py',
+                  'scripts/m0/pod/pod_setup.sh', 'scripts/release/boards/payload.py', 'scripts/agent_replay.py'):
+            assert f in names, f'{f} not in the harness tar (commit it)'
+    print('SELFTEST queue OK: interleaved order; taint replaces a round, lost counts; 2x wanted bound; rc != 0 stops; '
+          'budget stop before a pod job; OWNER_ACTIVE -> taint; the harness tar has every job file')
+
+
+if __name__ == '__main__':
+    main()
