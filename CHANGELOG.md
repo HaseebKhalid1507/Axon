@@ -4,7 +4,7 @@ All notable changes to Axon. Versions follow [SemVer](https://semver.org/); befo
 can change in any minor release. Each entry names its pull requests (#N on GitHub); the engineering log (`docs/log/`) has the
 measurements behind them.
 
-## Unreleased (after 0.1.0's draft)
+## Unreleased
 
 ### gpt-oss experts on the GPU, opt-in: `--gpu-experts N|auto` takes gpt-oss, with the CPU's bits (#271)
 - **`--gpu-experts N|auto` now covers gpt-oss** (`--device cuda`; default 0, so nothing changes without it). The
@@ -102,6 +102,16 @@ measurements behind them.
   left out where the next `<tool_call>` begins (#259 item 2), as the streaming parser already did.
 - Valid isn't right: an unescaped quote still ends its string, and the call parses but may not be what was meant.
   Per-tool argument schemas are PR C.
+
+## [0.1.0] - 2026-12-01
+
+The first version: the tree the `v0.1.0` tag names. That is main `1a1d751` (2026-11-17, #276's merge: everything
+merged to `main` from the start of the project, 2026-10-10, through #276) plus #270's docs and scripts. Its code
+(`src/`, Cargo, `.cargo`, the release workflow, `install.sh`) is the release candidate's, main `9f3630c`'s (#269):
+none of it changed after that commit. Nothing merged to `main` after `1a1d751` is in 0.1.0, even what merged before
+#270 did (#274 and #280 among it). Main lists those PRs under Unreleased. Release notes:
+[docs/release-0.1.md](docs/release-0.1.md). The entries after the first draft come first, newest first. The first
+draft's entries (through PR #113, main `aecc49d`, 2026-10-20) follow, under "Through #113".
 
 ### `AXON_SHARE_KV` read strictly; /slots `waiting` while a request runs alone; a server's start never exits its process (#267, #268, #269)
 - **`AXON_SHARE_KV` takes `0`, `1` or nothing** (#267, shady's SHOULD 2 on #228). `0` turns shared prefix KV pages
@@ -592,7 +602,8 @@ measurements behind them.
 - **sm_120 is unchanged.** Its cubin keeps the e4m3 mma: the code is the same, and the md5 gate against main is
   identical, FP8 `--numerics fast` included.
 - **H100 (sm_90) and sm_100 change too, unmeasured.** They are below sm_120, so FP8 fast-mode prefill takes the f16
-  path there as well, with new bits. No anchor, graded or speed run exists on either until the #176 probe.
+  path there as well, with new bits. No anchor, graded or speed run of that path exists on either. #176's H100
+  probe has no f16 FP8 kernel and no anchor, so it doesn't cover this path.
 - **Every fast-mode fingerprint changes once.** `NUMERICS_VERSION_FAST` 2 → 3, so `numerics=fast/1.2` becomes
   `fast/1.3` in every fast-mode identity, on every GPU (sm_120 too) and for GGUF models; their bits don't change.
   Exact-mode fingerprints don't change. A `chat --session` saved in fast mode carries `fast/1.2`, so it restores once
@@ -693,11 +704,10 @@ measurements behind them.
 - Diagnostics: `AXON_SERVE_TRACE=FILE`, a per-step trace of `serve`'s pool (#125); `AXON_MOE_PROFILE` counts resident
   layers' steps (#153).
 
-## [0.1.0] - unreleased (draft; not tagged)
+### Through #113 (the first draft)
 
-The first version: everything merged to `main` from the start of the project (2026-10-10) through PR #113
-(main `aecc49d`, 2026-10-20), 103 pull requests, plus the library split below. Release notes:
-[docs/release-0.1.md](docs/release-0.1.md). The tag and the date are the maintainer's call.
+Everything merged to `main` from the start of the project (2026-10-10) through PR #113 (main `aecc49d`,
+2026-10-20), 103 pull requests, plus the library split below. The sections that follow are this draft's.
 
 ### Library
 - The crate is now a library (`axon`) plus the `axon` binary on top of it. `src/lib.rs` is the crate root and the
