@@ -1,0 +1,2 @@
+[axon-run 16:17:42] submitted 1201-161742-a134 by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash pairs-switch.sh ./axon-c9ab7db ./axon-1799c6e ./moe_switch_bench.py ./kv_resume_bench.py ./pairs.py gpt-oss-20b-MXFP4.gguf 3
+[axon-run 16:17:43] timing job waiting: owner window outside hours: 01:30-10:00 local, now 16:17; opens 01:30 (9h12m); no input for 1m15s

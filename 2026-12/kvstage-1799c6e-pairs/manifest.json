@@ -1,0 +1,29 @@
+{
+ "label": "kvstage-1799c6e-pairs",
+ "verdict": "FAIL (1 of 1)",
+ "jobs": [
+  {
+   "job": "1201-161742-a134",
+   "name": "kvstage-1799c6e-pairs-bella",
+   "rc": 130,
+   "verdict": "FAIL (rc 130)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "1799c6e",
+   "binary": "bash",
+   "started": null,
+   "ended": 1796161468.5009055,
+   "attempts": null,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "8cca59a6e96a9a1d767f2404cdad0f26a7a9d2ec0fe973ec56946d1f5a983f45",
+   "log_bytes": 364
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-01 16:44:30 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
