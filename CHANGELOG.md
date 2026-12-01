@@ -12,7 +12,9 @@ measurements behind them.
   page-locked staging is allocated once per GPU (2 × 16 MiB, kept) instead of up to 64 MiB on every call, and that
   is the whole gain: the two halves' overlap of the host copy with the DMA measured ~0 on bella (#285's serial loop
   with its buffer kept is as fast). Its 16 MiB host copies run at 12 GB/s, slower than #285's 64 MiB ones (~18,
-  derived); the suspected cause is glibc memcpy's 20 MiB non-temporal threshold. The bytes are unchanged. Numbers in `docs/log/2026-12-01-kv-restore-staging.md`.
+  derived), because glibc's memcpy turns non-temporal only at 20 MiB (measured: with that threshold lowered to 4
+  MiB, the same restore takes 58.9 ms). A pinned half freed at shutdown is freed only after a wait that succeeded,
+  else leaked. The bytes are unchanged. Numbers in `docs/log/2026-12-01-kv-restore-staging.md`.
 
 ### MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (#285)
 - **`serve --cache-ram` and `chat --session` work on mixture-of-experts models.** A MoE model's KV image is its

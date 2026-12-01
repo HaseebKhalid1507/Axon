@@ -2,7 +2,8 @@
 
 - Date: 2026-12-01. Branch: feat/kv-restore-staging. Base: main 9aac868 (#285 merged). Code: c0f37a7 (the same code
   as 1799c6e, which was stacked on #285's f304c48), then 2109dcb (shady's review: one soundness fix, a fence test,
-  shutdown and failure-path hardening, two bench lines). Status: draft.
+  shutdown and failure-path hardening, two bench lines), then 055cfdc (gpt-5.6-sol's second-family review: a
+  staging half is freed only after a fence that succeeded). Status: draft.
 - Pick: plan §4 M1, amended 12-01 (`specs/multiuser-bigmodels-plan.md`): M1 closes with #285 plus a restore-speed
   follow-up. This is that follow-up's cheap half. The bigger half (the one cache's tier kept in pinned pages) is
   designed below, not built.
@@ -25,9 +26,10 @@ On #285's mechanics run (pruned Qwen3-30B-A3B, job 410c), a ~20k-token restore o
     `StageBuf::bytes_mut`, which waits for the half's event first. `StageBuf::fence` records the event early.
   - Dropping a `StageBuf` with copies enqueued records the event, so an error between the enqueue and the record
     can't leave the half unfenced. If the record fails, the drop waits for the stream. If that fails too, the half
-    is retired: it stays lent, `stage_half` refuses it, and it is freed only after a stream wait.
+    is retired: it stays lent, `stage_half` refuses it, and it is freed only after a stream wait that succeeded.
   - A half is allocated (zeroed) on first use and reallocated when a round needs more. `Gpu::drop` waits for the
-    stream, then frees both before the stream is destroyed.
+    stream, then frees both before the stream is destroyed: each half only after a fence that succeeded (its
+    event, else a stream wait); a half no fence succeeds on is leaked, with one warning a process (055cfdc).
   - It lives on the `Gpu`, not the net, because a `RefCell<Staging<'g>>` in `CudaQwen2` would make the net
     invariant over `'g`, and existing tests rely on its covariance.
 - `src/cuda/qwen2/kvio.rs`: rounds of 16 MiB (at least one page) alternate between the halves.
@@ -56,8 +58,11 @@ On #285's mechanics run (pruned Qwen3-30B-A3B, job 410c), a ~20k-token restore o
     the tree, never committed):
     - job 1201-170936-341a: the real binary passes, and the mutant fails at "save behind a held stream" (it wrote
       out the halves' stale bytes);
-    - job 1201-172323-5404 (MUTANT2): with that assert turned into a print, the load half fails on its own at
-      "load behind a held stream" (pending at this commit);
+    - the load half on its own: job 1201-182211-1581 (MUTANT3), with both save asserts and the load's timing
+      assert turned into prints, so only the load's bytes decide: the mutant fails at "load behind a held stream"
+      (MUTANT3 OK; its prints: save held 17.7 ms with the bytes wrong, load held 9.6 ms). Job 1201-172323-5404
+      (MUTANT2) had tried this and failed as a harness bug: it still asserted the save's timing, which fired at
+      18.9 ms (in 341a the same assert had passed, so the mutant's timing varies);
     - `staging_kept_across_calls` and `rows_round_trip_multi_round` pass on the mutant (job 341a), which is
       shady's point.
 - **MUST 3, the docs' claim "the ~11 GB/s host copy is the limit".** It was wrong as written. The bench now times
@@ -76,18 +81,41 @@ On #285's mechanics run (pruned Qwen3-30B-A3B, job 410c), a ~20k-token restore o
 - **Not done here: the pod comparison (SHOULD 4).** The serial-vs-double-buffered comparison on a pod waits for a
   pod that is up anyway; no spend for it now. It is a follow-up on #286.
 
+## Second-family review (gpt-5.6-sol, SHIP-AFTER-FIXES at fc84fde, no MUST) and what 055cfdc does about it
+PR comment 7329602418. It verified shady's fixes in the code and found two SHOULDs on CUDA error paths.
+- **SHOULD 1, fixed in 055cfdc: a failed shutdown fence did not keep a half from being freed.** `Gpu::drop` ignored
+  its stream wait's result, and `free_stage` called `free_mem` after a wait that had only been attempted. So a half
+  retired by `StageBuf`'s drop (event record and stream wait both failed) could be freed under a DMA that might
+  still run.
+  - Now `free_stage` frees a half only after a fence that succeeded: its event (`settle_mem`, when it is not lent),
+    else a wait for the whole stream. If neither succeeds, or the context can't be bound, the half is leaked, with
+    a warning once a process. A bounded leak at teardown is safer than freeing page-locked memory a DMA may use.
+  - The comments on `StageMem::lent`, `StageBuf`'s drop, `free_mem` and `Gpu::drop` now say "a wait that
+    succeeded".
+  - Test `kvio::tests::staging_freed_only_after_a_fence`. The `Gpu`'s driver table is the real one with
+    `cuEventRecord` and `cuStreamSynchronize` failing on demand and `cuMemFreeHost` logging what it frees. No
+    fault-injection hook was needed: `Driver` is a table of fn pointers and the test sits under `cuda`. A half
+    dropped with a copy enqueued while both fail is retired. Then `Gpu::drop` runs with the wait still failing,
+    and the half must not be freed (the test frees it after, through a second `Gpu` holding the primary context).
+    With the wait back, the same sequence must free it.
+  - Mutation check: job 1201-184951-f3f0 runs the test on a scratch tree with 2109dcb's `free_stage` (it must fail
+    at "the half is leaked, not freed"), and the staging tests on the release and debug binaries.
+- **SHOULD 2, not here: cleanup results discarded.** In `stage_half`'s growth and its event-creation rollback,
+  `cuEventDestroy_v2` and `cuMemFreeHost` results are dropped after the `StageMem` is gone. Moved to #286, with the
+  same pattern in `HostBuf`'s drop (on main before this PR: it frees after a stream wait whose result it ignores).
+
 ## Verification
 - Tests:
   - `kvio::tests::staging_kept_across_calls` runs three shapes, then the first one again: gpt-oss's 48 KiB a position
     at 7 and at 8 rounds (either half last), and 24 MiB pages, larger than a half (the halves grow). Each image
     equals the one through a fresh staging, and each load puts back exactly its rows. A source that ends early
     errors, leaves nothing in flight, and the next load is whole. A half is lent once at a time.
-  - `kvio::tests::staging_fenced_behind_a_held_stream` (above).
+  - `kvio::tests::staging_fenced_behind_a_held_stream` and `staging_freed_only_after_a_fence` (above).
   - `rows_round_trip_multi_round` runs 5 rounds (was 2). Every save/restore test in kvsave, the chat sessions, the
     MoE image and the tier goes through the new path.
 - Targeted run at 2109dcb, release: job 1201-170537-d558, 50 passed and 0 failed. It covered kvio, kvsave, the MoE
   image, sessions, cache_ram, the slot view and paged kvsave. Earlier at 1799c6e: 838a / a657, 49 and 49.
-- Clippy `-D warnings` (lib, tests, bin) and rustfmt were clean at 2109dcb.
+- Clippy `-D warnings` (lib, tests, bin) and rustfmt were clean at 2109dcb and at 055cfdc.
 - The gates at the PR head are in the PR body with their job ids: the fast tier, md5 against main and the full tier.
 
 ## Results: bandwidth (bella, MEASURED)
@@ -129,15 +157,34 @@ What the numbers say:
   - #285's 64 MiB copies are over that threshold.
   - This PR's 16 MiB rounds are under it: ordinary stores, which read each destination line first.
   - So the overlap hides the DMA behind a copy that got ~1.5× slower.
-  - That threshold is the suspected cause, not yet the measured one. Job 1201-172029-5aed tests it: memcpy in
-    4–64 MiB pieces, and the bandwidth bench, each with glibc's default threshold and with it lowered to 4 MiB
-    (`GLIBC_TUNABLES`). Pending at this commit.
+  - **MEASURED to be the cause (job 1201-172029-5aed).** That job ran memcpy in 4–64 MiB pieces of a 0.875 GiB
+    image, then the bandwidth bench, at glibc's default threshold and lowered to 4 MiB (`GLIBC_TUNABLES`). It ran
+    2 reps of each, alternating, as normal jobs (not timing). Medians:
+
+    | 0.94 GB, 5aed | default (20 MiB) | 4 MiB |
+    |---|---|---|
+    | memcpy RAM → buffer, 16 / 19 MiB pieces | 76.9 / 77.7 ms | 49.3 / 48.8 ms |
+    | memcpy RAM → buffer, 20 / 64 MiB pieces | 48.6 / 48.6 ms | 49.3 / 49.4 ms |
+    | memcpy buffer → RAM, 16 / 19 MiB pieces | 85.4 / 87.1 ms | 34.0 / 36.4 ms |
+    | memcpy buffer → RAM, 20 MiB pieces | 38.7 ms | 36.8 ms |
+    | `load()` from RAM, staged (this PR) | 85.2 ms | **58.9 ms** |
+    | `save()` to RAM, staged (this PR) | 88.2 ms | **55.9 ms** |
+    | `load()` / `save()`, #285's serial loop kept | 85.6 / 84.2 ms | 83.3 / 82.4 ms |
+
+    - The step is exactly at 20 MiB.
+    - With non-temporal copies, the double-buffered path is 31–37 % faster than at the default threshold and
+      29–32 % faster than the serial loop: the overlap works once the host copy is not the slow one.
+    - The serial loop doesn't move because its 64 MiB copies were non-temporal already.
+  - Follow-up (not in this PR; the foreman's call): rounds of ≥ 20 MiB, or a non-temporal copy of our own (glibc's
+    threshold depends on the CPU's cache sizes, so a pod's differs). ESTIMATED: ~85 → ~59 ms a 0.94 GB restore on
+    bella.
 - **Effect on a switch, ESTIMATED:**
   - Per call, this PR saves ~17 ms on a 0.94 GB restore and ~12 ms on a save.
   - B3a's gpt-oss restore is 0.84–0.98 GB, so a switch saves about 15–30 ms, against #285's 5.05 s B3a switch p50.
     Most of that p50 is the 1,110 new tokens' prefill.
   - On a pod, where the allocation was 61.8 ms MEASURED, it is ~100+ ms (ESTIMATED; not measured: no pod spend).
-  - The switch − stay pairs (job 1201-170733-afc2, tonight's `--timing bella` window, main 9aac868 vs 2109dcb)
+  - The switch − stay pairs (job 1201-184951-62d7, tonight's `--timing bella` window, main 9aac868 vs 055cfdc;
+    it replaced 1201-170733-afc2 at 2109dcb, same script and flags)
     measure it at B3a's delta. The ~0.3 % expected here is below what 9 pairs resolve, so the gate is md5 equal and
     no regression, not a delta.
 
