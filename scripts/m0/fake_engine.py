@@ -46,6 +46,10 @@ if argv[:1] == ['--version']:
     print('axon 0.1.0 (fake)')
     sys.exit(0)
 if os.environ.get('FAKE_AS') == 'llama-bench':
+    if os.environ.get('FAKE_LLAMA_NCMOE_MIN') and experts(opt('-m')) and \
+            int(opt('-ncmoe', '0')) < int(os.environ['FAKE_LLAMA_NCMOE_MIN']):
+        print('main: error: failed to create context with model', file=sys.stderr)
+        sys.exit(1)
     rows = [dict(n_prompt=int(x), n_gen=0, avg_ts=float(os.environ.get('FAKE_PP', '100000')))
             for x in opt('-p', '512').split(',') if int(x)]
     rows += [dict(n_prompt=0, n_gen=int(opt('-n', '128')), avg_ts=float(os.environ.get('FAKE_TG', '1000')))]
@@ -80,7 +84,7 @@ for _f in ('--ctx', '--parallel', '--kv', '--port', '-c', '-np', '--max-model-le
 # FAKE_LLAMA_NCMOE_MIN=N (selftest): llama-server on a card where a MoE's experts don't all fit beside its KV. It
 # dies at context creation the way b12387 did on the 4090 (P3 r0/r1, 12-01: 6 GiB of f16 KV after 48 layers' experts)
 # unless --n-cpu-moe >= N.
-if MODE == 'llama' and os.environ.get('FAKE_LLAMA_NCMOE_MIN'):
+if MODE == 'llama' and os.environ.get('FAKE_LLAMA_NCMOE_MIN') and experts(opt('-m')):   # a dense model has no experts
     if int(opt('--n-cpu-moe', '0')) < int(os.environ['FAKE_LLAMA_NCMOE_MIN']):
         print('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 6144.00 MiB on device 0: cudaMalloc failed: '
               'out of memory', flush=True)
@@ -94,6 +98,10 @@ if MODE == 'axon' and os.environ.get('AXON_KV_PAGES') and experts(argv[1]):
           '--parallel out to size it automatically', file=sys.stderr)
     print("try 'axon --help'", file=sys.stderr)
     sys.exit(2)
+if MODE == 'axon' and experts(argv[1]):   # Axon's placement line (ec49545's start log), what the start check records
+    print(f'moe:         attention + router on the GPU (0.43 GiB, ctx {opt("--ctx", "4096")}), {experts(argv[1])} '
+          f'experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (1.00 GiB), kv {opt("--kv")}',
+          file=sys.stderr, flush=True)
 PORT = int(opt('--port'))
 POOL = int(os.environ.get('FAKE_POOL', '65536'))
 PP, TG = float(os.environ.get('FAKE_PP', '100000')), float(os.environ.get('FAKE_TG', '1000'))

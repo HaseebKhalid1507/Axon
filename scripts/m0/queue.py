@@ -21,8 +21,10 @@ A job with rc != 0 (a STOP, the bound, an OOM, a kill) stops its lane: nothing i
 bella: the smoke is a normal axon-run job (no --timing: small models, minutes), one per harness (smoke-rN, like P0).
 It is a functional check, not a timing read (12-01): it passes on rc 0, 'M0 JOB END ok', no failure line in its log
 (smoke_verdict) and every expected run present (read.SMOKE) with no fault but taint, which is logged (Haseeb's
-desktop keeps bella's GPU busy by day). Any other fault, a missing run included, stops the lane. Every real cell is
-`--timing bella`: axon-run starts it only inside
+desktop keeps bella's GPU busy by day). Any other fault, a missing run included, stops the lane. Then the start check
+(12-01, one per harness, a normal job): bella.sh startcheck starts every real-model engine arm of the B cells with
+the cell's own command line (--start-only), one short request, its placement recorded; any arm that doesn't come up
+stops the lane (startcheck_verdict). Every real cell is `--timing bella`: axon-run starts it only inside
 the owner-asleep window (case, 12-01). The lane submits no timing job until the window exists in axon-run
 (`axon-run window` answers), or ~/.cache/axon-m0/GO-BELLA exists (the foreman's override; it never bypasses
 axon-run's own gate).
@@ -61,6 +63,9 @@ JOB = {
     'B2': (3, 100, 8000, 4800, [G7]), 'B1': (3, 130, 8000, 4800, [G7]), 'B1x': (3, 130, 8000, 4800, [G7, G8]),
     'P1': (2, 60, 16000, 5000, [G7]), 'P3': (2, 45, 16000, 18700, [G30]), 'P2': (2, 120, 16000, 5000, [G7]),
     'P0': (1, 75, 16000, 18700, POD_MODELS),   # its smoke starts llama-server on the 30B through the ladder (12-01)
+    # bella's start check (12-01): every real-model engine arm of the B cells, one at a time, a normal job. Its claims
+    # are the cells' largest: B2 / B3's RAM, the 30B's working set, bella's whole GPU (--vram 11000, as every cell)
+    'startcheck': (1, 75, 8000, 18700, [OSS, G30, G7, G8]),
 }
 BELLA_ORDER = ['B4a', 'B3a', 'B2', 'B3a', 'B2', 'B3a', 'B2', 'B3b', 'B3b', 'B1', 'B1', 'B1', 'B4b', 'B1x', 'B1x', 'B1x']
 POD_ORDER = ['P1', 'P1', 'P3', 'P3', 'P2', 'P2']
@@ -152,7 +157,7 @@ class AxonRun:
         wanted, mm, ram, ws, models = JOB.get(cell, (1, 90, 6000, 2000, [G05, GMOE]))   # the smoke: ~45 min
         name = f'm0-{cell}-r{rnd}-{self.st["commit"][:7]}'
         if self.lane == 'bella':
-            timing = [] if cell == 'smoke' else ['--timing', 'bella']
+            timing = [] if cell in ('smoke', 'startcheck') else ['--timing', 'bella']   # functional checks: normal jobs
             cmd = [self.bin, '--detach', *timing, '--vram', '11000', '--ram', str(ram), '--ws', str(ws), '--models',
                    ','.join(models), '--max-min', str(mm), '--name', name, '--tag', TAG, '--expect', 'M0 JOB END ok',
                    '--', os.path.join(self.st['dir'], 'scripts', 'm0', 'bella.sh'), cell, str(rnd)]
@@ -411,6 +416,18 @@ def lane_bella(say, resume, dry):
         if bad:
             raise Stop(f'bella smoke {key} (job {j["id"]}): ' + ' | '.join(bad[:8]))
     say(f'bella smoke passed ({key}, job {j["id"]}); harness {st["harness"][:16]}')
+    key, rnd = smoke_key(ar.state, st['harness'], 'startcheck')
+    j = ar.run(key, 'startcheck', rnd)
+    if not dry:
+        if j['rc'] != 0:
+            raise Stop(f'bella start check {key}: job {j["id"]} rc {j["rc"]}')
+        d = os.path.join(M0, 'results-startcheck', 'startcheck', f'r{rnd}')
+        for ln in read.startcheck_table(d, rnd):
+            say(ln)
+        bad = startcheck_verdict(j.get('text', ''), d, rnd)
+        if bad:
+            raise Stop(f'bella start check {key} (job {j["id"]}): ' + ' | '.join(bad[:8]))
+    say(f'bella start check passed ({key}, job {j["id"]}): every real-model arm came up')
     t0 = time.time()
     while not dry:
         w = window_live(ar)
@@ -438,8 +455,8 @@ def smoke_key(state, harness, cell='P0'):
 
 # A failure the smoke's log shows whatever its files say: a cell's failed arm, a script's STOP, a non-zero rc of a
 # cell's client, gen30b.sh's failure (bella.sh, cells.py, agent_replay.py, gen30b.sh).
-SMOKE_FAIL = re.compile(r'^(?:CELL END WITH FAILURES|RUN .*: FAILED|STOP\b|smoke gen failed|(?:board|synaps|switch) rc '
-                        r'|B4 FAIL|CHECK MISSING).*$', re.M)
+SMOKE_FAIL = re.compile(r'^(?:CELL END WITH FAILURES|BOARD END WITH FAILURES|RUN .*: FAILED|STOP\b|smoke gen failed'
+                        r'|(?:board|synaps|switch) rc |B4 FAIL|CHECK MISSING|START \S+ FAILED|STARTCHECK \S+ rc ).*$', re.M)
 
 
 def smoke_verdict(text, d, rnd):
@@ -451,6 +468,15 @@ def smoke_verdict(text, d, rnd):
     f = read.smoke_faults(d, rnd)
     bad += [f'{k}: {", ".join(v)}' for k, v in f.items() if v and v != ['taint']]
     return bad, [k for k, v in f.items() if v == ['taint']]
+
+
+def startcheck_verdict(text, d, rnd):
+    """bella's start check (12-01): what fails it: 'M0 JOB END ok' absent, a failure line in the log, an expected arm
+    missing or not up (read.startcheck_faults). Taint doesn't apply (nothing is measured)."""
+    bad = [] if 'M0 JOB END ok' in text else ['no M0 JOB END ok']
+    bad += ['log: ' + m.group(0)[:160] for m in SMOKE_FAIL.finditer(text)]
+    bad += [f'{k}: {", ".join(v)}' for k, v in read.startcheck_faults(d, rnd).items() if v]
+    return bad
 
 
 def in_flight(state):
@@ -678,6 +704,37 @@ def selftest():
     # bella's smoke: one per harness too (smoke-r0 ran e0d75d5's harness)
     sb = {'smoke-r0': dict(cell='smoke', round=0, harness='H1', id='e', rc=0)}
     assert smoke_key(sb, 'H1', 'smoke') == ('smoke-r0', 0) and smoke_key(sb, 'H2', 'smoke') == ('smoke-r1', 1)
+    # bella's start check: one per harness; an arm that didn't come up, a missing arm, a failure line stop it
+    assert smoke_key(sb, 'H2', 'startcheck') == ('startcheck-r0', 0)
+    t = tempfile.mkdtemp()
+    try:
+        d, okt = os.path.join(t, 'r0'), 'M0 JOB END ok (startcheck r0)\n'
+        for cell, spec in read.STARTCHECK.items():
+            os.makedirs(os.path.join(d, cell), exist_ok=True)
+            if cell.startswith('B4'):
+                open(os.path.join(d, cell, 'res.tsv'), 'w').write(''.join(
+                    f'B4\tstart\t{c}{"16" if c == "llama-ncmoe" else ""}\ttg128\t20.5\trc=0\tmd5=x\t-\n' for c in spec))
+                continue
+            for sub, arms, tag in spec:
+                os.makedirs(os.path.join(d, cell, sub), exist_ok=True)
+                for arm in arms:
+                    json.dump(dict(ok=True, ncmoe=8 if arm == 'llama' and cell.startswith('B3') else None,
+                                   placement=['moe: 2 of 24 expert layers resident']),
+                              open(os.path.join(d, cell, sub, f'start-{arm}-{tag}-r0.json'), 'w'))
+        assert startcheck_verdict(okt, d, 0) == [], startcheck_verdict(okt, d, 0)
+        assert len(read.startcheck_table(d, 0)) == 21 and '--n-cpu-moe 8' in read.startcheck_table(d, 0)[1]
+        json.dump(dict(ok=False, error='llama: no --n-cpu-moe in [4, 6] came up'),
+                  open(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'), 'w'))
+        assert startcheck_verdict(okt, d, 0) == ['B3b/synaps-oss/llama: failed: llama: no --n-cpu-moe in [4, 6] came up']
+        os.remove(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'))
+        assert startcheck_verdict(okt, d, 0) == ['B3b/synaps-oss/llama: missing']
+        json.dump(dict(ok=True), open(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'), 'w'))
+        open(os.path.join(d, 'B4b', 'res.tsv'), 'w').write('B4\tstart\taxon-c0\ttg128\tNA\trc=1\tmd5=x\t-\n')
+        assert startcheck_verdict(okt, d, 0) == ['B4b/axon-c0: axon-c0 tg128: rc=1 NA', 'B4b/llama-ncmoe: missing']
+        os.remove(os.path.join(d, 'B4b', 'res.tsv'))
+        assert len(startcheck_verdict(okt + 'START axon FAILED: engine exited 2\nSTARTCHECK B2 rc 1\n', d, 0)) == 4
+    finally:
+        shutil.rmtree(t)
     # bella's smoke verdict: taint only passes (logged); taint + any other fault, a missing run, a failure line stop it
     t = tempfile.mkdtemp()
     try:
@@ -741,7 +798,8 @@ def selftest():
     print('SELFTEST queue OK: interleaved order; taint replaces a round, lost counts; 2x wanted bound; rc != 0 stops; '
           'budget stop before a pod job; void rounds skipped and uncounted; one P0 per harness; in-flight jobs first; '
           'OWNER_ACTIVE -> taint; the harness tar has every job file; bella\'s smoke: one per harness, taint only passes, '
-          'any other fault / a missing run / a failure line stops')
+          'any other fault / a missing run / a failure line stops; the start check: one per harness, an arm not up / '
+          'missing / a failure line stops')
 
 
 if __name__ == '__main__':

@@ -246,6 +246,22 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
    every expected run must be present. See "The bella smoke's rule".)
 4. P0 on the pod: setup, then every pod cell at smoke size. A real job runs only on a harness whose smoke passed
    (release 0.1's `need_smoke`).
+5. **bella's start check (added during the run, 12-01 ≈ 11:45 EST, before any B cell; the foreman's call).** This
+   is P3's lesson: a smoke on a stand-in model can't catch a fit failure on the real one. One normal job, after the
+   smoke and on the same harness (one per harness), runs `bella.sh startcheck`. It starts every engine arm the B
+   cells will start, on its real model, through the cell's own line in bella.sh (`cell()`, the same case branch
+   the real cell runs). That covers:
+   - B3a / B3b: gpt-oss-20b, Axon `AXON_GPU_EXPERTS=auto` and llama with its `--n-cpu-moe` ladder;
+   - B4a / B4b: the 30B, through gen30b.sh's own llama-bench ladder, warm-up and each Axon config's tg128;
+   - B2, B1, B1x: the 7B q8 and f16 and Qwen3-8B q8 arms, axon-cram included, and each cell's Axon probe.
+
+   Each engine starts in `start_engine`, the same function and the same arguments as in the cell (`--start-only`
+   changes only what happens once the engine is up). Its warm-up and tokenization-check requests and one short
+   request must answer. The job records which llama rung came up, Axon's expert placement (its `moe:` line), the KV
+   size and the GPU memory in use, then stops the engine. Engines run one at a time. Claims: `--vram 11000`,
+   `--ram 8000`, `--ws 18700`. Nothing is measured: no run file, no rule reads it.
+   - **Pass:** every arm (21) is up and the log has no failure line. Any arm that doesn't come up stops the lane
+     before a B cell. The harness is then fixed, and the fixed harness gets a new smoke and a new start check.
 
 ## Results
 

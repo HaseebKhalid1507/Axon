@@ -1561,6 +1561,7 @@ def cmd_board(a):
     port = a.port
     shrink = {}    # kind -> budget cuts a start needed (llama-server): later starts begin there
     starts = meta['starts'] = []
+    checked = set()   # --start-only: the arms started once already
     order = list(cells)
     for rnd in range(a.round_offset, a.round_offset + a.rounds):
         # A fresh engine process per cell (shady, #186 review): the cells share text (the ladder's N are nested; the
@@ -1576,6 +1577,8 @@ def cmd_board(a):
             cell = cells[sp, n]
             ns = '' if n is None else f' sessions {n}'
             for kind in eng_order:
+                if getattr(a, 'start_only', False) and kind in checked:
+                    continue
                 port += 1
                 proc = None
                 st = dict(kind=kind, round=rnd, speed=sp, sessions=n)
@@ -1605,6 +1608,13 @@ def cmd_board(a):
                     meta.setdefault('config', {})[kind] = cfg
                     kv_gb = tokens * bpt * KV_BYTES[a.kv] / 1e9
                     save_meta()
+                    if getattr(a, 'start_only', False):
+                        checked.add(kind)
+                        rec = start_check(kind, a, eng, tokens, cfg, st['start_s'], a.out, port, a.kv)
+                        json.dump(rec, open(os.path.join(a.out, f'start-{kind}-{a.kv}-r{rnd}.json'), 'w'), indent=1)
+                        if not rec['ok']:
+                            meta.setdefault('failures', []).append(f'{kind}: start check request: {rec["error"]}')
+                        continue
                     a.speed = sp
                     t = time.time()
                     g0 = gpu_state()
@@ -1626,6 +1636,10 @@ def cmd_board(a):
                 except Exception as e:  # one engine failing must not lose the others
                     print(f'RUN {kind} kv {a.kv} speed {sp:g}{ns} round {rnd}: FAILED {e}', flush=True)
                     meta.setdefault('failures', []).append(f'{kind} speed {sp:g}{ns} round {rnd}: {e}')
+                    if getattr(a, 'start_only', False):
+                        checked.add(kind)
+                        json.dump(start_failed(kind, a, e), open(os.path.join(a.out, f'start-{kind}-{a.kv}-r{rnd}.json'),
+                                                                 'w'), indent=1)
                 finally:
                     if proc:
                         t0 = time.time()
@@ -1639,6 +1653,9 @@ def cmd_board(a):
     meta['ended'] = time.strftime('%Y-%m-%d %H:%M:%S')
     meta['state'] = 'ended'
     save_meta()
+    if getattr(a, 'start_only', False):
+        print('BOARD END ' + (f'WITH FAILURES: {meta["failures"]}' if meta.get('failures') else 'ok (start check)'))
+        return
     print(table([a.out]))
     errs = sum(json.load(open(os.path.join(a.out, f)))['errors'] for f in os.listdir(a.out) if f.startswith('run-'))
     if meta.get('failures'):
@@ -1809,8 +1826,56 @@ def n_warm(groups):
     return lines
 
 
+# M0's start check (--start-only, 12-01): what an engine put where, from its log. The last matches are the rung that
+# came up (a --n-cpu-moe ladder writes every rung's start into the same log).
+PLACEMENT = re.compile(r'^moe:|expert layers resident|experts? .*(?:GPU|CPU)|offloaded \d+/\d+ layers|model buffer size|'
+                       r'KV buffer size|paged pool|n_ctx_seq|n_cpu_moe|kv_pages', re.I)
+
+
+def gpu_mem():
+    """nvidia-smi's memory.used / memory.total now, or None."""
+    try:
+        return subprocess.run(['nvidia-smi', '--query-gpu=memory.used,memory.total', '--format=csv,noheader'],
+                              capture_output=True, text=True, timeout=20).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def start_check(kind, a, eng, tokens, cfg, start_s, logdir, port, kv):
+    """M0's start check (--start-only): the engine is up with the cell's own command line (start_engine: its warm-up
+    and tokenization-check requests answered). One more short request, what it placed where (its log), a record."""
+    arm = arm_of(a, kind)
+    g = gpu_mem()
+    r = eng.complete(' The history of the Roman Empire', 32, a.seed)
+    log = os.path.join(logdir, f'{kind}-{kv}-{port}.log')
+    txt = open(log, errors='replace').read() if os.path.exists(log) else ''
+    place = [ln.strip()[:240] for ln in txt.splitlines() if PLACEMENT.search(ln)][-10:]
+    ct = r.get('chunk_t') or []
+    rec = dict(arm=kind, kind=arm['kind'], model=os.path.basename(a.model), ok='error' not in r, error=r.get('error'),
+               config=cfg, kv_tokens=tokens, start_s=start_s, env=arm['env'],
+               ncmoe=getattr(a, '_ncmoe', None) if arm['kind'] == 'llama' else None, placement=place,
+               reply_chunks=len(ct), reply_md5=r.get('md5'), gpu_mem_used_total_mib=g,
+               ttft_s=round(r['t_first'] - r['t_send'], 3) if r.get('t_first') else None,
+               decode_tok_s=round((len(ct) - 1) / (ct[-1] - ct[0]), 1) if len(ct) > 2 and ct[-1] > ct[0] else None,
+               log=log)
+    head = next((x for x in place if x.lower().startswith('moe:') or 'resident' in x), place[-1] if place else '-')
+    print(f'START {kind} {"ok" if rec["ok"] else "FAILED (request: " + str(rec["error"]) + ")"} in {start_s:.1f} s: '
+          f'{"--n-cpu-moe " + str(rec["ncmoe"]) + "; " if rec["ncmoe"] is not None else ""}{head}; '
+          f'reply {rec["reply_chunks"]} chunks, decode {rec["decode_tok_s"]} tok/s; GPU memory used/total {g}', flush=True)
+    return rec
+
+
+def start_failed(kind, a, err):
+    """The start check's record of an engine that didn't come up."""
+    print(f'START {kind} FAILED: {err}', flush=True)
+    return dict(arm=kind, kind=arm_of(a, kind)['kind'], model=os.path.basename(a.model), ok=False, error=str(err)[:400])
+
+
 def add_m0_engine_args(p):
     """M0's engine options (board here; scripts/m0/cells.py takes the same)."""
+    p.add_argument('--start-only', action='store_true',
+                   help="M0's start check: start each engine arm once with the cell's command line, one short "
+                        'request, record its placement (start-ARM-...json), stop it; no measurement')
     p.add_argument('--arm', action='append', metavar='NAME=KIND[:ARGS[:ENV]]',
                    help='an engine arm (repeatable): e.g. axon-cram=axon:--cache-ram,6G; name it in --engines')
     p.add_argument('--arm-env', action='append', metavar='NAME:K=V',

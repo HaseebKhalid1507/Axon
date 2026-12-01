@@ -5,6 +5,7 @@
                                             the job should have left but didn't (MISSING; DIR = .../CELL/rR) (the job log)
     read.py state CELL [--res DIR] [--pod DIR] [--jobs FILE]   each round of CELL: counted | taint | lost: why
     read.py board [--res DIR] [--pod DIR] [--jobs FILE] [--json OUT] [--md OUT]   readings, verdicts, recommendation
+    read.py startcheck DIR                  the start check's arms (bella.sh startcheck; DIR = .../startcheck/rR)
     read.py --selftest
 
 A round counts when every arm's run in it is present and untainted, with no other fault. A round whose faulty runs
@@ -64,6 +65,64 @@ def gen_faults(p):
     rows = [ln.rstrip('\n').split('\t') for ln in open(p) if ln.strip()]
     bad = [f'{x[2]} {x[3]}: {x[5]} {x[4]}' for x in rows if len(x) < 6 or x[5] != 'rc=0' or x[4] == 'NA']
     return ([] if rows else ['no rows']) + bad[:3]
+
+
+# bella.sh startcheck R (12-01): every engine arm the bella cells start, on its real model, through the cell's own
+# lines with --start-only: CELL -> [(subdir, arms, the start file's tag)] (cells.py: start-ARM-CELLNAME-rR.json, the
+# board: start-ARM-KV-rR.json), or the gen cells' configs (gen30b.sh start: res.tsv rows).
+STARTCHECK = {
+    'B3a': [('switch-oss', ['axon', 'llama'], 'switch')], 'B3b': [('synaps-oss', ['axon', 'llama'], 'synaps-4x8')],
+    'B4a': ['axon-a8k', 'axon-a32k', 'llama-ncmoe'], 'B4b': ['axon-c0', 'llama-ncmoe'],
+    'B2': [('synaps-7b-q8', ARMS3, 'synaps-4x8')], 'B1': [('board-7b-q8', ARMS3, 'q8')],
+    'B1x': [('board-7b-f16', ARMS3, 'f16'), ('board-q3-8b-q8', ARMS3, 'q8')],
+}
+
+
+def startcheck_rows(d, r):
+    """[(cell, arm, record or None, faults)] of the start check under d: a server arm's start record; a gen cell's
+    res.tsv rows of each config (record: dict of its rows)."""
+    out = []
+    for cell, spec in STARTCHECK.items():
+        if cell.startswith('B4'):
+            p = os.path.join(d, cell, 'res.tsv')
+            rows = [ln.rstrip('\n').split('\t') for ln in open(p) if ln.strip()] if os.path.exists(p) else []
+            for cfg in spec:
+                mine = [x for x in rows if len(x) > 6 and x[2].startswith(cfg)]
+                f = ['missing'] if not mine else [f'{x[2]} {x[3]}: {x[5]} {x[4]}' for x in mine
+                                                  if x[5] != 'rc=0' or x[4] == 'NA'][:2]
+                out.append((cell, cfg, dict(rows=mine) if mine else None, f))
+            continue
+        for sub, arms, tag in spec:
+            for arm in arms:
+                rec = load(os.path.join(d, cell, sub, f'start-{arm}-{tag}-r{r}.json'))
+                f = ['missing'] if rec is None else [] if rec.get('ok') else [f'failed: {str(rec.get("error"))[:160]}']
+                out.append((cell, f'{sub}/{arm}', rec, f))
+    return out
+
+
+def startcheck_faults(d, r):
+    """{CELL/arm: faults} of the start check: a missing or failed start is a fault."""
+    return {f'{c}/{a}': f for c, a, _, f in startcheck_rows(d, r)}
+
+
+def startcheck_table(d, r):
+    """One line per arm: ok / FAILED, start time, llama's rung, Axon's placement (the start record)."""
+    lines = []
+    for cell, arm, rec, f in startcheck_rows(d, r):
+        st = 'ok' if not f else 'FAILED: ' + '; '.join(f)
+        if rec and 'rows' in rec:
+            det = '; '.join(f'{x[2]} {x[3]} {x[4]} tok/s{" (" + x[7] + ")" if x[7] != "-" else ""}' for x in rec['rows'])
+            lines.append(f'STARTCHECK {cell} {arm}: {st}: {det}')
+        elif rec:
+            pl = next((x for x in rec.get('placement') or [] if x.lower().startswith('moe:') or 'resident' in x),
+                      (rec.get('placement') or ['-'])[-1])
+            rung = f'--n-cpu-moe {rec["ncmoe"]}; ' if rec.get('ncmoe') is not None else ''
+            lines.append(f'STARTCHECK {cell} {arm}: {st} ({rec.get("start_s")} s): {rung}{pl}; KV {rec.get("kv_tokens")} '
+                         f'tokens; decode '
+                         f'{rec.get("decode_tok_s")} tok/s; GPU memory used/total {rec.get("gpu_mem_used_total_mib")}')
+        else:
+            lines.append(f'STARTCHECK {cell} {arm}: {st}')
+    return lines
 
 
 def smoke_faults(d, r):
@@ -618,6 +677,10 @@ def main():
     jobs = jobs_index(opt('--jobs'))
     if a[0] == 'check':
         cmd_check(a[1])
+    elif a[0] == 'startcheck':
+        d = a[1].rstrip('/')
+        for ln in startcheck_table(d, int(os.path.basename(d)[1:])):
+            print(ln)
     elif a[0] == 'state':
         for r in rounds_of(a[1], res, pod):
             st, f = round_state(a[1], r, res, pod, jobs.get((a[1], r)))

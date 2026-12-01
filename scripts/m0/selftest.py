@@ -17,7 +17,7 @@ Checks, each printing 'SELFTEST <name> ok':
   queue      queue.py's decisions on a fake axon-run (taint-only reruns, rounds counted, the budget stop, the bella
              gate)
 """
-import argparse, json, os, shutil, struct, subprocess, sys, tempfile, time
+import argparse, glob, json, os, shutil, struct, subprocess, sys, tempfile, time
 
 S = os.path.dirname(os.path.abspath(__file__))
 SC = os.path.dirname(S)
@@ -256,6 +256,7 @@ SMI = r'''#!/bin/sh
 case "$*" in
   *pmon*) printf '# gpu  pid  type  sm  mem  enc  dec  command\n# Idx  #  C/G  %%  %%  %%  %%  name\n    0  4194300  G  18  3  -  -  Xorg\n' ;;
   *query-gpu=name,driver_version,memory.total*) printf 'name, driver_version, memory.total [MiB]\nFake GPU, 0.0, 12227 MiB\n' ;;
+  *query-gpu=memory.used,memory.total*) printf '2048 MiB, 12227 MiB\n' ;;
 esac
 exit 0
 '''
@@ -296,6 +297,64 @@ def t_smoke(d, b, m):
     assert 'AXON_GPU_EXPERTS=auto' in sw['config'] and sw['classes']['switch']['n'] == 12, sw['config']
 
 
+def t_startcheck(d, b, m):
+    """bella.sh startcheck end to end on the fake engines: every real-model arm of the B cells starts once through the
+    cell's own line (cell() with ST=1), one at a time, and queue.py's startcheck_verdict reads 21 arms up. The real cells'
+    guard (the pre-registered Axon binary by sha256) stays on: the test stages a copy of the harness whose pin is the
+    fake's sha256, nothing else changed. A llama that needs --n-cpu-moe >= 8 on a MoE (FAKE_LLAMA_NCMOE_MIN) makes
+    B3a / B3b's ladder climb to rung 8 and B4's llama-bench ladder start at its first rung (16 / 48)."""
+    import hashlib, importlib.util
+    spec = importlib.util.spec_from_file_location('m0queue', os.path.join(S, 'queue.py'))
+    Q = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Q)
+    hd = os.path.join(d, 'sc-harness')
+    shutil.rmtree(hd, ignore_errors=True)
+    shutil.copytree(S, os.path.join(hd, 'scripts', 'm0'), ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy(os.path.join(SC, 'agent_replay.py'), os.path.join(hd, 'scripts', 'agent_replay.py'))
+    bs = os.path.join(hd, 'scripts', 'm0', 'bella.sh')
+    sha = hashlib.sha256(open(b['axon'], 'rb').read()).hexdigest()
+    t = open(bs).read()
+    pin = [ln for ln in t.splitlines() if ln.startswith('AX_SHA=')]
+    assert len(pin) == 1, pin
+    open(bs, 'w').write(t.replace(pin[0], f'AX_SHA={sha}'))
+    h = os.path.join(d, 'sc-home')
+    md, trd, smi = os.path.join(h, 'models'), os.path.join(h, '.cache', 'axon-agent', 'traces'), os.path.join(d, 'smi')
+    for x in (md, trd, smi):
+        os.makedirs(x, exist_ok=True)
+    for n, e in (('Qwen2.5-7B-Instruct-Q4_K_M.gguf', 0), ('Qwen3-8B-Q4_K_M.gguf', 0), ('gpt-oss-20b-MXFP4.gguf', 32),
+                 ('Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf', 128)):
+        make_gguf(os.path.join(md, n), experts=e)
+    shutil.copy(os.path.join(SC, 'examples', 'agent-trace-synthetic.json'), os.path.join(trd, 'board-trace-v1.json'))
+    open(os.path.join(smi, 'nvidia-smi'), 'w').write(SMI)
+    os.chmod(os.path.join(smi, 'nvidia-smi'), 0o755)
+    env = dict(os.environ, HOME=h, PATH=smi + ':' + os.environ['PATH'], AXON_M0_AXON=b['axon'],
+               AXON_M0_LLAMA=os.path.dirname(b['llama-server']), AXON_MODELS=md, FAKE_POOL='65536', FAKE_TG='4000',
+               FAKE_LLAMA_NCMOE_MIN='8', AXON_THREADS='2')
+    for v in ('AXON_M0_TIME_SCALE', 'AXON_KV_PAGES', 'AXON_GPU_EXPERTS', 'AXON_KV', 'AXON_PAGED_KV'):
+        env.pop(v, None)
+    p = subprocess.run(['bash', bs, 'startcheck', '0'], capture_output=True, text=True, env=env, timeout=900)
+    txt = p.stdout + p.stderr
+    sd = os.path.join(h, '.cache', 'axon-m0', 'results-startcheck', 'startcheck', 'r0')
+    bad = Q.startcheck_verdict(txt, sd, 0)
+    assert p.returncode == 0 and not bad, f'rc {p.returncode}; start check verdict: {bad}\n{txt[-4000:]}'
+    tab = [ln for ln in txt.splitlines() if ln.startswith('STARTCHECK ')]
+    assert len(tab) == 21 and all(': ok' in ln for ln in tab), '\n'.join(tab)
+    for c in ('B3a', 'B3b'):
+        ll = [ln for ln in tab if ln.startswith(f'STARTCHECK {c} ') and '/llama:' in ln][0]
+        ax = [ln for ln in tab if ln.startswith(f'STARTCHECK {c} ') and '/axon:' in ln][0]
+        assert '--n-cpu-moe 8' in ll and '2 of 3 expert layers resident' in ax, (ll, ax)
+    sw = json.load(open(os.path.join(sd, 'B3a', 'switch-oss', 'start-axon-switch-r0.json')))
+    assert sw['env'] == {'AXON_GPU_EXPERTS': 'auto'} and '--ctx' in sw['config'] and sw['reply_chunks'] > 0, sw
+    cram = json.load(open(os.path.join(sd, 'B2', 'synaps-7b-q8', 'start-axon-cram-synaps-4x8-r0.json')))
+    assert '--cache-ram 6G' in cram['config'], cram['config']
+    assert any('llama-ncmoe16' in ln for ln in tab) and any('llama-ncmoe48' in ln for ln in tab), tab
+    assert not glob.glob(os.path.join(sd, '**', 'run-*.json'), recursive=True)   # nothing measured
+    # the real cells' guard is on for the start check: the pre-registered pin refuses the fake binary
+    p = subprocess.run(['bash', os.path.join(S, 'bella.sh'), 'startcheck', '1'], capture_output=True, text=True,
+                       env=env, timeout=120)
+    assert p.returncode == 1 and "isn't the pre-registered binary" in p.stdout, p.stdout[-500:]
+
+
 def t_scripts(d, b, m):
     """bash -n on the job scripts; pod.sh refuses wrong arguments before touching anything."""
     for f in ('bella.sh', 'gen30b.sh', 'pod/pod.sh', 'pod/pod_setup.sh'):
@@ -304,7 +363,7 @@ def t_scripts(d, b, m):
     assert p.returncode == 1 and 'STOP: usage' in p.stdout, p.stdout
 
 
-TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'p3', 'smoke', 'read', 'queue', 'scripts']
+TESTS = ['gguf', 'synaps', 'switch', 'cap', 'board', 'serve', 'p3', 'smoke', 'startcheck', 'read', 'queue', 'scripts']
 
 
 def main():

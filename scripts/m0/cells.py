@@ -237,13 +237,19 @@ def cmd_run(a):
     for e in order:
         port += 1
         proc = None
-        f = os.path.join(a.out, f'run-{e}-{cell["name"]}-r{a.round}.json')
+        f = os.path.join(a.out, f'{"start" if a.start_only else "run"}-{e}-{cell["name"]}-r{a.round}.json')
         if os.path.exists(f):
             raise SystemExit(f'STOP: {f} exists (never overwritten)')
         try:
             t0 = time.time()
             proc, eng, tokens, cfg = AR.start_engine(e, a, a.kv, port, a.out, a.kv_tokens or a.pool or 0)
             st = round(time.time() - t0, 2)
+            if a.start_only:   # the start check: the cell's own start, one short request, no measurement
+                rec = AR.start_check(e, a, eng, tokens, cfg, st, a.out, port, a.kv)
+                json.dump(rec, open(f, 'w'), indent=1)
+                if not rec['ok']:
+                    meta['failures'].append(f'{e}: start check request: {rec["error"]}')
+                continue
             g0 = AR.gpu_state()
             t = time.time()
             s = AR.run_cell(eng, a.words, cell, a, (tokens or 0) * bpt * AR.KV_BYTES[a.kv] / 1e9 or None)
@@ -263,6 +269,8 @@ def cmd_run(a):
         except Exception as ex:  # one arm failing must not lose the others
             print(f'RUN {e} {cell["name"]} round {a.round}: FAILED {ex}', flush=True)
             meta['failures'].append(f'{e}: {ex}')
+            if a.start_only:
+                json.dump(AR.start_failed(e, a, ex), open(f, 'w'), indent=1)
         finally:
             if proc:
                 AR.stop_engine(proc)

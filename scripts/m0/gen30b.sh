@@ -5,6 +5,8 @@
 #         the first --n-cpu-moe of 16, 20, 24, 28, 32, 36, 40, 48 that runs (its experts on the GPU as far as they fit)
 #   cpu   (B4b): every expert on the CPU: Axon --gpu-experts 0 (c0, ctx 8192), llama-bench -ncmoe 48
 #   smoke: the auto configs on whatever MODEL is given, one round
+# ROUNDS = start (M0's start check, bella.sh startcheck): the llama-bench ladder and the warm-up as below, then each
+# Axon config's tg128 once (the cell's own command lines), then "B4 START ok" and exit: no measurement.
 # ROUNDS interleaved rounds; Axon's configs rotate by round, llama-bench runs after them each round (-r 3, its own
 # median). The pattern is #271's oss-b-bella.sh (kurisu): fixed decode prompt, salted pp prompts, one row per run in
 # OUT/res.tsv (round, engine/config, metric, tok/s, rc, md5 of the text, experts resident). Placement never changes a
@@ -47,6 +49,21 @@ echo "B4 llama-bench -ncmoe ${NC:-none} (the first of ${NC_LADDER[*]} that ran)"
 # warm the page cache and the kernels once (not measured)
 AXON_THREADS=$T "$AX" gen "$M" "$DP" -n 8 --device cuda --ctx 8192 --gpu-experts "$([ "$MODE" = cpu ] && echo 0 || echo auto)" \
   > /dev/null 2> "$OUT/warm.err"; echo "B4 warm-up rc $? $(grep -E 'expert layers resident' "$OUT/warm.err" | head -1)"
+if [ "$R" = start ]; then
+  [ -n "$NC" ] || { echo "B4 FAIL: no llama-bench -ncmoe of ${NC_LADDER[*]} ran"; exit 1; }
+  python3 - "$OUT/ladder-$NC.json" "$NC" >> "$OUT/res.tsv" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1]))
+for x in rows:
+    m = f"pp{x['n_prompt']}" if x.get('n_prompt') else f"tg{x['n_gen']}"
+    print(f"B4\tstart\tllama-ncmoe{sys.argv[2]}\tladder-{m}\t{x['avg_ts']:.2f}\trc=0\tmd5=-\t-")
+PY
+  for c in "${CF[@]}"; do ax start "$c" tg128; done
+  nbad=$(awk -F'\t' '$6 != "rc=0" || $5 == "NA"' "$OUT/res.tsv" | wc -l)
+  [ "$nbad" = 0 ] || { echo "B4 FAIL: $nbad bad rows in the start check"; exit 1; }
+  echo "B4 START ok: llama-bench -ncmoe $NC; Axon $(grep -h -oE '[0-9]+ of [0-9]+ expert layers resident' "$OUT"/*-tg128-start.err | paste -sd/ -)"
+  exit 0
+fi
 for r in $(seq "$R"); do
   n=${#CF[@]}
   for i in $(seq 0 $(( n - 1 ))); do c=${CF[$(( (i + r - 1) % n ))]}; for m in tg128 pp512 pp2100; do ax "r$r" "$c" "$m"; done; done
