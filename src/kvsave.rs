@@ -304,7 +304,15 @@ fn hash_file(path: &Path, len: u64) -> io::Result<u64> {
 
 /// What a cache's bytes depend on in the model: the file (hash and
 /// length), its architecture and the RoPE tables the backends build from
-/// it (a RoPE override changes them without changing the file).
+/// it (a RoPE override changes them without changing the file): their
+/// frequencies and, under YaRN, the rest of its parameters, the (sin, cos)
+/// multiplier among them (`rope::mscale`: `--yarn-mscale` changes it and no
+/// frequency; #285's second review). Without YaRN the hash is the
+/// frequencies' alone, as before, so those identities and the sessions
+/// saved under them are unchanged; a YaRN model's sessions saved before
+/// are prefilled again once. deepseek2's own multipliers
+/// (`rope::deepseek2_scales`) come from its file and YaRN's factor and ext,
+/// both in here (and `--yarn-mscale` is refused there).
 pub fn model_ident(m: &crate::gguf::Model, path: &Path, head_dim: usize) -> io::Result<Value> {
     let mut h = Hasher::default();
     if head_dim > 0 {
@@ -314,6 +322,13 @@ pub fn model_ident(m: &crate::gguf::Model, path: &Path, head_dim: usize) -> io::
         {
             h.update(&f.to_bits().to_le_bytes());
         }
+    }
+    if let Some(y) = crate::rope::yarn(m) {
+        h.update(b"yarn");
+        for v in [y.factor, y.orig, y.beta_fast, y.beta_slow, y.ext] {
+            h.update(&v.to_bits().to_le_bytes());
+        }
+        h.update(&y.mscale.to_bits().to_le_bytes());
     }
     Ok(json!({
         "model": model_id(path)?,
@@ -352,24 +367,6 @@ pub trait KvIo: Lm {
     fn kv_shape(&self) -> (usize, usize, usize);
 }
 
-/// The CPU's arch class: what of its instruction sets changes the bits.
-fn cpu_class() -> String {
-    #[cfg(target_arch = "x86_64")]
-    {
-        // FMA contraction is the one ISA choice that changes the bits.
-        let fma = if is_x86_feature_detected!("fma") {
-            " fma"
-        } else {
-            ""
-        };
-        format!("x86_64{fma}")
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        std::env::consts::ARCH.into()
-    }
-}
-
 impl KvIo for Qwen2<'_> {
     fn kv_ident(&self, c: &KvCache) -> Option<Value> {
         // deepseek2's K-only MLA cache has no image format yet: a saved
@@ -381,7 +378,11 @@ impl KvIo for Qwen2<'_> {
         let (name, size) = c.elem();
         let mut id = json!({
             "backend": "cpu",
-            "class": cpu_class(),
+            // The fingerprint's CPU field (`identity::cpu`): FMA and, since
+            // #285, AXON_REPACK (per-row kernels round differently from the
+            // r8 repack). Sessions saved before (no repack named) are
+            // prefilled again once.
+            "class": crate::identity::cpu(),
             "numerics": format!("cpu {NUMERICS}"),
             "kv": name,
             "layers": layers, "kv_dim": kvd, "head_dim": hd,
@@ -1200,6 +1201,75 @@ fn diff(file: &Value, ours: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #285's second review: the model identity names YaRN's (sin, cos)
+    /// multiplier, which `--yarn-mscale` changes without moving a
+    /// frequency, so a session saved under one isn't restored as bytes under
+    /// another. Without YaRN the hash is the frequencies' alone, as before.
+    #[test]
+    fn model_ident_names_yarn_mscale() {
+        let path = std::env::temp_dir().join(format!("axon-model-ident-{}", std::process::id()));
+        std::fs::write(&path, b"a model file").unwrap();
+        let hd = 64;
+        let at = |flags: &[(&str, &str)]| {
+            let mut m = crate::model::tests::dense_fixture("qwen3moe", crate::quant::Q8_0).0;
+            let mut a = crate::rope::RopeArgs::default();
+            for (k, v) in flags {
+                a.set(k, Some(v)).unwrap();
+            }
+            a.apply(&mut m).unwrap();
+            let id = model_ident(&m, &path, hd).unwrap();
+            let mut h = Hasher::default();
+            for f in crate::model::rope_freqs(&m, hd)
+                .iter()
+                .chain(&crate::model::rope_freqs_swa(&m, hd))
+            {
+                h.update(&f.to_bits().to_le_bytes());
+            }
+            (id, format!("{:016x}", h.finish()))
+        };
+        let (plain, freqs) = at(&[]);
+        assert_eq!(
+            plain["rope"],
+            json!(freqs),
+            "no YaRN: the frequencies alone"
+        );
+        let yarn = |ms: Option<&str>| {
+            let mut f = vec![
+                ("--rope-scaling", "yarn"),
+                ("--rope-scale", "4"),
+                ("--yarn-orig-ctx", "4096"),
+            ];
+            f.extend(ms.map(|s| ("--yarn-mscale", s)));
+            at(&f)
+        };
+        let ((a, fa), (a2, _), (b, fb), (d, _)) = (
+            yarn(Some("1.1")),
+            yarn(Some("1.1")),
+            yarn(Some("1.3")),
+            yarn(None),
+        );
+        assert_eq!(fa, fb, "--yarn-mscale moves no frequency");
+        assert_eq!(a, a2);
+        assert_ne!(a["rope"], b["rope"], "another --yarn-mscale");
+        assert_ne!(a["rope"], d["rope"], "--yarn-mscale vs the default");
+        assert_ne!(d["rope"], plain["rope"]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// The CPU backend's identity names the CPU as the fingerprint does
+    /// (`identity::cpu`): FMA and the r8 repack or per-row kernels, which
+    /// round differently.
+    #[test]
+    fn cpu_ident_names_repack() {
+        let m = crate::model::tests::dense_fixture("qwen2", crate::quant::Q8_0).0;
+        let net = Qwen2::new(&m);
+        let id = net.kv_ident(&net.new_cache(8)).unwrap();
+        assert_eq!(id["class"], json!(crate::identity::cpu()), "{id}");
+        let repack = std::env::var("AXON_REPACK").map_or(true, |v| v != "0");
+        let want = if repack { ", r8" } else { ", per-row" };
+        assert!(id["class"].as_str().unwrap().ends_with(want), "{id}");
+    }
 
     #[test]
     fn segments_split_at_pages() {
