@@ -626,6 +626,15 @@ impl<'g> CudaQwen2<'g> {
         })
     }
 
+    /// deepseek2's cache as an image (kvsave): one array per layer (the
+    /// K-only latent rows, `krow` f16 each: no V) and its bytes per row;
+    /// None for other models. Its layer li's rows start at
+    /// `(li * rows + row0) * krow * 2` (`mla_kv`), as `Rows` reads them.
+    pub(crate) fn mla_image(&self) -> Option<(usize, usize)> {
+        let ml = self.mla.as_deref()?;
+        Some((ml.layers.len(), ml.cfg.d.krow() * 2))
+    }
+
     /// deepseek2: how many layers have routed experts (the dense lead
     /// doesn't); None for other models.
     pub(crate) fn mla_moe_layers(&self) -> Option<usize> {

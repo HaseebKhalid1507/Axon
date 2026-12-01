@@ -2777,6 +2777,34 @@ mod tests {
         }
     }
 
+    /// M1: a mixture-of-experts model's session (the product `Backend`,
+    /// `Inner::Moe`: attention on the GPU, experts on the CPU) continues token
+    /// for token from its file's cache, and under another identity from its
+    /// tokens (`session_continues`). Qwen3-MOE-4x0.6B (a chat template,
+    /// coherent text), where it is; the placements and the other families
+    /// are `moe::kv_tests`'.
+    #[test]
+    fn session_continues_moe() {
+        use crate::kvsave::KvIo;
+        use crate::lm::{Backend, BackendOptions, Device, Inner};
+        let Some(_g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(path) = crate::testutil::moe_model_path(true) else {
+            return;
+        };
+        let m = crate::testutil::load_moe(&path).unwrap();
+        let tok = Tokenizer::from_gguf(&m);
+        let net = Backend::new(
+            &m,
+            BackendOptions::default().device(Device::Cuda).max_ctx(2048),
+        )
+        .unwrap();
+        assert!(matches!(net.0, Inner::Moe(_)));
+        let ident = crate::kvsave::model_ident(&m, &path, KvIo::kv_shape(&net).2).unwrap();
+        session_continues(&net, &tok, &m, ident, "moe");
+    }
+
     /// A file made on the CPU isn't loaded as bytes on the GPU (another
     /// backend: the rows would differ), but its conversation continues.
     #[test]

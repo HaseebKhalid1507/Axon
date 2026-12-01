@@ -195,10 +195,12 @@ flags:
               bits; default 0: off). auto: the smaller of 4G and a quarter of the RAM available
               after the model, off under a memory cgroup limit tighter than the host's free RAM
               (the banner says why); BYTES (K/M/G): that size, cgroup or not; 0 or off: no tier.
-              On the GPU the whole size is pinned (unswappable) RAM from start. The tier is
-              exclusive: it keeps what the GPU pool gave up, and drops its copies of pages the pool
-              still holds first, so its useful capacity is about its size (a 7B f16 position is
-              56 KiB). Off on a CPU/GPU split, several GPUs and MoE models (docs/serving.md)
+              With the GPU's pool the whole size is pinned (unswappable) RAM from start; the one
+              cache's (the CPU, --parallel 1, a MoE model) is ordinary RAM, taken as pages are
+              stored. The tier is exclusive: it keeps what the GPU pool gave up, and drops its
+              copies of pages the pool still holds first, so its useful capacity is about its size
+              (a 7B f16 position is 56 KiB; gpt-oss-20b's 48 KiB). Off on a CPU/GPU split and
+              several GPUs (docs/serving.md)
   --no-constrain  serve: sample tool calls unconstrained. By default a Qwen2.5 or Qwen3 tool call
               is held from its <tool_call> to </tool_call>: it names one of the request's tools,
               its arguments are a JSON object, and it can't run on (bounded whitespace; a call whose

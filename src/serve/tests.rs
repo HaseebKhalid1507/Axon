@@ -7323,6 +7323,17 @@ fn cache_ram_case(device: Device, what: &str, f: impl Fn(&mut Opts)) {
     let Some(p) = crate::testutil::model_path() else {
         return;
     };
+    cache_ram_case_on(&p, 64 << 20, device, what, f);
+}
+
+/// `cache_ram_case` on the model at `p`, with a tier of `ram` bytes.
+fn cache_ram_case_on(
+    p: &std::path::Path,
+    ram: u64,
+    device: Device,
+    what: &str,
+    f: impl Fn(&mut Opts),
+) {
     let words = |w: &str| -> String {
         (0..30)
             .map(|i| {
@@ -7384,7 +7395,7 @@ fn cache_ram_case(device: Device, what: &str, f: impl Fn(&mut Opts)) {
         (vec![a1, a2, a3], m)
     };
     let (off, m0) = run(0);
-    let (on, m1) = run(64 << 20);
+    let (on, m1) = run(ram);
     for (i, (x, y)) in off.iter().zip(&on).enumerate() {
         assert_eq!(x.0, y.0, "{what}: turn {i}: the reply with the tier on");
         assert_eq!(x.2, y.2, "{what}: turn {i}: prompt tokens");
@@ -7449,6 +7460,34 @@ fn serve_cuda_cache_ram() {
     cache_ram_case(Device::Cuda, "cuda one at a time", |o| {
         o.parallel = 1;
     });
+}
+
+/// `--cache-ram` on a mixture-of-experts model (M1): it serves one request at
+/// a time on one cache, which the tier keeps through the cache image
+/// (`MoeQwen3`'s `KvIo`). Conversations A, B, C alternating on the one
+/// cache: each reply == the server's without the tier, and only with it are
+/// A's earlier pages copied back. qwen3moe (the 30B-A3B's shapes, pruned)
+/// and gpt-oss-20b, where they are.
+#[test]
+fn serve_moe_cache_ram() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    for (p, what) in [
+        (
+            crate::testutil::moe_model_path(false),
+            "qwen3moe 30B-A3B pruned",
+        ),
+        (crate::testutil::gptoss_model_path(), "gpt-oss-20b"),
+    ] {
+        let Some(p) = p else {
+            continue;
+        };
+        // gpt-oss: 48 KiB a position, 3 MiB a page; every turn's pages fit.
+        cache_ram_case_on(&p, 256 << 20, Device::Cuda, what, |o| {
+            o.parallel = 1;
+        });
+    }
 }
 
 /// `--cache-ram` past the RAM available is refused at start; auto and a

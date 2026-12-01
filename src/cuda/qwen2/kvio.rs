@@ -167,6 +167,20 @@ impl<'g> CudaQwen2<'g> {
         }
     }
 
+    /// A `mode` cache's image layout: its arrays and each region's bytes
+    /// per row. Two arrays a layer (K, then V; `kv_regions`), or
+    /// deepseek2's MLA cache: one a layer, its K-only latent rows
+    /// (`mla_image`; f16 only, `mla::dims` refuses q8).
+    fn image_layout(&self, mode: CacheKv) -> (usize, Vec<usize>) {
+        match self.mla_image() {
+            Some((layers, row)) => {
+                debug_assert_eq!(mode, CacheKv::F16, "an MLA cache is f16");
+                (layers, vec![row])
+            }
+            None => (2 * self.layers.len(), self.kv_regions(mode)),
+        }
+    }
+
     /// `c`'s rows (a whole cache: base 0; a slot view: its slot's, and
     /// no further; a paged pool's slot view: through its table row, read
     /// back from the device: only the pages the slot holds are its).
@@ -186,20 +200,22 @@ impl<'g> CudaQwen2<'g> {
                 Some(held.collect())
             }
         };
+        let (arrays, regions) = self.image_layout(c.mode);
         Ok(Rows {
             kv: &c.kv,
             max_ctx: c.rows,
             base: if tab.is_some() { 0 } else { c.row0 },
             len: c.max_ctx,
             tab,
-            regions: self.kv_regions(c.mode),
-            arrays: 2 * self.layers.len(),
+            regions,
+            arrays,
         })
     }
 
     /// Image bytes of one position of a `c` cache.
     pub(crate) fn cache_row_bytes(&self, c: &CudaCache) -> usize {
-        2 * self.layers.len() * self.kv_regions(c.mode).iter().sum::<usize>()
+        let (arrays, regions) = self.image_layout(c.mode);
+        arrays * regions.iter().sum::<usize>()
     }
 
     /// The KV type `c` stores, as kvsave's identity names it.
@@ -245,8 +261,14 @@ impl<'g> CudaQwen2<'g> {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// (layers, kv_dim, head_dim) of the image (kvsave's `kv_shape`):
+    /// deepseek2's are its MLA layers, the latent row's width (`krow`) and
+    /// its RoPE width (`head_dim` there).
     pub(crate) fn kv_dims(&self) -> (usize, usize, usize) {
-        (self.layers.len(), self.kv_dim(), self.head_dim)
+        match self.mla_image() {
+            Some((layers, row)) => (layers, row / 2, self.head_dim),
+            None => (self.layers.len(), self.kv_dim(), self.head_dim),
+        }
     }
 
     /// `c`'s image of positions lo..hi to `out`.

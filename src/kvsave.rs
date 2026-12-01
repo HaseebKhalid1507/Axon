@@ -460,18 +460,51 @@ fn check_range(lo: usize, hi: usize, max_ctx: usize) -> io::Result<()> {
 
 impl<'g> KvIo for CudaQwen2<'g> {
     fn kv_ident(&self, c: &CudaCache<'g>) -> Option<Value> {
-        // A split model's GPU half has no image of its own (the CPU half's
-        // rows are elsewhere); deepseek2's K-only MLA cache has no image
-        // format yet (as the CPU's `Qwen2`): a saved session is prefilled
-        // again (#159).
-        if self.first > 0 || self.mla.is_some() {
+        // deepseek2's K-only MLA cache is written by mla.cu's kernels, which
+        // aren't in this net's module: only the MoE net that runs them
+        // (`MoeQwen3`, whose identity hashes that module) images it. This
+        // net alone refuses, as the CPU's `Qwen2` does (#159).
+        self.image_ident(c, false)
+    }
+
+    fn kv_save(
+        &self,
+        c: &CudaCache<'g>,
+        lo: usize,
+        hi: usize,
+        out: &mut dyn Write,
+    ) -> io::Result<()> {
+        self.save_kv(c, lo, hi, out)
+    }
+
+    fn kv_load(
+        &self,
+        c: &mut CudaCache<'g>,
+        lo: usize,
+        hi: usize,
+        src: &mut dyn Read,
+    ) -> io::Result<()> {
+        self.load_kv(c, lo, hi, src)
+    }
+
+    fn kv_shape(&self) -> (usize, usize, usize) {
+        self.kv_dims()
+    }
+}
+
+impl<'g> CudaQwen2<'g> {
+    /// `kv_ident` of `c`, deepseek2's MLA cache too when `mla` (the MoE net,
+    /// `MoeQwen3`, which adds the module that writes it). None for a split
+    /// model's GPU half: it has no image of its own (the CPU half's rows are
+    /// elsewhere), and a saved session is prefilled again.
+    pub(crate) fn image_ident(&self, c: &CudaCache<'g>, mla: bool) -> Option<Value> {
+        if self.first > 0 || (self.mla.is_some() && !mla) {
             return None;
         }
         let (layers, kvd, hd) = self.kv_shape();
         // The module this net runs, whichever it is (#196): its one module.
-        // A MoE's router module (moe.cu, mla.cu) isn't in it; a MoE has no
-        // image yet (`Backend::kv_ident`), and when it gets one its
-        // identity must hash that module too.
+        // A MoE's router module (moe.cu, mla.cu) isn't in it: the MoE net's
+        // identity (`MoeQwen3::kv_ident`) adds it.
         let num = crate::cuda::numerics_tag(self.gpu(), self.src_hash()).ok()?;
         let driver = crate::cuda::driver_tag(self.gpu()).unwrap_or_default();
         let class = self.gpu().info().ok()?.arch();
@@ -501,36 +534,17 @@ impl<'g> KvIo for CudaQwen2<'g> {
         if let Some(g) = gpu_extra(&class, &code, self.split_attention()) {
             id["gpu"] = json!(g);
         }
+        // deepseek2's cache: one array of latent rows a layer, not K and V
+        // (`kv_dim` is the latent row's width).
+        if self.mla.is_some() {
+            id["attn"] = json!("mla");
+        }
         Some(id)
-    }
-
-    fn kv_save(
-        &self,
-        c: &CudaCache<'g>,
-        lo: usize,
-        hi: usize,
-        out: &mut dyn Write,
-    ) -> io::Result<()> {
-        self.save_kv(c, lo, hi, out)
-    }
-
-    fn kv_load(
-        &self,
-        c: &mut CudaCache<'g>,
-        lo: usize,
-        hi: usize,
-        src: &mut dyn Read,
-    ) -> io::Result<()> {
-        self.load_kv(c, lo, hi, src)
-    }
-
-    fn kv_shape(&self) -> (usize, usize, usize) {
-        self.kv_dims()
     }
 }
 
 impl KvIo for Backend<'_> {
-    /// The model's (`Qwen2`'s, `CudaQwen2`'s) and, in the fast numerics
+    /// The model's (`Qwen2`'s, `CudaQwen2`'s, `MoeQwen3`'s) and, in the fast numerics
     /// mode, `numerics_mode` ("fast/2.3"): a session saved in one mode is
     /// restored into the other as tokens (prefilled again), never as bytes.
     /// Exact mode adds nothing, so files saved before the modes still load.
@@ -538,6 +552,7 @@ impl KvIo for Backend<'_> {
         let mut v = match (&self.0, &cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_ident(c),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_ident(c),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_ident(c),
             _ => None,
         }?;
         if let (Numerics::Fast, Value::Object(o)) = (self.numerics(), &mut v) {
@@ -556,6 +571,7 @@ impl KvIo for Backend<'_> {
         match (&self.0, &cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_save(c, lo, hi, out),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_save(c, lo, hi, out),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_save(c, lo, hi, out),
             _ => Err(io::Error::other("this backend has no cache image")),
         }
     }
@@ -570,6 +586,7 @@ impl KvIo for Backend<'_> {
         match (&self.0, &mut cache.0) {
             (Inner::Cpu(n), CacheInner::Cpu(c)) => n.kv_load(c, lo, hi, src),
             (Inner::Cuda(n), CacheInner::Cuda(c)) => n.kv_load(c, lo, hi, src),
+            (Inner::Moe(n), CacheInner::Moe(c)) => n.kv_load(c, lo, hi, src),
             _ => Err(io::Error::other("this backend has no cache image")),
         }
     }
@@ -578,10 +595,11 @@ impl KvIo for Backend<'_> {
         match &self.0 {
             Inner::Cpu(n) => n.kv_shape(),
             Inner::Cuda(n) => n.kv_shape(),
+            // Attention on the GPU, experts on the CPU (or resident): its
+            // one cache is the GPU half's (`MoeQwen3`'s image).
+            Inner::Moe(n) => n.kv_shape(),
             // No image (`kv_ident` is None): nothing depends on the shape.
-            // A MoE model (attention on the GPU, experts on the CPU) has no
-            // cache image yet either: chat's session save/restore is off.
-            Inner::Hybrid(_) | Inner::Pipeline(_) | Inner::Moe(_) => (0, 0, 0),
+            Inner::Hybrid(_) | Inner::Pipeline(_) => (0, 0, 0),
         }
     }
 }
