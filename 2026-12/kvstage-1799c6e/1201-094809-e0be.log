@@ -1,0 +1,367 @@
+[axon-run 09:48:09] submitted 1201-094809-e0be by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash bw.sh ./axon-test-a1ac811 ./axon-test-1799c6e 16384 3
+[axon-run 16:13:27] scope axon-job-1201-094809-e0be-1796159607.scope in app-axonjobs.slice: MemoryMax 8524 MB, MemoryHigh 7671 MB, no swap, oomd pressure kill 80% (claim 5000 MB): an OOM here kills only this job
+[axon-run 16:13:27] job 1201-094809-e0be -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-094809-e0be-1796159607 --slice=app-axonjobs.slice -p MemoryMax=8524M -p MemoryHigh=7671M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash bw.sh ./axon-test-a1ac811 ./axon-test-1799c6e 16384 3
+axon-q 16:13:27 start slot 16-23: /usr/bin/bash bw.sh ./axon-test-a1ac811 ./axon-test-1799c6e 16384 3
+== 16:13:27 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 65.59, P4, 1581 MiB
+== old 698ccf21060a3085 new 48af70e9cc1f6e98 ctx 16384 reps 3
+== rep 1 old 16:13:27
+old r1: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+old r1: BW D2H contiguous                        33.23 ms   28.28 GB/s
+old r1: BW H2D contiguous                        33.06 ms   28.42 GB/s
+old r1: BW D2H one 2D copy                       33.21 ms   28.29 GB/s
+old r1: BW H2D one 2D copy                       33.07 ms   28.41 GB/s
+old r1: BW D2H 2D per 16-pos page                35.41 ms   26.53 GB/s
+old r1: BW H2D 2D per 16-pos page                34.86 ms   26.95 GB/s
+old r1: BW D2H 2D per 64-pos page                33.67 ms   27.90 GB/s
+old r1: BW H2D 2D per 64-pos page                33.54 ms   28.01 GB/s
+old r1: BW D2H 2D per 256-pos page               33.44 ms   28.10 GB/s
+old r1: BW H2D 2D per 256-pos page               33.18 ms   28.31 GB/s
+old r1: BW D2H 56 x 1D per 64-pos page           54.19 ms   17.34 GB/s  (enqueue   50.30 ms)
+old r1: BW D2H 56 x 1D, one page                  0.22 ms   16.91 GB/s  (enqueue    0.06 ms)
+old r1: BW H2D 56 x 1D per 64-pos page           53.84 ms   17.45 GB/s  (enqueue   49.89 ms)
+old r1: BW H2D 56 x 1D, one page                  0.22 ms   17.00 GB/s  (enqueue    0.07 ms)
+old r1: BW D2H 1D per page, scattered host       33.87 ms   27.74 GB/s  (enqueue    0.29 ms)
+old r1: BW H2D 1D per page, scattered host       33.50 ms   28.04 GB/s  (enqueue    0.30 ms)
+old r1: BW D2D 2D per page (gather)               3.32 ms  283.37 GB/s  (enqueue    0.44 ms)
+old r1: BW D2D 56 x 1D per page (gather)         27.48 ms   34.19 GB/s  (enqueue   27.39 ms)
+old r1: BW D2D 2D per page (scatter)              3.49 ms  269.28 GB/s  (enqueue    0.44 ms)
+old r1: BW D2D 56 x 1D per page (scatter)        27.60 ms   34.04 GB/s  (enqueue   27.55 ms)
+old r1: BW D2H gather path (2D D2D + 1D)         38.14 ms   24.63 GB/s  (enqueue    0.72 ms)
+old r1: BW D2H gather path, one page              0.15 ms   25.04 GB/s  (enqueue    0.00 ms)
+old r1: BW H2D scatter path (2D D2D + 1D)        37.97 ms   24.75 GB/s  (enqueue    0.73 ms)
+old r1: BW H2D scatter path, one page             0.14 ms   25.62 GB/s  (enqueue    0.00 ms)
+old r1: BW D2H 2D per 64-pos page (busy)         33.53 ms   28.02 GB/s
+old r1: BW H2D 2D per 64-pos page (busy)         33.50 ms   28.04 GB/s
+old r1: BW D2H 56 x 1D per 64-pos page (busy)    51.63 ms   18.20 GB/s  (enqueue   48.01 ms)
+old r1: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.40 GB/s  (enqueue    0.06 ms)
+old r1: BW H2D 56 x 1D per 64-pos page (busy)    51.52 ms   18.24 GB/s  (enqueue   47.80 ms)
+old r1: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.18 GB/s  (enqueue    0.07 ms)
+old r1: BW D2H 1D per page, scattered host (busy)    33.68 ms   27.90 GB/s  (enqueue    0.29 ms)
+old r1: BW H2D 1D per page, scattered host (busy)    33.43 ms   28.10 GB/s  (enqueue    0.30 ms)
+old r1: BW D2D 2D per page (gather) (busy)        4.39 ms  213.83 GB/s  (enqueue    0.43 ms)
+old r1: BW D2D 56 x 1D per page (gather) (busy)    28.95 ms   32.45 GB/s  (enqueue   27.35 ms)
+old r1: BW D2D 2D per page (scatter) (busy)       3.38 ms  277.79 GB/s  (enqueue    0.45 ms)
+old r1: BW D2D 56 x 1D per page (scatter) (busy)    29.08 ms   32.31 GB/s  (enqueue   28.02 ms)
+old r1: BW D2H gather path (2D D2D + 1D) (busy)    44.09 ms   21.31 GB/s  (enqueue    0.72 ms)
+old r1: BW D2H gather path, one page (busy)       0.15 ms   25.01 GB/s  (enqueue    0.00 ms)
+old r1: BW H2D scatter path (2D D2D + 1D) (busy)    41.58 ms   22.60 GB/s  (enqueue    0.71 ms)
+old r1: BW H2D scatter path, one page (busy)      0.14 ms   25.83 GB/s  (enqueue    0.00 ms)
+old r1: BW host_alloc   64 MiB (+ free)             18.03 ms
+old r1: BW host_alloc_uninit   64 MiB (+ free)      15.72 ms
+old r1: BW HostAllocator   64 MiB (+ free)         15.96 ms
+old r1: BW host_alloc  256 MiB (+ free)             71.72 ms
+old r1: BW host_alloc_uninit  256 MiB (+ free)      62.80 ms
+old r1: BW HostAllocator  256 MiB (+ free)         64.97 ms
+old r1: BW D2H one 64-pos page (3.50 MiB)          0.136 ms   27.03 GB/s
+old r1: BW H2D one 64-pos page                     0.134 ms   27.37 GB/s
+old r1: BW save() to RAM (staged)               102.49 ms    9.17 GB/s
+old r1: BW load() from RAM (staged)             103.07 ms    9.12 GB/s
+old r1: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1024 filtered out; finished in 68.80s
+== rep 1 new 16:14:36
+new r1: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+new r1: BW D2H contiguous                        33.31 ms   28.21 GB/s
+new r1: BW H2D contiguous                        33.11 ms   28.37 GB/s
+new r1: BW D2H one 2D copy                       33.28 ms   28.24 GB/s
+new r1: BW H2D one 2D copy                       33.21 ms   28.29 GB/s
+new r1: BW D2H 2D per 16-pos page                35.40 ms   26.54 GB/s
+new r1: BW H2D 2D per 16-pos page                34.97 ms   26.87 GB/s
+new r1: BW D2H 2D per 64-pos page                33.70 ms   27.88 GB/s
+new r1: BW H2D 2D per 64-pos page                33.53 ms   28.02 GB/s
+new r1: BW D2H 2D per 256-pos page               33.31 ms   28.21 GB/s
+new r1: BW H2D 2D per 256-pos page               33.18 ms   28.32 GB/s
+new r1: BW D2H 56 x 1D per 64-pos page           53.80 ms   17.46 GB/s  (enqueue   50.00 ms)
+new r1: BW D2H 56 x 1D, one page                  0.22 ms   16.95 GB/s  (enqueue    0.06 ms)
+new r1: BW H2D 56 x 1D per 64-pos page           54.06 ms   17.38 GB/s  (enqueue   50.24 ms)
+new r1: BW H2D 56 x 1D, one page                  0.22 ms   16.95 GB/s  (enqueue    0.07 ms)
+new r1: BW D2H 1D per page, scattered host       33.89 ms   27.72 GB/s  (enqueue    0.29 ms)
+new r1: BW H2D 1D per page, scattered host       33.52 ms   28.03 GB/s  (enqueue    0.30 ms)
+new r1: BW D2D 2D per page (gather)               3.34 ms  281.08 GB/s  (enqueue    0.46 ms)
+new r1: BW D2D 56 x 1D per page (gather)         27.49 ms   34.18 GB/s  (enqueue   27.45 ms)
+new r1: BW D2D 2D per page (scatter)              3.38 ms  278.34 GB/s  (enqueue    0.44 ms)
+new r1: BW D2D 56 x 1D per page (scatter)        27.59 ms   34.05 GB/s  (enqueue   27.59 ms)
+new r1: BW D2H gather path (2D D2D + 1D)         38.18 ms   24.61 GB/s  (enqueue    0.70 ms)
+new r1: BW D2H gather path, one page              0.14 ms   25.99 GB/s  (enqueue    0.00 ms)
+new r1: BW H2D scatter path (2D D2D + 1D)        37.80 ms   24.86 GB/s  (enqueue    0.71 ms)
+new r1: BW H2D scatter path, one page             0.14 ms   25.61 GB/s  (enqueue    0.00 ms)
+new r1: BW D2H 2D per 64-pos page (busy)         33.49 ms   28.05 GB/s
+new r1: BW H2D 2D per 64-pos page (busy)         33.41 ms   28.12 GB/s
+new r1: BW D2H 56 x 1D per 64-pos page (busy)    51.64 ms   18.19 GB/s  (enqueue   47.78 ms)
+new r1: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.26 GB/s  (enqueue    0.06 ms)
+new r1: BW H2D 56 x 1D per 64-pos page (busy)    52.13 ms   18.02 GB/s  (enqueue   48.44 ms)
+new r1: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.13 GB/s  (enqueue    0.07 ms)
+new r1: BW D2H 1D per page, scattered host (busy)    33.67 ms   27.90 GB/s  (enqueue    0.28 ms)
+new r1: BW H2D 1D per page, scattered host (busy)    33.43 ms   28.10 GB/s  (enqueue    0.29 ms)
+new r1: BW D2D 2D per page (gather) (busy)        4.45 ms  211.10 GB/s  (enqueue    0.42 ms)
+new r1: BW D2D 56 x 1D per page (gather) (busy)    28.61 ms   32.84 GB/s  (enqueue   27.69 ms)
+new r1: BW D2D 2D per page (scatter) (busy)       3.33 ms  281.98 GB/s  (enqueue    0.45 ms)
+new r1: BW D2D 56 x 1D per page (scatter) (busy)    28.40 ms   33.08 GB/s  (enqueue   28.14 ms)
+new r1: BW D2H gather path (2D D2D + 1D) (busy)    41.95 ms   22.39 GB/s  (enqueue    0.72 ms)
+new r1: BW D2H gather path, one page (busy)       0.15 ms   25.09 GB/s  (enqueue    0.00 ms)
+new r1: BW H2D scatter path (2D D2D + 1D) (busy)    40.63 ms   23.13 GB/s  (enqueue    0.73 ms)
+new r1: BW H2D scatter path, one page (busy)      0.14 ms   25.96 GB/s  (enqueue    0.00 ms)
+new r1: BW host_alloc   64 MiB (+ free)             17.41 ms
+new r1: BW host_alloc_uninit   64 MiB (+ free)      14.73 ms
+new r1: BW HostAllocator   64 MiB (+ free)         14.99 ms
+new r1: BW host_alloc  256 MiB (+ free)             69.63 ms
+new r1: BW host_alloc_uninit  256 MiB (+ free)      61.94 ms
+new r1: BW HostAllocator  256 MiB (+ free)         61.53 ms
+new r1: BW D2H one 64-pos page (3.50 MiB)          0.135 ms   27.28 GB/s
+new r1: BW H2D one 64-pos page                     0.135 ms   27.27 GB/s
+new r1: BW save() to RAM (staged)                88.31 ms   10.64 GB/s
+new r1: BW load() from RAM (staged)              86.66 ms   10.84 GB/s
+new r1: BW save() to RAM (fresh staging)         97.16 ms    9.67 GB/s
+new r1: BW load() from RAM (fresh staging)      102.46 ms    9.17 GB/s
+new r1: BW load() from 64-pos pages (staged)     86.63 ms   10.84 GB/s
+new r1: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1028 filtered out; finished in 70.06s
+== rep 2 old 16:15:46
+old r2: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+old r2: BW D2H contiguous                        33.27 ms   28.24 GB/s
+old r2: BW H2D contiguous                        33.07 ms   28.41 GB/s
+old r2: BW D2H one 2D copy                       33.18 ms   28.32 GB/s
+old r2: BW H2D one 2D copy                       33.09 ms   28.39 GB/s
+old r2: BW D2H 2D per 16-pos page                35.34 ms   26.58 GB/s
+old r2: BW H2D 2D per 16-pos page                34.91 ms   26.91 GB/s
+old r2: BW D2H 2D per 64-pos page                33.72 ms   27.86 GB/s
+old r2: BW H2D 2D per 64-pos page                33.54 ms   28.01 GB/s
+old r2: BW D2H 2D per 256-pos page               33.36 ms   28.16 GB/s
+old r2: BW H2D 2D per 256-pos page               33.19 ms   28.31 GB/s
+old r2: BW D2H 56 x 1D per 64-pos page           54.30 ms   17.30 GB/s  (enqueue   50.42 ms)
+old r2: BW D2H 56 x 1D, one page                  0.22 ms   16.91 GB/s  (enqueue    0.06 ms)
+old r2: BW H2D 56 x 1D per 64-pos page           54.67 ms   17.19 GB/s  (enqueue   50.72 ms)
+old r2: BW H2D 56 x 1D, one page                  0.22 ms   16.79 GB/s  (enqueue    0.07 ms)
+old r2: BW D2H 1D per page, scattered host       33.90 ms   27.71 GB/s  (enqueue    0.29 ms)
+old r2: BW H2D 1D per page, scattered host       33.52 ms   28.03 GB/s  (enqueue    0.30 ms)
+old r2: BW D2D 2D per page (gather)               3.53 ms  266.14 GB/s  (enqueue    0.45 ms)
+old r2: BW D2D 56 x 1D per page (gather)         26.99 ms   34.81 GB/s  (enqueue   26.96 ms)
+old r2: BW D2D 2D per page (scatter)              3.32 ms  283.24 GB/s  (enqueue    0.44 ms)
+old r2: BW D2D 56 x 1D per page (scatter)        27.23 ms   34.50 GB/s  (enqueue   27.17 ms)
+old r2: BW D2H gather path (2D D2D + 1D)         38.34 ms   24.51 GB/s  (enqueue    0.72 ms)
+old r2: BW D2H gather path, one page              0.15 ms   24.98 GB/s  (enqueue    0.00 ms)
+old r2: BW H2D scatter path (2D D2D + 1D)        37.71 ms   24.92 GB/s  (enqueue    0.72 ms)
+old r2: BW H2D scatter path, one page             0.14 ms   25.78 GB/s  (enqueue    0.00 ms)
+old r2: BW D2H 2D per 64-pos page (busy)         33.50 ms   28.04 GB/s
+old r2: BW H2D 2D per 64-pos page (busy)         33.51 ms   28.04 GB/s
+old r2: BW D2H 56 x 1D per 64-pos page (busy)    51.51 ms   18.24 GB/s  (enqueue   47.87 ms)
+old r2: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.36 GB/s  (enqueue    0.06 ms)
+old r2: BW H2D 56 x 1D per 64-pos page (busy)    51.85 ms   18.12 GB/s  (enqueue   48.08 ms)
+old r2: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.21 GB/s  (enqueue    0.07 ms)
+old r2: BW D2H 1D per page, scattered host (busy)    33.69 ms   27.89 GB/s  (enqueue    0.29 ms)
+old r2: BW H2D 1D per page, scattered host (busy)    33.43 ms   28.10 GB/s  (enqueue    0.30 ms)
+old r2: BW D2D 2D per page (gather) (busy)        5.01 ms  187.65 GB/s  (enqueue    0.43 ms)
+old r2: BW D2D 56 x 1D per page (gather) (busy)    28.49 ms   32.98 GB/s  (enqueue   27.03 ms)
+old r2: BW D2D 2D per page (scatter) (busy)       4.86 ms  193.27 GB/s  (enqueue    0.42 ms)
+old r2: BW D2D 56 x 1D per page (scatter) (busy)    28.84 ms   32.57 GB/s  (enqueue   27.45 ms)
+old r2: BW D2H gather path (2D D2D + 1D) (busy)    45.26 ms   20.76 GB/s  (enqueue    0.73 ms)
+old r2: BW D2H gather path, one page (busy)       2.35 ms    1.56 GB/s  (enqueue    0.00 ms)
+old r2: BW H2D scatter path (2D D2D + 1D) (busy)    47.55 ms   19.76 GB/s  (enqueue    0.73 ms)
+old r2: BW H2D scatter path, one page (busy)      2.32 ms    1.58 GB/s  (enqueue    0.00 ms)
+old r2: BW host_alloc   64 MiB (+ free)             17.68 ms
+old r2: BW host_alloc_uninit   64 MiB (+ free)      15.04 ms
+old r2: BW HostAllocator   64 MiB (+ free)         15.24 ms
+old r2: BW host_alloc  256 MiB (+ free)             70.92 ms
+old r2: BW host_alloc_uninit  256 MiB (+ free)      60.96 ms
+old r2: BW HostAllocator  256 MiB (+ free)         61.84 ms
+old r2: BW D2H one 64-pos page (3.50 MiB)          0.135 ms   27.09 GB/s
+old r2: BW H2D one 64-pos page                     0.134 ms   27.40 GB/s
+old r2: BW save() to RAM (staged)               117.58 ms    7.99 GB/s
+old r2: BW load() from RAM (staged)             115.99 ms    8.10 GB/s
+old r2: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1024 filtered out; finished in 68.88s
+== rep 2 new 16:16:55
+new r2: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+new r2: BW D2H contiguous                        33.26 ms   28.25 GB/s
+new r2: BW H2D contiguous                        33.14 ms   28.35 GB/s
+new r2: BW D2H one 2D copy                       33.16 ms   28.33 GB/s
+new r2: BW H2D one 2D copy                       33.10 ms   28.39 GB/s
+new r2: BW D2H 2D per 16-pos page                35.22 ms   26.68 GB/s
+new r2: BW H2D 2D per 16-pos page                34.87 ms   26.95 GB/s
+new r2: BW D2H 2D per 64-pos page                33.61 ms   27.95 GB/s
+new r2: BW H2D 2D per 64-pos page                33.52 ms   28.03 GB/s
+new r2: BW D2H 2D per 256-pos page               33.34 ms   28.18 GB/s
+new r2: BW H2D 2D per 256-pos page               33.54 ms   28.01 GB/s
+new r2: BW D2H 56 x 1D per 64-pos page           53.42 ms   17.59 GB/s  (enqueue   49.57 ms)
+new r2: BW D2H 56 x 1D, one page                  0.22 ms   16.98 GB/s  (enqueue    0.06 ms)
+new r2: BW H2D 56 x 1D per 64-pos page           53.50 ms   17.56 GB/s  (enqueue   49.62 ms)
+new r2: BW H2D 56 x 1D, one page                  0.21 ms   17.57 GB/s  (enqueue    0.07 ms)
+new r2: BW D2H 1D per page, scattered host       33.76 ms   27.83 GB/s  (enqueue    0.29 ms)
+new r2: BW H2D 1D per page, scattered host       33.52 ms   28.03 GB/s  (enqueue    0.30 ms)
+new r2: BW D2D 2D per page (gather)               3.87 ms  242.53 GB/s  (enqueue    0.45 ms)
+new r2: BW D2D 56 x 1D per page (gather)         27.61 ms   34.03 GB/s  (enqueue   27.44 ms)
+new r2: BW D2D 2D per page (scatter)              3.87 ms  242.47 GB/s  (enqueue    0.43 ms)
+new r2: BW D2D 56 x 1D per page (scatter)        27.25 ms   34.48 GB/s  (enqueue   27.17 ms)
+new r2: BW D2H gather path (2D D2D + 1D)         39.04 ms   24.07 GB/s  (enqueue    0.72 ms)
+new r2: BW D2H gather path, one page              0.15 ms   25.06 GB/s  (enqueue    0.00 ms)
+new r2: BW H2D scatter path (2D D2D + 1D)        39.06 ms   24.05 GB/s  (enqueue    0.73 ms)
+new r2: BW H2D scatter path, one page             0.14 ms   25.42 GB/s  (enqueue    0.00 ms)
+new r2: BW D2H 2D per 64-pos page (busy)         33.50 ms   28.04 GB/s
+new r2: BW H2D 2D per 64-pos page (busy)         33.43 ms   28.11 GB/s
+new r2: BW D2H 56 x 1D per 64-pos page (busy)    51.58 ms   18.21 GB/s  (enqueue   47.96 ms)
+new r2: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.19 GB/s  (enqueue    0.06 ms)
+new r2: BW H2D 56 x 1D per 64-pos page (busy)    52.04 ms   18.05 GB/s  (enqueue   48.41 ms)
+new r2: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.13 GB/s  (enqueue    0.07 ms)
+new r2: BW D2H 1D per page, scattered host (busy)    33.70 ms   27.88 GB/s  (enqueue    0.29 ms)
+new r2: BW H2D 1D per page, scattered host (busy)    33.49 ms   28.05 GB/s  (enqueue    0.30 ms)
+new r2: BW D2D 2D per page (gather) (busy)        4.87 ms  192.80 GB/s  (enqueue    0.43 ms)
+new r2: BW D2D 56 x 1D per page (gather) (busy)    28.63 ms   32.81 GB/s  (enqueue   27.58 ms)
+new r2: BW D2D 2D per page (scatter) (busy)       5.03 ms  186.82 GB/s  (enqueue    0.44 ms)
+new r2: BW D2D 56 x 1D per page (scatter) (busy)    30.01 ms   31.31 GB/s  (enqueue   28.49 ms)
+new r2: BW D2H gather path (2D D2D + 1D) (busy)    43.98 ms   21.36 GB/s  (enqueue    0.73 ms)
+new r2: BW D2H gather path, one page (busy)       0.15 ms   25.02 GB/s  (enqueue    0.00 ms)
+new r2: BW H2D scatter path (2D D2D + 1D) (busy)    48.03 ms   19.56 GB/s  (enqueue    0.73 ms)
+new r2: BW H2D scatter path, one page (busy)      0.15 ms   24.04 GB/s  (enqueue    0.00 ms)
+new r2: BW host_alloc   64 MiB (+ free)             16.62 ms
+new r2: BW host_alloc_uninit   64 MiB (+ free)      14.33 ms
+new r2: BW HostAllocator   64 MiB (+ free)         14.41 ms
+new r2: BW host_alloc  256 MiB (+ free)             68.10 ms
+new r2: BW host_alloc_uninit  256 MiB (+ free)      59.24 ms
+new r2: BW HostAllocator  256 MiB (+ free)         60.10 ms
+new r2: BW D2H one 64-pos page (3.50 MiB)          0.135 ms   27.24 GB/s
+new r2: BW H2D one 64-pos page                     0.134 ms   27.41 GB/s
+new r2: BW save() to RAM (staged)                88.99 ms   10.56 GB/s
+new r2: BW load() from RAM (staged)              86.03 ms   10.92 GB/s
+new r2: BW save() to RAM (fresh staging)         98.02 ms    9.58 GB/s
+new r2: BW load() from RAM (fresh staging)       94.39 ms    9.95 GB/s
+new r2: BW load() from 64-pos pages (staged)     86.16 ms   10.90 GB/s
+new r2: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1028 filtered out; finished in 69.95s
+== rep 3 old 16:18:05
+old r3: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+old r3: BW D2H contiguous                        33.16 ms   28.33 GB/s
+old r3: BW H2D contiguous                        33.08 ms   28.40 GB/s
+old r3: BW D2H one 2D copy                       33.23 ms   28.27 GB/s
+old r3: BW H2D one 2D copy                       33.09 ms   28.40 GB/s
+old r3: BW D2H 2D per 16-pos page                35.23 ms   26.67 GB/s
+old r3: BW H2D 2D per 16-pos page                34.83 ms   26.97 GB/s
+old r3: BW D2H 2D per 64-pos page                33.68 ms   27.89 GB/s
+old r3: BW H2D 2D per 64-pos page                33.51 ms   28.03 GB/s
+old r3: BW D2H 2D per 256-pos page               33.34 ms   28.18 GB/s
+old r3: BW H2D 2D per 256-pos page               33.16 ms   28.33 GB/s
+old r3: BW D2H 56 x 1D per 64-pos page           54.43 ms   17.26 GB/s  (enqueue   50.55 ms)
+old r3: BW D2H 56 x 1D, one page                  0.22 ms   16.89 GB/s  (enqueue    0.06 ms)
+old r3: BW H2D 56 x 1D per 64-pos page           54.44 ms   17.26 GB/s  (enqueue   50.57 ms)
+old r3: BW H2D 56 x 1D, one page                  0.22 ms   16.94 GB/s  (enqueue    0.07 ms)
+old r3: BW D2H 1D per page, scattered host       33.91 ms   27.70 GB/s  (enqueue    0.29 ms)
+old r3: BW H2D 1D per page, scattered host       33.49 ms   28.05 GB/s  (enqueue    0.29 ms)
+old r3: BW D2D 2D per page (gather)               3.34 ms  281.21 GB/s  (enqueue    0.46 ms)
+old r3: BW D2D 56 x 1D per page (gather)         27.35 ms   34.36 GB/s  (enqueue   27.18 ms)
+old r3: BW D2D 2D per page (scatter)              3.15 ms  298.02 GB/s  (enqueue    0.45 ms)
+old r3: BW D2D 56 x 1D per page (scatter)        27.58 ms   34.07 GB/s  (enqueue   27.57 ms)
+old r3: BW D2H gather path (2D D2D + 1D)         37.53 ms   25.04 GB/s  (enqueue    0.71 ms)
+old r3: BW D2H gather path, one page              0.15 ms   25.06 GB/s  (enqueue    0.00 ms)
+old r3: BW H2D scatter path (2D D2D + 1D)        37.26 ms   25.22 GB/s  (enqueue    0.72 ms)
+old r3: BW H2D scatter path, one page             0.14 ms   25.89 GB/s  (enqueue    0.00 ms)
+old r3: BW D2H 2D per 64-pos page (busy)         33.53 ms   28.02 GB/s
+old r3: BW H2D 2D per 64-pos page (busy)         33.39 ms   28.13 GB/s
+old r3: BW D2H 56 x 1D per 64-pos page (busy)    51.56 ms   18.22 GB/s  (enqueue   47.92 ms)
+old r3: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.32 GB/s  (enqueue    0.06 ms)
+old r3: BW H2D 56 x 1D per 64-pos page (busy)    52.06 ms   18.05 GB/s  (enqueue   48.39 ms)
+old r3: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.16 GB/s  (enqueue    0.07 ms)
+old r3: BW D2H 1D per page, scattered host (busy)    33.67 ms   27.91 GB/s  (enqueue    0.29 ms)
+old r3: BW H2D 1D per page, scattered host (busy)    33.45 ms   28.09 GB/s  (enqueue    0.30 ms)
+old r3: BW D2D 2D per page (gather) (busy)        5.27 ms  178.31 GB/s  (enqueue    0.43 ms)
+old r3: BW D2D 56 x 1D per page (gather) (busy)    29.30 ms   32.07 GB/s  (enqueue   27.72 ms)
+old r3: BW D2D 2D per page (scatter) (busy)       4.97 ms  188.85 GB/s  (enqueue    0.43 ms)
+old r3: BW D2D 56 x 1D per page (scatter) (busy)    29.59 ms   31.75 GB/s  (enqueue   27.93 ms)
+old r3: BW D2H gather path (2D D2D + 1D) (busy)    42.14 ms   22.30 GB/s  (enqueue    0.72 ms)
+old r3: BW D2H gather path, one page (busy)       0.15 ms   25.06 GB/s  (enqueue    0.00 ms)
+old r3: BW H2D scatter path (2D D2D + 1D) (busy)    40.82 ms   23.02 GB/s  (enqueue    0.71 ms)
+old r3: BW H2D scatter path, one page (busy)      0.14 ms   26.13 GB/s  (enqueue    0.00 ms)
+old r3: BW host_alloc   64 MiB (+ free)             17.22 ms
+old r3: BW host_alloc_uninit   64 MiB (+ free)      15.34 ms
+old r3: BW HostAllocator   64 MiB (+ free)         14.93 ms
+old r3: BW host_alloc  256 MiB (+ free)             69.98 ms
+old r3: BW host_alloc_uninit  256 MiB (+ free)      61.12 ms
+old r3: BW HostAllocator  256 MiB (+ free)         61.60 ms
+old r3: BW D2H one 64-pos page (3.50 MiB)          0.134 ms   27.34 GB/s
+old r3: BW H2D one 64-pos page                     0.134 ms   27.44 GB/s
+old r3: BW save() to RAM (staged)               102.39 ms    9.18 GB/s
+old r3: BW load() from RAM (staged)             102.90 ms    9.13 GB/s
+old r3: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1024 filtered out; finished in 68.70s
+== rep 3 new 16:19:14
+new r3: device NVIDIA GeForce RTX 5070 Ti Laptop GPU (sm_120), slot 16384 positions = 0.875 GiB
+new r3: BW D2H contiguous                        33.16 ms   28.33 GB/s
+new r3: BW H2D contiguous                        33.10 ms   28.38 GB/s
+new r3: BW D2H one 2D copy                       33.16 ms   28.33 GB/s
+new r3: BW H2D one 2D copy                       33.14 ms   28.35 GB/s
+new r3: BW D2H 2D per 16-pos page                35.09 ms   26.77 GB/s
+new r3: BW H2D 2D per 16-pos page                34.84 ms   26.96 GB/s
+new r3: BW D2H 2D per 64-pos page                33.60 ms   27.96 GB/s
+new r3: BW H2D 2D per 64-pos page                33.57 ms   27.98 GB/s
+new r3: BW D2H 2D per 256-pos page               33.28 ms   28.23 GB/s
+new r3: BW H2D 2D per 256-pos page               33.27 ms   28.24 GB/s
+new r3: BW D2H 56 x 1D per 64-pos page           53.48 ms   17.57 GB/s  (enqueue   49.64 ms)
+new r3: BW D2H 56 x 1D, one page                  0.21 ms   17.63 GB/s  (enqueue    0.06 ms)
+new r3: BW H2D 56 x 1D per 64-pos page           53.07 ms   17.70 GB/s  (enqueue   49.28 ms)
+new r3: BW H2D 56 x 1D, one page                  0.21 ms   17.82 GB/s  (enqueue    0.07 ms)
+new r3: BW D2H 1D per page, scattered host       33.81 ms   27.79 GB/s  (enqueue    0.29 ms)
+new r3: BW H2D 1D per page, scattered host       33.54 ms   28.01 GB/s  (enqueue    0.30 ms)
+new r3: BW D2D 2D per page (gather)               3.85 ms  243.88 GB/s  (enqueue    0.43 ms)
+new r3: BW D2D 56 x 1D per page (gather)         27.57 ms   34.08 GB/s  (enqueue   27.06 ms)
+new r3: BW D2D 2D per page (scatter)              3.81 ms  246.47 GB/s  (enqueue    0.44 ms)
+new r3: BW D2D 56 x 1D per page (scatter)        27.69 ms   33.93 GB/s  (enqueue   27.17 ms)
+new r3: BW D2H gather path (2D D2D + 1D)         39.45 ms   23.82 GB/s  (enqueue    0.73 ms)
+new r3: BW D2H gather path, one page              0.15 ms   25.03 GB/s  (enqueue    0.00 ms)
+new r3: BW H2D scatter path (2D D2D + 1D)        38.42 ms   24.45 GB/s  (enqueue    0.73 ms)
+new r3: BW H2D scatter path, one page             0.14 ms   25.77 GB/s  (enqueue    0.00 ms)
+new r3: BW D2H 2D per 64-pos page (busy)         33.50 ms   28.05 GB/s
+new r3: BW H2D 2D per 64-pos page (busy)         33.42 ms   28.11 GB/s
+new r3: BW D2H 56 x 1D per 64-pos page (busy)    51.64 ms   18.19 GB/s  (enqueue   47.93 ms)
+new r3: BW D2H 56 x 1D, one page (busy)           0.20 ms   18.27 GB/s  (enqueue    0.06 ms)
+new r3: BW H2D 56 x 1D per 64-pos page (busy)    51.52 ms   18.24 GB/s  (enqueue   47.83 ms)
+new r3: BW H2D 56 x 1D, one page (busy)           0.20 ms   18.23 GB/s  (enqueue    0.07 ms)
+new r3: BW D2H 1D per page, scattered host (busy)    33.67 ms   27.90 GB/s  (enqueue    0.28 ms)
+new r3: BW H2D 1D per page, scattered host (busy)    33.46 ms   28.08 GB/s  (enqueue    0.29 ms)
+new r3: BW D2D 2D per page (gather) (busy)        5.30 ms  177.42 GB/s  (enqueue    0.42 ms)
+new r3: BW D2D 56 x 1D per page (gather) (busy)    29.97 ms   31.34 GB/s  (enqueue   28.20 ms)
+new r3: BW D2D 2D per page (scatter) (busy)       5.08 ms  184.85 GB/s  (enqueue    0.44 ms)
+new r3: BW D2D 56 x 1D per page (scatter) (busy)    31.14 ms   30.18 GB/s  (enqueue   29.06 ms)
+new r3: BW D2H gather path (2D D2D + 1D) (busy)    47.21 ms   19.90 GB/s  (enqueue    0.73 ms)
+new r3: BW D2H gather path, one page (busy)       2.28 ms    1.61 GB/s  (enqueue    0.00 ms)
+new r3: BW H2D scatter path (2D D2D + 1D) (busy)    46.82 ms   20.07 GB/s  (enqueue    0.74 ms)
+new r3: BW H2D scatter path, one page (busy)      0.15 ms   25.03 GB/s  (enqueue    0.00 ms)
+new r3: BW host_alloc   64 MiB (+ free)             17.46 ms
+new r3: BW host_alloc_uninit   64 MiB (+ free)      15.77 ms
+new r3: BW HostAllocator   64 MiB (+ free)         15.43 ms
+new r3: BW host_alloc  256 MiB (+ free)             70.43 ms
+new r3: BW host_alloc_uninit  256 MiB (+ free)      61.45 ms
+new r3: BW HostAllocator  256 MiB (+ free)         62.20 ms
+new r3: BW D2H one 64-pos page (3.50 MiB)          0.134 ms   27.29 GB/s
+new r3: BW H2D one 64-pos page                     0.133 ms   27.49 GB/s
+new r3: BW save() to RAM (staged)                90.77 ms   10.35 GB/s
+new r3: BW load() from RAM (staged)              87.37 ms   10.75 GB/s
+new r3: BW save() to RAM (fresh staging)        102.32 ms    9.18 GB/s
+new r3: BW load() from RAM (fresh staging)      102.52 ms    9.16 GB/s
+new r3: BW load() from 64-pos pages (staged)     88.90 ms   10.57 GB/s
+new r3: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1028 filtered out; finished in 70.11s
+== summary: median GB/s over reps (old -> new)
+SUM save() to RAM (staged)                   old 102.49 ms 9.17 GB/s  new 88.99 ms 10.56 GB/s  n=3/3
+SUM load() from RAM (staged)                 old 103.07 ms 9.12 GB/s  new 86.66 ms 10.84 GB/s  n=3/3
+SUM save() to RAM (fresh staging)            old None ms None GB/s  new 98.02 ms 9.58 GB/s  n=0/3
+SUM load() from RAM (fresh staging)          old None ms None GB/s  new 102.46 ms 9.17 GB/s  n=0/3
+SUM load() from 64-pos pages (staged)        old None ms None GB/s  new 86.63 ms 10.84 GB/s  n=0/3
+SUM H2D 2D per 64-pos page                   old 33.54 ms 28.01 GB/s  new 33.53 ms 28.02 GB/s  n=3/3
+SUM H2D 2D per 64-pos page (busy)            old 33.5 ms 28.04 GB/s  new 33.42 ms 28.11 GB/s  n=3/3
+SUM D2H 2D per 64-pos page                   old 33.68 ms 27.89 GB/s  new 33.61 ms 27.95 GB/s  n=3/3
+SUM D2H 2D per 64-pos page (busy)            old 33.53 ms 28.02 GB/s  new 33.5 ms 28.05 GB/s  n=3/3
+== foreign GPU (pmon samples over 25 % SM, not axon/test)
+   16:13:32       0    1129143     G     62      6      -      -      -      -    Xorg           
+   16:14:43       0    1129143     G     59      6      -      -      -      -    Xorg           
+   16:15:48       0    1129143     G     36      6      -      -      -      -    Xorg           
+   16:15:53       0    1129143     G     43      5      -      -      -      -    Xorg           
+   16:15:53       0    3935681     G     29      3      -      -      -      -    zen-bin        
+   16:16:28       0    3935681     G     31      1      -      -      -      -    zen-bin        
+   16:16:58       0    3935681     G     45      7      -      -      -      -    zen-bin        
+   16:17:03       0    3935681     G     30      3      -      -      -      -    zen-bin        
+   16:18:09       0    1129143     G     66     10      -      -      -      -    Xorg           
+   16:18:14       0    1129143     G     27      2      -      -      -      -    Xorg           
+   16:18:59       0    3935681     G     26      1      -      -      -      -    zen-bin        
+   16:19:19       0    1129143     G     41      5      -      -      -      -    Xorg           
+   16:19:19       0    3935681     G     36      4      -      -      -      -    zen-bin        
+   16:19:59       0    3935681     G     33      1      -      -      -      -    zen-bin        
+   16:20:04       0    3935681     G     33      1      -      -      -      -    zen-bin        
+   16:20:19       0    3935681     G     28      1      -      -      -      -    zen-bin        
+   16:20:24       0    1129143     G     29      4      -      -      -      -    Xorg           
+  17 foreign samples over 25 % of 205
+BW DONE
+[axon-run 16:20:24] LEFT BEHIND in the job's scope: pid 2212969 nvidia-smi pmon -s u -d 5 -o T: stopping them (SIGTERM, SIGKILL after 10 s)
+[axon-run 16:20:25] all gone after SIGTERM
+[axon-run 16:20:25] exit 0 after 417.8s (host bella)
+[axon-run 16:20:28] EXPECT ok: output matches /SUM load\(\) from RAM \(staged\)/

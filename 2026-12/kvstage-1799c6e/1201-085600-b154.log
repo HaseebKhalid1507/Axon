@@ -1,0 +1,5 @@
+[axon-run 08:56:00] submitted 1201-085600-b154 by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash pairs-switch.sh ./axon-a1ac811 ./axon-ffc1098 ./moe_switch_bench.py ./kv_resume_bench.py ./pairs.py gpt-oss-20b-MXFP4.gguf 3
+[axon-run 09:47:01] timing job waiting: owner window ends 10:00 (12m left): its expected 13m would overrun it
+[axon-run 10:00:02] timing job waiting: owner window outside hours: 01:30-10:00 local, now 10:00; opens 01:30 (15h29m); no input for 3h40m
+[axon-run 15:13:08] timing job waiting: owner window awake: no input for 0m00s < 15m needed (in 15m at the earliest); 12:30-15:30 local, now 15:13
+[axon-run 15:30:02] timing job waiting: owner window outside hours: 12:30-15:30 local, now 15:30; opens 12:30 (20h59m); no input for 0m00s
