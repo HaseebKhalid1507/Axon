@@ -11,13 +11,16 @@ measurements behind them.
   GPU half's cache rows (deepseek2's MLA latent rows too), so the RAM tier keeps a session's pages when another
   session takes the one cache and copies them back on its next turn, instead of prefilling them again. The same
   bits: a restored session continues exactly as an unbroken one (tested on the synthetic qwen3moe, gpt-oss and
-  deepseek2 models and on the real Qwen3-30B-A3B (pruned), Qwen3-MOE-4x0.6B and gpt-oss-20b files).
+  deepseek2 models and on the real Qwen3-30B-A3B (pruned), Qwen3-MOE-4x0.6B, gpt-oss-20b and Moonlight-16B-A3B
+  files).
 - **The image's identity** adds the router kernels and the CPU experts' numerics, not where the experts run: a
   session saved at `--gpu-experts 0` restores at `auto` and back. A file saved under other numerics is refused,
   naming the field, and the session is prefilled again.
-- In M0's switch cell (four 23k-token sessions in a round robin, +1,110 tokens a switch; run on the pruned
-  Qwen3-30B-A3B), a switch prefilled a median 19,220 tokens before and 1,140 now, with the same replies. The
-  gpt-oss-20b timing is in `docs/log/2026-12-01-moe-kv-image.md`.
+- **On gpt-oss-20b on bella (RTX 5070 Ti Laptop, 14 of 24 expert layers on the GPU), a session switch's TTFT went
+  from 82.5 s to 5.05 s** (median of the rounds' p50: 68–85 s over 3 rounds, 5.05–5.06 s over 2) in M0's switch
+  cell: four 23k-token sessions in a round robin, +1,110 tokens a switch. A switch prefilled a median 19,220
+  tokens before and 1,140 now, with the same replies; what remains is those new tokens' prefill. Method and runs
+  in `docs/log/2026-12-01-moe-kv-image.md`.
 - Sizing: a gpt-oss-20b position takes 48 KiB, so `--cache-ram auto`'s 4 GiB ceiling holds about three and a half
   25k sessions; set the size for every session you rotate (`docs/serving.md`).
 - **A session's identity names more, so two kinds of saved session files are prefilled again once:**

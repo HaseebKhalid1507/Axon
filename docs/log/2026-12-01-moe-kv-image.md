@@ -1,6 +1,6 @@
 # MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (PR #285)
 
-- Date: 2026-12-01. Branch: feat/moe-kv-image. Base: main c3bc90d. Status: open
+- Date: 2026-12-01. Branch: feat/moe-kv-image. Base: main c3bc90d. Code head c9ab7db. Status: open (gates passed)
 - Pick / design: M1 of the multi-session / bigger-models plan (Fable 5.2, 12-01; `specs/multiuser-bigmodels-plan.md`
   §3.3, §4 M1), the roadmap's "MoE into the paged KV, the RAM tier and sharing" item (its RAM-tier half on the one
   cache; the pool is M3a).
@@ -43,13 +43,14 @@
 ## Why
 gpt-oss-20b is the model Synaps ran with on bella. A MoE model serves one request at a time on one cache, so every
 request from another session evicts a session's rows, and with no image the next turn re-prefilled everything past
-the prefix the sessions share: about 19k tokens of a 25k session, ESTIMATED 38 s at bella's ~500 tok/s (the plan's
-U2 row). The plan's M1 bar: gpt-oss-20b on bella, 25k sessions alternating, switch TTFT p50 <= 0.5 s; the
-roadmap's: an evicted 25k MoE session resumes in under 0.5 s on a 4090, md5 equal to solo.
+the prefix the sessions share: 19,220 tokens a switch in M0's switch cell, 68–85 s on bella (Results). The bar is
+the plan's M1 as amended after this PR's review (`specs/multiuser-bigmodels-plan.md`, M1, "Amended 12-01"); this
+log reports against it and doesn't restate it.
 
 ## How it was verified
-Binaries from a1ac811 (its release binary is byte-identical to 1db5605's, the code commit: sha256 43d92d50…); base
-main c3bc90d. Every job on bella (no pods for M1).
+Two code shas, base main c3bc90d. The first gates ran a1ac811's binaries (its release binary is byte-identical to
+1db5605's, the code commit: sha256 43d92d50…). The review fix c9ab7db changed the session identity, so the gates
+ran again there: targeted, md5 against main, and the full tier. Every job on bella (no pods for M1).
 
 | gate | result | job |
 |---|---|---|
@@ -58,8 +59,13 @@ main c3bc90d. Every job on bella (no pods for M1).
 | fast tier, release | 938 passed, 0 failed, 69 ignored | 1201-061941-659d |
 | fast tier, debug (CPU) | 956 passed, 0 failed, 69 ignored | 1201-061941-8c65 |
 | md5 of `gen`, main vs a1ac811, same host, `-n 64`, 5 prompts | 0 of 60 pairs differ | 1201-061942-909d |
-| full tier, debug / release | pending at this commit | 1201-062359-964d / -caa0 |
-| switch cells of record (bella `--timing`) | pending (the clean-GPU guard) | 1201-074603-ff01 |
+| full tier at a1ac811, debug / release | 956 passed, 0 failed, 69 ignored, both | 1201-062359-964d / -caa0 |
+| real Moonlight-16B-A3B Q4_K_M (deepseek2, MLA): `moe_image_models` with `AXON_TEST_DS2`, release, ctx 200 | 1 passed, `DS2 RAN: none -> auto` (21 of 26 expert layers resident) | 1201-083824-ca1d |
+| B3a's md5 on gpt-oss-20b at `auto`, main vs a1ac811, 1 round, normal job (its TTFTs tainted, not of record) | md5 equal (`6ccac83d…`); computed p50 19,220 → 1,140 tokens a switch | 1201-085419-0a2a |
+| at c9ab7db: the fix's tests and every kvsave / session / MoE-image / cache_ram test, release / debug | 44 passed, 0 failed, 2 ignored / the same | 1201-090921-0c27 / -090926-6fc3 |
+| at c9ab7db: md5 of `gen`, main vs c9ab7db (as 909d) | 0 of 60 pairs differ | 1201-091002-505c |
+| at c9ab7db: full tier, debug / release | 959 passed, 0 failed, 69 ignored, both (956 + the 3 new tests) | 1201-091003-7029 / -091915-8dea |
+| switch cell of record, B3a (bella `--timing`, a1ac811's binaries) | Results below | 1201-074603-ff01 |
 
 The md5 rows: 6 dense models on `--device cuda` (qwen2.5-0.5b, Qwen3-0.6B, Llama-3.2-1B, qwen2.5-1.5b, Qwen2.5-7B,
 Qwen3-8B), and gpt-oss-20b, Qwen3-30B-A3B pruned, Qwen3-MOE-4x0.6B at `--gpu-experts 0` and `auto` (17 / 3 / 28
@@ -75,7 +81,7 @@ New tests:
   `router`, `cpu` or GPU `numerics` loads no bytes (`Session::load` refuses, naming the field).
 - `moe::kv_tests::moe_image_models`: the same on the real files where they are (Qwen3-30B-A3B pruned: the 30B's
   shapes; Qwen3-MOE-4x0.6B; gpt-oss-20b), from no experts resident to `auto`; Moonlight opt-in (AXON_TEST_DS2: its
-  CPU half needs > 8 GB of RAM, a pod).
+  CPU half needs > 8 GB of RAM), run once on bella alone (ca1d).
 - `chat::tests::session_continues_moe`: `chat --session` on a MoE `Backend` continues token for token from the
   file, sampled too, and from the tokens under another identity.
 - `serve::tests::serve_moe_cache_ram`: three conversations alternating on the one cache (qwen3moe 30B-A3B pruned,
@@ -85,22 +91,36 @@ New tests:
   refuses; the MoE backend images MLA.
 
 ## Results
-Pending: job 1201-074603-ff01 (bella `--timing`), waiting for a quiet GPU. Method:
-1. **The M0 board's own switch cell (B3a)**, by its runner: gojo's `scripts/m0/cells.py` and `scripts/agent_replay.py`
-   (snapshot sha256 03d109a7… / 7f363f38…, whose `describe` equals the pre-registered `scripts/examples/m0-switch.json`
-   @ feat/m0-baseline-board 20a56c4). Four sessions primed to 23,006 tokens (6,006 shared), then 12 serial
-   round-robin requests, each 2 s after the previous reply, +1,110 tokens, a 128-token reply. The board's axon arm
-   (AXON_GPU_EXPERTS=auto, `--ctx 32768`, `--kv f16`), plus `--cache-ram 6G` on both binaries. 3 rounds each, order
-   alternating; the board's switch TTFT p50 and its reply md5 per round.
-2. **The split** (`scripts/moe_switch_bench.py`, cand): three ~25k sessions; in the last round a stay turn after
-   each switch, so switch - stay is the switch's own cost. At 157-token deltas (2 rounds) and at B3a's 1,110 (1).
+**B3a, the M0 board's switch cell, on gpt-oss-20b on bella** (job 1201-074603-ff01, `--timing bella`, a1ac811's
+binaries; c9ab7db changes only the session identity). Method: gojo's `scripts/m0/cells.py` and
+`scripts/agent_replay.py` (snapshot sha256 03d109a7… / 7f363f38…, whose `describe` equals the pre-registered
+`scripts/examples/m0-switch.json` @ feat/m0-baseline-board 20a56c4). Four sessions primed to 23,006 tokens (6,006
+shared), then 12 serial round-robin requests, each 2 s after the previous reply, +1,110 tokens, a 128-token reply.
+The board's axon arm (AXON_GPU_EXPERTS=auto: 14 of 24 expert layers resident; `--ctx 32768`, `--kv f16`), plus
+`--cache-ram 6G` on both binaries (main's banner: "KV RAM tier off (no KV page image on this backend)"). Rounds
+alternate base / cand, a fresh engine each. Every round untainted; owner idle throughout; foreign GPU mean 1.8 %
+(max 22 %, Xorg).
 
-Read the numbers against this floor. B3a adds 1,110 tokens a switch, and gpt-oss-20b prefills at pp512 ≈ 509 tok/s
-on bella at `auto`, ctx 32k (#271's log), so B3a's switch TTFT is ≈ 2.2 s or more even with an instant restore.
-The plan's "switch TTFT p50 ≤ 0.5 s" is reachable on B3a only once gpt-oss prefills at ≥ ~2.5k tok/s. M1 owns
-switch - stay.
+| | round p50 switch TTFT (s) | median | computed a switch (p50) | reply md5 |
+|---|---|---|---|---|
+| main c3bc90d | 68.15 / 82.45 / 84.81 | **82.45 s** | 19,220 tokens | `6ccac83d…` |
+| #285 | 5.05 / 5.06 / not run | **5.05 s** | 1,140 tokens | `6ccac83d…`, equal in r0 and r1 |
 
-Mechanics runs so far (test lane, not timing):
+- 16× on the cell the board reads. Base's rounds drift up (68 → 85 s) while cand's hold: bella's RAM and CPU got
+  busier during the job, as cand r2's refusal below shows.
+- Cand r2 never ran: its server was refused `--cache-ram 6.00 GiB: more than the 4.67 GiB of RAM available beside
+  the model`; other jobs held bella's RAM. ff01's md5 line for r2 compares base against nothing.
+- What a switch costs now is the new tokens' prefill. In base's own server log the 1,110 more tokens at 23k–26k
+  depth cost 4.4–5.2 s (request #7 took 63.0 s against 58.1–58.6 s for #4–#6; each later group of four ~5 s more),
+  and cand's whole switch, 1,140 tokens computed, took 4.78–5.24 s. From an empty context gpt-oss prefilled about
+  300 tok/s here (23,006 tokens in 75–77 s), not #271's shallow pp512 of 509 tok/s.
+- **Switch minus stay** (the amended bella bar: median of paired differences, ≥ 9 pairs): **NOT MEASURED, 0
+  pairs.** Both of the job's `moe_switch_bench` servers (157- and 1,110-token deltas) were refused `--cache-ram 6G`
+  the same way (5.50 and 5.04 GiB available). It is read at M1's close, with #287 (job 1201-085600-b154).
+  ESTIMATED from the restore rate in Follow-ups: 17k–19k positions past the shared prefix, 0.8–0.9 GB at 48 KiB a
+  position, at ~3.4 GB/s ≈ 0.25 s.
+
+Earlier mechanics runs (test lane, not timing):
 - B3a on the pruned 30B (1201-061929-410c): base computed a median 19,220 tokens a switch, cand 1,140; the board's
   md5 equal.
 - The bench on gpt-oss with CPU experts and 3k sessions (1201-060423-7f5f): base switch p50 37.2 s, cand 3.0 s
@@ -109,6 +129,11 @@ Mechanics runs so far (test lane, not timing):
 ## What didn't work
 - My first switch cell (3 sessions, 157-token deltas) wasn't the board's. B3a (4 sessions, +1,110 a switch) is
   what M0 reads, so it is the cell of record and mine became the split.
+- The split didn't run (above): `--cache-ram 6G` needs 6 GiB free beside the model, and the timing job doesn't
+  check that before starting a server. b154's script checks `MemAvailable` first and reports NOT RUN instead.
+- The floor I wrote before ff01 (≈ 2.2 s for B3a's 1,110 tokens, from #271's pp512 at an empty context) was about
+  2× low: at 23k depth those tokens cost 4.4–5.2 s on bella. The same caution holds for a 4090: measure there at
+  depth.
 
 ## Follow-ups
 - (#287 takes this up.) The one-cache restore (`kvio::Rows::load`) allocates and zeroes a 64 MiB pinned buffer per call, then copies
