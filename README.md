@@ -92,9 +92,10 @@ marked. `pp2100` is a ~2,100-token prompt, `tg128` 128 decoded tokens. **Bold** 
 Dense rows: 2026-10-18, main `7f42c02`, llama.cpp `ff5a233` as `llama-bench -ngl 99 -r 1` at its defaults (`-ub 512`),
 ollama 0.40.6. Gemma: #35's run, 10-16. MoE rows: 10-26, llama.cpp `4413a19`, every expert on the GPU; #154 has since
 brought the 30B's decode to 0.95×. † A laptop RTX 5070 Ti, 10-18 (#98), experts on the CPU for both engines, Axon's
-prompt 486 tokens. *Main only:* #271 puts gpt-oss's experts on the GPU. On a 4090 pod (11-30, clean), pinned to bella's
-17 and 14 resident layers, it decoded ×2.87 and ×2.07 and prefilled ×3.2–3.3 and ×2.3 against main's CPU experts on that
-pod, whose older CPU makes that base slow, so the ratios don't carry over to bella
+prompt 486 tokens. *Main only:* #271 puts gpt-oss's experts on the GPU. On a RunPod RTX 4090 (11-30, clean), pinned to
+the 17 and 14 resident layers that 12 GB laptop picks at 8k and 32k context, it decoded ×2.87 and ×2.07 and prefilled
+×3.2–3.3 and ×2.3 against main's CPU experts on the same pod, whose older CPU makes that base slow, so the ratios don't
+carry over to that laptop
 ([log](docs/log/2026-11-14-oss-twin.md#stage-b-timing-at-eea9d92-one-4090-pod-run-11-30-clean)). Method, caveats, every
 known loss: [docs/results.md](docs/results.md#known-losses-and-gaps-as-of-3014eeb).
 

@@ -57,3 +57,7 @@ Axon / llama.cpp`, two rows per model; Gemma 3 4B has one, its tg128 row being u
 "not measured clean yet", which #271's clean 4090 run (11-30) made false, replaced with that run's ratios and why
 they don't carry over to bella; three cuts restored (the one-second start, almost no dependencies, Mistral and
 GGUF / safetensors / FP8 in the models line). The README grows from 140 to 155 lines.
+
+Round 2: the README names no internal hosts (the gpt-oss footnote said "bella" twice; it now says "that 12 GB
+laptop" and "a RunPod RTX 4090"), and CHANGELOG's #271 entry points at the 11-30 clean 4090 run instead of "a clean
+rerun is pending".
