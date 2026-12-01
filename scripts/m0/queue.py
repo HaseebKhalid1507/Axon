@@ -67,7 +67,8 @@ JOB = {
     # are the cells' largest: B2 / B3's RAM, the 30B's working set, bella's whole GPU (--vram 11000, as every cell)
     'startcheck': (1, 75, 8000, 18700, [OSS, G30, G7, G8]),
 }
-BELLA_ORDER = ['B4a', 'B3a', 'B2', 'B3a', 'B2', 'B3a', 'B2', 'B3b', 'B3b', 'B1', 'B1', 'B1', 'B4b', 'B1x', 'B1x', 'B1x']
+# B4b is NOT RUN (read.NOT_RUN, 12-01's start check): the pre-registration runs it "only if it can be placed", and it can't be
+BELLA_ORDER = ['B4a', 'B3a', 'B2', 'B3a', 'B2', 'B3a', 'B2', 'B3b', 'B3b', 'B1', 'B1', 'B1', 'B1x', 'B1x', 'B1x']
 POD_ORDER = ['P1', 'P1', 'P3', 'P3', 'P2', 'P2']
 
 
@@ -722,17 +723,19 @@ def selftest():
                                    placement=['moe: 2 of 24 expert layers resident']),
                               open(os.path.join(d, cell, sub, f'start-{arm}-{tag}-r0.json'), 'w'))
         assert startcheck_verdict(okt, d, 0) == [], startcheck_verdict(okt, d, 0)
-        assert len(read.startcheck_table(d, 0)) == 21 and '--n-cpu-moe 8' in read.startcheck_table(d, 0)[1]
+        assert len(read.startcheck_table(d, 0)) == 19 and '--n-cpu-moe 8' in read.startcheck_table(d, 0)[1]
         json.dump(dict(ok=False, error='llama: no --n-cpu-moe in [4, 6] came up'),
                   open(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'), 'w'))
         assert startcheck_verdict(okt, d, 0) == ['B3b/synaps-oss/llama: failed: llama: no --n-cpu-moe in [4, 6] came up']
+        assert 'B4b' not in BELLA_ORDER and 'B4b' not in read.STARTCHECK and 'B4b' in read.NOT_RUN
         os.remove(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'))
         assert startcheck_verdict(okt, d, 0) == ['B3b/synaps-oss/llama: missing']
         json.dump(dict(ok=True), open(os.path.join(d, 'B3b', 'synaps-oss', 'start-llama-synaps-4x8-r0.json'), 'w'))
-        open(os.path.join(d, 'B4b', 'res.tsv'), 'w').write('B4\tstart\taxon-c0\ttg128\tNA\trc=1\tmd5=x\t-\n')
-        assert startcheck_verdict(okt, d, 0) == ['B4b/axon-c0: axon-c0 tg128: rc=1 NA', 'B4b/llama-ncmoe: missing']
-        os.remove(os.path.join(d, 'B4b', 'res.tsv'))
-        assert len(startcheck_verdict(okt + 'START axon FAILED: engine exited 2\nSTARTCHECK B2 rc 1\n', d, 0)) == 4
+        open(os.path.join(d, 'B4a', 'res.tsv'), 'w').write('B4\tstart\taxon-a8k\ttg128\tNA\trc=2\tmd5=x\t-\n')
+        assert startcheck_verdict(okt, d, 0) == ['B4a/axon-a8k: axon-a8k tg128: rc=2 NA', 'B4a/axon-a32k: missing',
+                                                 'B4a/llama-ncmoe: missing'], startcheck_verdict(okt, d, 0)
+        os.remove(os.path.join(d, 'B4a', 'res.tsv'))
+        assert len(startcheck_verdict(okt + 'START axon FAILED: engine exited 2\nSTARTCHECK B2 rc 1\n', d, 0)) == 5
     finally:
         shutil.rmtree(t)
     # bella's smoke verdict: taint only passes (logged); taint + any other fault, a missing run, a failure line stop it

@@ -241,8 +241,27 @@ def cmd_run(a):
         if os.path.exists(f):
             raise SystemExit(f'STOP: {f} exists (never overwritten)')
         try:
-            t0 = time.time()
-            proc, eng, tokens, cfg = AR.start_engine(e, a, a.kv, port, a.out, a.kv_tokens or a.pool or 0)
+            # llama on a dense model takes release 0.1's board rule (agent_replay cmd_board): its own buffers may not
+            # fit next to Axon's KV budget, so a failed start shrinks the budget x0.85 (to 256 tokens) and retries, at
+            # most 3 starts, said here and recorded (kv_tokens, budget_shrinks). 12-01's start check: B2's llama at
+            # Axon's 178,496-token pool (-c 163840 -np 5) ran out of CUDA memory; B1's board shrank the same start to
+            # -c 131072 -np 4. A MoE's llama keeps its --n-cpu-moe ladder as its only fit rule.
+            budget, shrinks = a.kv_tokens or a.pool or 0, 0
+            can_shrink = AR.arm_of(a, e)['kind'] == 'llama' and not getattr(a, 'llama_ncmoe', None)
+            while True:
+                try:
+                    t0 = time.time()
+                    proc, eng, tokens, cfg = AR.start_engine(e, a, a.kv, port, a.out, budget)
+                    break
+                except RuntimeError as ex:
+                    if not can_shrink or shrinks == 2:
+                        raise
+                    budget, shrinks = int(budget * 0.85) // 256 * 256, shrinks + 1
+                    port += 1
+                    print(f'{e}: start failed ({ex}); retrying with {budget} KV tokens (release 0.1\'s board rule, '
+                          f'shrink {shrinks})', flush=True)
+            if shrinks:
+                cfg += f'; KV budget shrunk {shrinks} x (x0.85) from {a.kv_tokens or a.pool} to {budget} tokens'
             st = round(time.time() - t0, 2)
             if a.start_only:   # the start check: the cell's own start, one short request, no measurement
                 rec = AR.start_check(e, a, eng, tokens, cfg, st, a.out, port, a.kv)

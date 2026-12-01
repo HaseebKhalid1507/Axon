@@ -330,6 +330,7 @@ def t_startcheck(d, b, m):
     env = dict(os.environ, HOME=h, PATH=smi + ':' + os.environ['PATH'], AXON_M0_AXON=b['axon'],
                AXON_M0_LLAMA=os.path.dirname(b['llama-server']), AXON_MODELS=md, FAKE_POOL='65536', FAKE_TG='4000',
                FAKE_LLAMA_NCMOE_MIN='8', AXON_THREADS='2')
+    env.update(FAKE_POOL='180000', FAKE_LLAMA_CTX_MAX='140000')   # Axon's 7B pool > what llama fits: B2's shrink
     for v in ('AXON_M0_TIME_SCALE', 'AXON_KV_PAGES', 'AXON_GPU_EXPERTS', 'AXON_KV', 'AXON_PAGED_KV'):
         env.pop(v, None)
     p = subprocess.run(['bash', bs, 'startcheck', '0'], capture_output=True, text=True, env=env, timeout=900)
@@ -338,7 +339,7 @@ def t_startcheck(d, b, m):
     bad = Q.startcheck_verdict(txt, sd, 0)
     assert p.returncode == 0 and not bad, f'rc {p.returncode}; start check verdict: {bad}\n{txt[-4000:]}'
     tab = [ln for ln in txt.splitlines() if ln.startswith('STARTCHECK ')]
-    assert len(tab) == 21 and all(': ok' in ln for ln in tab), '\n'.join(tab)
+    assert len(tab) == 19 and all(': ok' in ln for ln in tab), '\n'.join(tab)
     for c in ('B3a', 'B3b'):
         ll = [ln for ln in tab if ln.startswith(f'STARTCHECK {c} ') and '/llama:' in ln][0]
         ax = [ln for ln in tab if ln.startswith(f'STARTCHECK {c} ') and '/axon:' in ln][0]
@@ -347,7 +348,11 @@ def t_startcheck(d, b, m):
     assert sw['env'] == {'AXON_GPU_EXPERTS': 'auto'} and '--ctx' in sw['config'] and sw['reply_chunks'] > 0, sw
     cram = json.load(open(os.path.join(sd, 'B2', 'synaps-7b-q8', 'start-axon-cram-synaps-4x8-r0.json')))
     assert '--cache-ram 6G' in cram['config'], cram['config']
-    assert any('llama-ncmoe16' in ln for ln in tab) and any('llama-ncmoe48' in ln for ln in tab), tab
+    assert any('llama-ncmoe16' in ln for ln in tab) and not any(ln.startswith('STARTCHECK B4b') for ln in tab), tab
+    # B2's llama at Axon's pool (179,968 tokens: -c 163840 -np 5) aborts; release 0.1's shrink brings it up at 4 x 32k
+    l2 = json.load(open(os.path.join(sd, 'B2', 'synaps-7b-q8', 'start-llama-synaps-4x8-r0.json')))
+    assert l2['ok'] and l2['kv_tokens'] == 131072 and 'shrunk 1 x' in l2['config'], l2['config']
+    assert 'retrying with 152832 KV tokens' in txt, txt[-3000:]
     assert not glob.glob(os.path.join(sd, '**', 'run-*.json'), recursive=True)   # nothing measured
     # the real cells' guard is on for the start check: the pre-registered pin refuses the fake binary
     p = subprocess.run(['bash', os.path.join(S, 'bella.sh'), 'startcheck', '1'], capture_output=True, text=True,

@@ -84,6 +84,12 @@ for _f in ('--ctx', '--parallel', '--kv', '--port', '-c', '-np', '--max-model-le
 # FAKE_LLAMA_NCMOE_MIN=N (selftest): llama-server on a card where a MoE's experts don't all fit beside its KV. It
 # dies at context creation the way b12387 did on the 4090 (P3 r0/r1, 12-01: 6 GiB of f16 KV after 48 layers' experts)
 # unless --n-cpu-moe >= N.
+# FAKE_LLAMA_CTX_MAX=N (selftest): llama-server whose KV of more than N tokens and its compute buffers don't fit beside
+# the desktop (12-01's start check, B2: -c 163840 -np 5): it aborts on its first request, as b12387 did (SIGABRT, -6).
+if MODE == 'llama' and os.environ.get('FAKE_LLAMA_CTX_MAX') and int(opt('-c', '0')) > int(os.environ['FAKE_LLAMA_CTX_MAX']):
+    FAKE_ABORT = True
+else:
+    FAKE_ABORT = False
 if MODE == 'llama' and os.environ.get('FAKE_LLAMA_NCMOE_MIN') and experts(opt('-m')):   # a dense model has no experts
     if int(opt('--n-cpu-moe', '0')) < int(os.environ['FAKE_LLAMA_NCMOE_MIN']):
         print('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 6144.00 MiB on device 0: cudaMalloc failed: '
@@ -169,6 +175,9 @@ class H(BaseHTTPRequestHandler):
         self.send_json({'error': 'no route'}, 404)
 
     def do_POST(self):
+        if FAKE_ABORT:
+            print('E CUDA error: out of memory', flush=True)
+            os.abort()
         n = int(self.headers.get('Content-Length', 0))
         body = json.loads(self.rfile.read(n) or b'{}')
         if self.path == '/v1/chat/completions':

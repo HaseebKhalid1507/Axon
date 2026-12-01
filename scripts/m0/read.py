@@ -72,10 +72,19 @@ def gen_faults(p):
 # board: start-ARM-KV-rR.json), or the gen cells' configs (gen30b.sh start: res.tsv rows).
 STARTCHECK = {
     'B3a': [('switch-oss', ['axon', 'llama'], 'switch')], 'B3b': [('synaps-oss', ['axon', 'llama'], 'synaps-4x8')],
-    'B4a': ['axon-a8k', 'axon-a32k', 'llama-ncmoe'], 'B4b': ['axon-c0', 'llama-ncmoe'],
+    'B4a': ['axon-a8k', 'axon-a32k', 'llama-ncmoe'],
     'B2': [('synaps-7b-q8', ARMS3, 'synaps-4x8')], 'B1': [('board-7b-q8', ARMS3, 'q8')],
     'B1x': [('board-7b-f16', ARMS3, 'f16'), ('board-q3-8b-q8', ARMS3, 'q8')],
 }
+
+
+# Cells the pre-registration lets go unrun, and why (a dated reason; the board lists them, no rule reads them).
+NOT_RUN = {'B4b': (
+    "RAM (12-01's start check, job 1201-114659-6c63): the pre-registration runs B4b only if it can be placed. Axon "
+    "--gpu-experts 0 on the 30B refuses: 'the CPU experts needs about 18.20 GiB of RAM (its repacked experts 16.70 "
+    "GiB) and only 18.11 GiB is available' (bella's MemAvailable with the owner's session up, as it is at night too); "
+    "an honest claim (>= 19.5 GB anon) is never placed next to it. llama-bench -ncmoe 48 came up (it runs from the "
+    "mmap'd file). Not shrunk, not re-configured: not run")}
 
 
 def startcheck_rows(d, r):
@@ -522,6 +531,8 @@ def to_md(B):
     if vo:
         L += ['', 'Void rounds (harness bugs: not read, not counted; replaced by the next round numbers):', '']
         L += [f'- {v}' for v in vo]
+    L += ['', 'Not run (the pre-registration lets them go unrun; no rule reads them):', '']
+    L += [f'- **{c}: NOT RUN** ({why})' for c, why in NOT_RUN.items()]
     L += ['', f"Recommendation: Track S first: **{rc['track_s']}**. Track U first: **{rc['track_u']}**. Track B: **{rc['track_b']}**."
           + (f" Not read yet: {', '.join(rc['not_read'])}." if rc['not_read'] else '')]
     return '\n'.join(L)
@@ -609,6 +620,7 @@ def selftest():
         assert B['rules']['R4']['verdict'].startswith('FIRES') and B['rules']['R4']['rounds'] == [2, 3], B['rules']['R4']
         assert B['rules']['R4']['llama_ncmoe'] == {2: 8, 3: 9} and sorted(B['cells']['P3']['void']) == [0, 1]
         assert 'Void rounds' in to_md(B) and 'P3 r1: 12-01, job 1201-074935-2f54' in to_md(B)
+        assert '**B4b: NOT RUN** (RAM' in to_md(B)
         # R6: axon 1.5x slower both rounds -> fires; a tainted vllm run makes the round 'taint'
         for r in (0, 1):
             put('P2', r, 'P2', 'axon', 'f16-s1', dict(ttft_turn_p50=0.15, goodput_tok_s=100, errors=0))

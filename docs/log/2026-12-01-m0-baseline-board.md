@@ -39,7 +39,7 @@ moves.
 | **B3a** | bella | **switch**, gpt-oss-20b (below) | axon (`AXON_GPU_EXPERTS=auto`, ctx 32768, one at a time), llama (`-np 4 -c 131072`, `--n-cpu-moe` ladder) | 3 | U2: the price of a session switch alone | **R1** |
 | B3b | bella | synaps-4x8, gpt-oss-20b, capped (send cap 1,200 s, drain 300 s) | same | 2 | U2: the wait behind another reply, what llama-server's slots do; M3a's bar | none |
 | **B4a** | bella | Qwen3-30B-A3B `gen`: tg128, pp512, pp2100 | Axon `--gpu-experts auto` at ctx 8192 and 32768; llama-bench b12387 `-ncmoe` ladder | 3 (interleaved, one job) | the largest model on bella, never run | **R5** |
-| B4b | bella | the same at `--gpu-experts 0` / `-ncmoe 48` (every expert on the CPU) | Axon, llama-bench | 3 | the bandwidth floor. Needs ~21 GB of RAM: runs only if it can be placed | none |
+| B4b | bella | the same at `--gpu-experts 0` / `-ncmoe 48` (every expert on the CPU) | Axon, llama-bench | 3 | the bandwidth floor. Needs ~21 GB of RAM: runs only if it can be placed (12-01: **it can't**; NOT RUN, Stubs 5) | none |
 | **P1** | 4090 | classic and mix (the H100 kit's `sd_client.py`: salted prompts, closed loop, classic = 519-token prompt / 512 out / N = 2C; mix = `prompts-mix-v2.jsonl`), C = 1 / 8 / 16 / 32 | axon (`serve --parallel 32 --ctx 8192`), vllm-awq, sglang-awq (context 8192) | 2 | whether the 13–24 % gap of 10-18 still stands (scope's WP-C0) | **R3** |
 | **P2** | 4090 | agent-32k, speeds 1 and 4 (7B) | axon (default), vllm-awq (prefix caching on), sglang-awq (radix cache), each with **its own** KV pool (reported) | 2 | the agent tier against datacenter engines: never measured | **R6** |
 | **P3** | 4090 | Qwen3-30B-A3B, classic workload, C = 1 / 4 / 8 | axon (`AXON_GPU_EXPERTS=auto`, one at a time), llama-server `-np 8 -c 65536 -ngl 99 -fa on` | 2 | the MoE serving gap, and M3a's bar | **R4** |
@@ -229,7 +229,7 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
   - bella: B4a → B3a r0 → B2 r0 → B3a r1 → B2 r1 → B3a r2 → B2 r2 → B3b r0–r1 → B1 r0–r2 → B4b → B1x r0–r2,
     then the taint replacements in the same cell order. Rounds interleave across cells, so no cell has all its
     rounds in one desktop / thermal state. (Pre-run clarification: B3a and B3b are separate jobs, so a job ends
-    sooner and fits the owner window.)
+    sooner and fits the owner window.) (12-01, during the run: B4b leaves the order, NOT RUN; see Stubs 5.)
   - One job per cell round (`scripts/m0/queue.py`; release 0.1's queue). A job with rc ≠ 0 (a STOP, its bound, an
     OOM) stops its lane: nothing is retried blind.
   - Pod booking: the driver books the pod itself, `axon-pods up 4090 --hours 5 --disk 90` with the four GGUFs at
@@ -252,7 +252,8 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
    cells will start, on its real model, through the cell's own line in bella.sh (`cell()`, the same case branch
    the real cell runs). That covers:
    - B3a / B3b: gpt-oss-20b, Axon `AXON_GPU_EXPERTS=auto` and llama with its `--n-cpu-moe` ladder;
-   - B4a / B4b: the 30B, through gen30b.sh's own llama-bench ladder, warm-up and each Axon config's tg128;
+   - B4a (B4b until 12-01's first run; see below): the 30B, through gen30b.sh's own llama-bench ladder, warm-up and
+     each Axon config's tg128;
    - B2, B1, B1x: the 7B q8 and f16 and Qwen3-8B q8 arms, axon-cram included, and each cell's Axon probe.
 
    Each engine starts in `start_engine`, the same function and the same arguments as in the cell (`--start-only`
@@ -260,8 +261,31 @@ From `agent_replay.py`'s runner (`_run_cell`; the 10-27 client) and `class_summa
    request must answer. The job records which llama rung came up, Axon's expert placement (its `moe:` line), the KV
    size and the GPU memory in use, then stops the engine. Engines run one at a time. Claims: `--vram 11000`,
    `--ram 8000`, `--ws 18700`. Nothing is measured: no run file, no rule reads it.
-   - **Pass:** every arm (21) is up and the log has no failure line. Any arm that doesn't come up stops the lane
-     before a B cell. The harness is then fixed, and the fixed harness gets a new smoke and a new start check.
+   - **Pass:** every arm is up and the log has no failure line. Any arm that doesn't come up stops the lane before
+     a B cell. The harness is then fixed, and the fixed harness gets a new smoke and a new start check.
+   - **First run, 12-01 11:51–11:58, job 1201-114659-6c63 (harness a621027).** 19 of 21 arms came up:
+     - gpt-oss-20b: Axon `auto` put 14 of 24 expert layers on the GPU (5.55 GiB); llama came up at `--n-cpu-moe
+       14` in B3a and B3b.
+     - The 30B: llama-bench came up at `-ncmoe 24`; Axon a8k put 23 of 48 expert layers on the GPU, a32k 15 of 48.
+     - Every 7B / 8B arm came up.
+
+     Two did not. Both were decided before any B cell ran:
+     - **B2's llama.** Axon's 7B q8 pool was 178,496 tokens, so llama got `-c 163840 -np 5`. It ran out of CUDA
+       memory on its first request (compute buffers on about 5 GB of q8 KV, beside the desktop). B1's board hit the
+       same start in the same job, and release 0.1's board rule ("llama-server's own buffers may not fit next to
+       Axon's KV budget: shrink it, say so": ×0.85 to 256 tokens, at most 3 starts) brought it up at `-c 131072 -np
+       4`. cells.py, which B2 uses, had never been given that rule. **Clarification:** B2's llama takes the same rule
+       as B1's. It applies to a dense model's llama only; a MoE keeps its `--n-cpu-moe` ladder as its only fit rule.
+       The budget it ran at is recorded in each run's config and `kv_tokens`. The evictors stay sized for Axon's
+       pool, so llama's smaller pool evicts at least as readily, and R2's eviction check still holds.
+     - **B4b: NOT RUN (RAM).** Its row says it "runs only if it can be placed". Axon `--gpu-experts 0` on the 30B
+       refused: "the CPU experts needs about 18.20 GiB of RAM (its repacked experts 16.70 GiB) and only 18.11 GiB
+       is available". That is bella's MemAvailable with the owner's session up, and the session stays up at night
+       too. An honest claim (≥ 19.5 GB of anonymous RAM) is never placed next to it. B4b feeds no rule, so it is
+       not run: not shrunk to fewer CPU experts, not re-paired. It leaves the lane and the start check (`read.py
+       NOT_RUN`), and the board records it. llama-bench `-ncmoe 48` came up; it runs from the mmap'd file, while
+       Axon's all-CPU path holds a repacked copy. That footprint difference is the finding.
+     - Each fix gets a new smoke and a new start check on the fixed harness before any B cell.
 
 ## Results
 

@@ -9,7 +9,7 @@
 #   B4a R   Qwen3-30B-A3B gen at --gpu-experts auto (ctx 8k, 32k) + llama-bench's -ncmoe ladder (gen30b.sh)
 #   B4b R   the same with every expert on the CPU (--gpu-experts 0, -ncmoe 48)
 #   smoke 0 every cell above at smoke size: qwen2.5-0.5B (dense) and the Pruned-2B qwen3moe (MoE), real engines
-#   startcheck R  every engine arm of B3a, B3b, B4a, B4b, B2, B1, B1x on its real model, through the cell's own lines
+#   startcheck R  every engine arm of B3a, B3b, B4a, B2, B1, B1x on its real model, through the cell's own lines
 #           below (cell(), ST=1): each engine starts once with the cell's command line, answers one short request,
 #           its placement (Axon's experts, llama's --n-cpu-moe rung) is recorded, and it stops (12-01: P3's lesson,
 #           a stand-in model can't catch a fit failure). A normal job; outputs results-startcheck/startcheck/rR/CELL/
@@ -102,7 +102,8 @@ esac
 case $CELL in
   startcheck)
        ST=1; GR=start; base=$OUT
-       for c in B3a B3b B4a B4b B2 B1 B1x; do   # one engine at a time; a cell that fails doesn't stop the others
+       # B4b is NOT RUN (read.py NOT_RUN: Axon's all-CPU experts don't fit bella's RAM next to the owner's session)
+       for c in B3a B3b B4a B2 B1 B1x; do   # one engine at a time; a cell that fails doesn't stop the others
          echo "== start check $c"
          ( OUT=$base/$c; mkdir -p "$OUT"; cell "$c" ) || echo "STARTCHECK $c rc $?"
        done
