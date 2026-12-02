@@ -28,10 +28,12 @@
 use crate::cuda::qwen2::experts::{self, GpuExperts, ResBufs, Resident};
 use crate::cuda::qwen2::mla::MlaBufs;
 use crate::cuda::qwen2::moe::{MoeBufs, MoeKind};
+use crate::cuda::qwen2::pages::{self, PAGE};
+use crate::cuda::qwen2::slots::CudaPool;
 use crate::cuda::qwen2::{CacheKv, CudaCache, CudaQwen2, Head};
 use crate::cuda::{Gpu, Module};
 use crate::gguf::Model;
-use crate::lm::Lm;
+use crate::lm::{BatchLm, Lm, PoolPages, RowOut, SeqRow, StepError};
 use crate::model::{MoeRoute, Qwen2};
 
 pub(crate) struct MoeQwen3<'m, 'g> {
@@ -58,9 +60,30 @@ pub(crate) struct MoeQwen3<'m, 'g> {
 
 /// The GPU cache and the experts' exchange scratch.
 pub(crate) struct MoeCache<'g> {
-    /// Before `c`: its graphs hold the cache's addresses.
+    /// Before `c`: its graphs hold the cache's addresses. A pool's slot
+    /// view (`BatchLm::slot_cache`) holds a one-token scratch here: its
+    /// decode steps and their graphs, as a plain cache's.
     s: Scratch<'g>,
+    /// A slot view's batched passes (prefill, verify) run on its pool's
+    /// scratch, lent here (`BatchLm::lend_scratch`); None otherwise. Never
+    /// a decode step's: the pool's scratch holds no decode graphs (they
+    /// hold the cache's addresses, guarded only by its `graph_gen`).
+    lent: Option<Scratch<'g>>,
     c: CudaCache<'g>,
+}
+
+/// A slot pool of a MoE model (qwen3moe, gpt-oss; `BatchLm`): the GPU
+/// half's pool (pages, table, batch scratch, step graphs) and the experts'
+/// exchange scratch for its passes of up to `p.pass_max()` tokens. Paged
+/// only. Its KV is the GPU half's ordinary K/V rows, so paging, sharing
+/// and the RAM tier's page copies are the GPU half's calls on `p`. A step
+/// is the dense pool's (`Place::Rows`) with the MoE layers' FFN hooked in
+/// (`moe_pool_step`), so every row's bits are its sequence's alone.
+pub struct MoePool<'g> {
+    /// First: its step graphs go before `s`'s buffers, which they hold.
+    pub(crate) p: CudaPool<'g>,
+    /// None while lent to a slot view (`lend_scratch`).
+    s: Option<Scratch<'g>>,
 }
 
 /// A cache's scratch, by `MoeKind`: deepseek2's MLA layers have their own.
@@ -401,11 +424,23 @@ impl<'g> MoeQwen3<'_, 'g> {
 
     /// Every pass, by kind: the one dispatch. Steps return nothing.
     fn run(&self, c: &mut MoeCache<'g>, p: Pass) -> (Vec<u32>, Vec<f32>) {
+        self.try_run(c, p).unwrap_or_else(|e| Self::die(e))
+    }
+
+    /// `run`, its error returned (a slot view's batched pass without the
+    /// pool's scratch: `lend_scratch` first).
+    fn try_run(&self, c: &mut MoeCache<'g>, p: Pass) -> Result<(Vec<u32>, Vec<f32>), String> {
         let mut ex =
             |l: usize, h: &[f32], i: &[i32], w: &[f32], y: &mut [f32]| self.experts(l, h, i, w, y);
         let g = &self.gpu;
         let none = |r: Result<(), String>| r.map(|_| (Vec::new(), Vec::new()));
-        match (&self.kind, &mut c.s, p) {
+        // A slot view's batched passes on its pool's scratch, lent; decode
+        // steps always on the cache's own (its graphs).
+        let s = match (&p, c.lent.as_mut()) {
+            (Pass::Tokens(..), Some(l)) => l,
+            _ => &mut c.s,
+        };
+        match (&self.kind, s, p) {
             (MoeKind::Mla(xf), Scratch::Mla(xb, rb), Pass::Step(t, pos)) => {
                 let res = self.res.as_ref().zip(rb.as_ref());
                 none(g.mla_step(xf, &mut c.c, xb, t, pos, &mut ex, res))
@@ -424,7 +459,6 @@ impl<'g> MoeQwen3<'_, 'g> {
             }
             _ => unreachable!("a cache of another kind"),
         }
-        .unwrap_or_else(|e| Self::die(e))
     }
 
     fn step(&self, token: u32, pos: usize, c: &mut MoeCache<'g>) {
@@ -508,7 +542,7 @@ impl<'g> Lm for MoeQwen3<'_, 'g> {
                 .and_then(|b| Ok(Scratch::Moe(b, rb()?))),
         }
         .unwrap_or_else(|e| Self::die(e));
-        MoeCache { s, c }
+        MoeCache { s, lent: None, c }
     }
 
     fn forward(&self, token: u32, pos: usize, c: &mut MoeCache<'g>) -> Vec<f32> {
@@ -593,6 +627,267 @@ impl<'g> crate::kvsave::KvIo for MoeQwen3<'_, 'g> {
         self.gpu.kv_dims()
     }
 }
+
+impl<'g> MoeQwen3<'_, 'g> {
+    /// Whether this model has a slot pool: qwen3moe and gpt-oss (their
+    /// attention is the dense model's, which runs any rows of any
+    /// sequences); deepseek2's MLA layers have no paged or multi-sequence
+    /// pass yet.
+    pub(crate) fn poolable(&self) -> Result<(), String> {
+        match self.kind {
+            MoeKind::Mla(_) => Err("deepseek2: no slot pool yet (MLA has no paged or \
+                 multi-sequence pass): M9b"
+                .into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Scratch for passes of up to `max` tokens of a qwen3moe / gpt-oss
+    /// cache or pool: the exchange buffers and, with resident layers, their
+    /// experts' (`new_cache`'s, in its order).
+    fn moe_scratch(&self, max: usize) -> Result<Scratch<'g>, String> {
+        let mb = self.gpu.moe_bufs(max)?;
+        let rb = match self.res.as_ref().and_then(|r| r.dims()) {
+            Some((dim, ffn, k)) => Some(ResBufs::new(self.dev, max, dim, ffn, k)?),
+            None => None,
+        };
+        Ok(Scratch::Moe(mb, rb))
+    }
+
+    /// A paged pool of `pages` pages for `slots` sequences of up to `ctx`
+    /// positions each (`shuffle`: pages handed out in a seeded random
+    /// order), with the experts' scratch for its passes.
+    pub(crate) fn new_pool_with(
+        &self,
+        slots: usize,
+        ctx: usize,
+        pages: usize,
+        shuffle: Option<u64>,
+    ) -> Result<MoePool<'g>, String> {
+        self.poolable()?;
+        let p = self.gpu.pool_with(slots, ctx, Some(pages), shuffle)?;
+        let s = self.moe_scratch(p.pass_max())?;
+        Ok(MoePool { p, s: Some(s) })
+    }
+
+    /// The pool's scratch (exchange buffers, resident experts' buffers), or
+    /// why not: lent to a slot view.
+    fn pool_scratch<'a>(
+        &'a self,
+        pool: &'a mut MoePool<'g>,
+        what: &str,
+    ) -> Result<
+        (
+            &'a mut CudaPool<'g>,
+            &'a mut MoeBufs<'g>,
+            crate::cuda::qwen2::mla::Res<'a, 'g>,
+        ),
+        String,
+    > {
+        match pool.s.as_mut() {
+            Some(Scratch::Moe(mb, rb)) => {
+                let res = self.res.as_ref().zip(rb.as_ref());
+                Ok((&mut pool.p, mb, res))
+            }
+            Some(Scratch::Mla(..)) => unreachable!("an MLA pool"),
+            None => Err(format!(
+                "{what}: the pool's scratch is lent (`return_scratch` first)"
+            )),
+        }
+    }
+}
+
+/// `axon serve`'s continuous batching for qwen3moe and gpt-oss
+/// (specs/m3a-moe-pool-design.md): the GPU half's paged pool, its feeds and
+/// steps the batched pass with the MoE layers' FFN hooked in, at any
+/// placement of the experts (all on the CPU, all resident, mixed). Every
+/// row's KV, logits, picks and candidates are its sequence's alone (the
+/// `Lm` calls: `feed_batch`, `forward_argmax`, `forward_cands`), whatever
+/// else is in the step and wherever the experts are. deepseek2: an Err
+/// (`poolable`).
+impl<'g> BatchLm for MoeQwen3<'_, 'g> {
+    type Pool = MoePool<'g>;
+
+    /// Paged only (AXON_PAGED_KV=0 is an Err): a page for every position
+    /// of every slot.
+    fn new_pool(&self, slots: usize, ctx: usize) -> Result<MoePool<'g>, String> {
+        self.poolable()?;
+        if !pages::paged_env() {
+            return Err(
+                "a mixture-of-experts model's slot pool is paged only (AXON_PAGED_KV=0)".into(),
+            );
+        }
+        let pages = slots.saturating_mul(ctx.div_ceil(PAGE));
+        self.new_pool_with(slots, ctx, pages, pages::shuffle_env())
+    }
+
+    fn new_pool_paged(
+        &self,
+        slots: usize,
+        ctx: usize,
+        pages: usize,
+    ) -> Result<MoePool<'g>, String> {
+        self.new_pool_with(slots, ctx, pages, pages::shuffle_env())
+    }
+
+    fn feed_slot(
+        &self,
+        pool: &mut MoePool<'g>,
+        slot: usize,
+        tokens: &[u32],
+        start: usize,
+    ) -> Result<(), String> {
+        let (p, mb, res) = self.pool_scratch(pool, "feed_slot")?;
+        let mut ex =
+            |l: usize, h: &[f32], i: &[i32], w: &[f32], y: &mut [f32]| self.experts(l, h, i, w, y);
+        (self.gpu).moe_pool_feed(&self.kind, p, mb, slot, tokens, start, &mut ex, res)
+    }
+
+    fn step(&self, pool: &mut MoePool<'g>, rows: &[SeqRow]) -> Result<Vec<RowOut>, StepError> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (p, mb, res) = self.pool_scratch(pool, "step").map_err(StepError::Input)?;
+        let mut ex =
+            |l: usize, h: &[f32], i: &[i32], w: &[f32], y: &mut [f32]| self.experts(l, h, i, w, y);
+        (self.gpu).moe_pool_step(&self.kind, p, mb, rows, &mut ex, res)
+    }
+
+    /// The slot's view (`slot_view_bare`: no batch scratch of its own) and
+    /// a one-token scratch for its decode steps; its batched passes need
+    /// the pool's (`lend_scratch`).
+    fn slot_cache(&self, pool: &MoePool<'g>, slot: usize) -> Result<MoeCache<'g>, String> {
+        let c = self.gpu.slot_view_bare(&pool.p, slot)?;
+        let s = self.moe_scratch(1)?;
+        Ok(MoeCache { s, lent: None, c })
+    }
+
+    /// `retarget_view`: the view's captured steps go (`drop_graphs` bumps
+    /// its `graph_gen`, so its scratch's decode graphs go too).
+    fn move_slot_cache(
+        &self,
+        pool: &MoePool<'g>,
+        cache: &mut MoeCache<'g>,
+        slot: usize,
+    ) -> Result<(), String> {
+        self.gpu.retarget_view(&pool.p, &mut cache.c, slot)
+    }
+
+    fn adopt(
+        &self,
+        pool: &mut MoePool<'g>,
+        slot: usize,
+        cache: &MoeCache<'g>,
+        n: usize,
+    ) -> Result<(), String> {
+        self.gpu
+            .adopt_cache(&mut pool.p, slot, &cache.c, n)
+            .map(|_| ())
+    }
+
+    fn pass_max(&self, pool: &MoePool<'g>) -> usize {
+        pool.p.pass_max()
+    }
+
+    fn reserve(&self, pool: &mut MoePool<'g>, slot: usize, hi: usize) -> Result<usize, String> {
+        self.gpu.reserve(&mut pool.p, slot, hi)
+    }
+
+    fn release(&self, pool: &mut MoePool<'g>, slot: usize, lo: usize) -> Result<(), String> {
+        self.gpu.release(&mut pool.p, slot, lo)
+    }
+
+    fn pages(&self, pool: &MoePool<'g>) -> Option<PoolPages> {
+        pool.p.page_info()
+    }
+
+    fn slot_pages(&self, pool: &MoePool<'g>, slot: usize) -> Vec<u32> {
+        pool.p.slot_pages(slot)
+    }
+
+    fn map_pages(&self, pool: &mut MoePool<'g>, slot: usize, pages: &[u32]) -> Result<(), String> {
+        self.gpu.map_pages(&mut pool.p, slot, pages)
+    }
+
+    fn replace_pages(
+        &self,
+        pool: &mut MoePool<'g>,
+        slot: usize,
+        swaps: &[(usize, u32)],
+    ) -> Result<(), String> {
+        self.gpu.replace_pages(&mut pool.p, slot, swaps)
+    }
+
+    fn pin_page(&self, pool: &mut MoePool<'g>, page: u32) -> Result<(), String> {
+        self.gpu.pin_page(&mut pool.p, page)
+    }
+
+    fn unpin_page(&self, pool: &mut MoePool<'g>, page: u32) -> Result<(), String> {
+        self.gpu.unpin_page(&mut pool.p, page)
+    }
+
+    #[cfg(debug_assertions)]
+    fn same_page_bytes(&self, pool: &MoePool<'g>, a: u32, b: u32) -> Result<bool, String> {
+        self.gpu.same_page_bytes(&pool.p, a, b)
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    fn page_state(&self, pool: &MoePool<'g>, page: u32) -> Option<(u32, bool)> {
+        pool.p.page_state(page)
+    }
+
+    fn busy_pages(&self, pool: &MoePool<'g>, busy: &[bool], mine: &[u32]) -> Option<usize> {
+        pool.p.busy_pages(busy, mine)
+    }
+
+    fn excl_pages(&self, pool: &MoePool<'g>, slot: usize) -> Option<usize> {
+        pool.p.excl_pages(slot)
+    }
+
+    #[cfg(debug_assertions)]
+    fn assert_writable(&self, pool: &MoePool<'g>, slot: usize, lo: usize, hi: usize) {
+        pool.p.assert_writable(slot, lo, hi)
+    }
+
+    #[cfg(debug_assertions)]
+    fn check_pages(&self, pool: &MoePool<'g>) {
+        pool.p.check_pages()
+    }
+
+    /// The GPU half's batch scratch and the experts' (both the pool's, moved
+    /// together: the pool's step graphs hold their addresses, which don't
+    /// move) to `cache`, the pool's slot view.
+    fn lend_scratch(&self, pool: &mut MoePool<'g>, cache: &mut MoeCache<'g>) -> Result<(), String> {
+        if cache.lent.is_some() {
+            return Ok(());
+        }
+        if pool.s.is_none() {
+            return Err("lend_scratch: the pool's scratch is lent".into());
+        }
+        self.gpu.lend_scratch(&mut pool.p, &mut cache.c)?;
+        cache.lent = pool.s.take();
+        Ok(())
+    }
+
+    fn return_scratch(
+        &self,
+        pool: &mut MoePool<'g>,
+        cache: &mut MoeCache<'g>,
+    ) -> Result<(), String> {
+        if pool.s.is_some() {
+            return Ok(());
+        }
+        if cache.lent.is_none() {
+            return Err("return_scratch: the view holds no scratch".into());
+        }
+        self.gpu.return_scratch(&mut pool.p, &mut cache.c)?;
+        pool.s = cache.lent.take();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pool_tests;
 
 #[cfg(test)]
 mod ds2_tests;

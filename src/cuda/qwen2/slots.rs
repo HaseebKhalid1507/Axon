@@ -33,7 +33,7 @@
 //! use (its inputs copied in before it runs), as the decode step's is, so
 //! a step costs one launch (AXON_CUDA_GRAPHS=0: kernel by kernel).
 
-use super::batch::{BatchIn, HEAD_SUB, Place, RowAt, passes};
+use super::batch::{BatchIn, HEAD_SUB, MoeHook, Place, RowAt, passes};
 use super::pages::{self, NoPages, PAGE, PageMap};
 use super::*;
 use crate::lm::{BatchLm, PoolPages, RowHead, RowOut, SeqRow, StepError};
@@ -343,6 +343,20 @@ impl<'g> CudaQwen2<'g> {
         tokens: &[u32],
         start: usize,
     ) -> Result<(), String> {
+        self.feed_slot_hooked(p, slot, tokens, start, None)
+    }
+
+    /// `feed_slot`, a mixture-of-experts layer's FFN by `moe`
+    /// (`pass_hooked`'s hook: `moe_pool_feed`, with the MoE pool's scratch
+    /// for passes of up to `pass_max` tokens).
+    pub(super) fn feed_slot_hooked(
+        &self,
+        p: &mut CudaPool<'g>,
+        slot: usize,
+        tokens: &[u32],
+        start: usize,
+        mut moe: Option<&mut MoeHook>,
+    ) -> Result<(), String> {
         if slot >= p.slots || start + tokens.len() > p.ctx {
             return Err(format!(
                 "feed_slot: slot {slot} positions {start}..{} (pool {} x {})",
@@ -379,7 +393,9 @@ impl<'g> CudaQwen2<'g> {
                 start: start + r.start,
                 base,
             };
-            self.pass_at(&mut p.c, input, place, Head::No, None, 0, &mut |_| Ok(()))?;
+            let on = &mut |_: &'static str| Ok(());
+            let moe = moe.as_deref_mut();
+            self.pass_hooked(&mut p.c, input, place, Head::No, None, 0, on, moe)?;
         }
         self.gpu.sync()
     }
@@ -389,6 +405,21 @@ impl<'g> CudaQwen2<'g> {
         &self,
         p: &mut CudaPool<'g>,
         rows: &[SeqRow],
+    ) -> Result<Vec<RowOut>, StepError> {
+        self.step_rows_hooked(p, rows, None, true)
+    }
+
+    /// `step_rows`, a mixture-of-experts layer's FFN by `moe` (`moe_pool_step`).
+    /// `capture`: the step may run as a captured graph (`step_checked`): the
+    /// hook only enqueues (every MoE layer resident, no profile); a host
+    /// round trip waits on the stream, so a step with one runs kernel by
+    /// kernel (the same kernels in the same order either way: the same bits).
+    pub(super) fn step_rows_hooked(
+        &self,
+        p: &mut CudaPool<'g>,
+        rows: &[SeqRow],
+        moe: Option<&mut MoeHook>,
+        capture: bool,
     ) -> Result<Vec<RowOut>, StepError> {
         let nb = rows.len();
         if nb == 0 {
@@ -445,7 +476,8 @@ impl<'g> CudaQwen2<'g> {
                 }
             }
         }
-        self.step_checked(p, rows).map_err(StepError::Device)
+        self.step_checked(p, rows, moe, capture)
+            .map_err(StepError::Device)
     }
 
     /// Pages for slot `slot`'s positions 0..hi: Ok(0) once it holds them
@@ -675,8 +707,14 @@ impl<'g> CudaQwen2<'g> {
         out.read()
     }
 
-    /// `step_rows` after its checks.
-    fn step_checked(&self, p: &mut CudaPool<'g>, rows: &[SeqRow]) -> Result<Vec<RowOut>, String> {
+    /// `step_rows_hooked` after its checks.
+    fn step_checked(
+        &self,
+        p: &mut CudaPool<'g>,
+        rows: &[SeqRow],
+        mut moe: Option<&mut MoeHook>,
+        capture: bool,
+    ) -> Result<Vec<RowOut>, String> {
         let nb = rows.len();
         // Greedy rows first, then the ones sampled on the device, then
         // those selected on the host (the order changes no row's bits).
@@ -726,7 +764,7 @@ impl<'g> CudaQwen2<'g> {
         // The kernels: the step's graph (made on its first use).
         let c = &mut p.c;
         let mut pass = || {
-            self.pass_at(
+            self.pass_hooked(
                 c,
                 BatchIn::Loaded(nb),
                 Place::Rows,
@@ -734,9 +772,10 @@ impl<'g> CudaQwen2<'g> {
                 Some((ng, ns)),
                 0,
                 &mut |_| Ok(()),
+                moe.as_deref_mut(),
             )
         };
-        if self.graphs {
+        if self.graphs && capture {
             let key = (nb, ng, ns);
             p.steps += 1;
             if !p.graphs.contains_key(&key) {
@@ -1359,6 +1398,13 @@ impl CudaPool<'_> {
     /// PLAN_BATCH when the bigger passes don't fit; `feed_slot` splits by it).
     pub fn pass_max(&self) -> usize {
         self.pass_max
+    }
+
+    /// Captured steps held (tests: a MoE pool's steps are captured only
+    /// when every MoE layer is resident and nothing is profiled).
+    #[cfg(test)]
+    pub(crate) fn graphs_held(&self) -> usize {
+        self.graphs.len()
     }
 }
 
