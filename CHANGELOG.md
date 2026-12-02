@@ -6,6 +6,15 @@ measurements behind them.
 
 ## Unreleased
 
+### Slot pool: a failed page-table write changes nothing, a wrapped page is refused (#289)
+- A slot pool's `reserve`, `release` and `map_pages` write the device page table first and change the host page map
+  only once that write succeeded. Before, a failed write (an error returned) left the host map already changed and
+  the device table not: a later step could free or hand out a page the device table still named. A test injects the
+  failure (`table_write_failure_leaves_the_pool`).
+- `pool_page_io` (the RAM tier's page copies) checks its page with checked arithmetic. Before, on a plain pool in a
+  release build, a page near `usize::MAX` passed the range check and copied into the previous slot's last page; a
+  debug build panicked. No serving path passes such a page; the bytes of every normal run are unchanged.
+
 ### A slot pool for qwen3moe and gpt-oss, the backend half (M3a PR A)
 - **No user-facing change yet**: `axon serve` still runs a mixture-of-experts model one request at a time, and an
   explicit `--parallel N` (N > 1) on one is still refused before its experts are placed. The serve wiring is the
