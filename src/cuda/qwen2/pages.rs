@@ -116,21 +116,39 @@ impl PageMap {
             });
         }
         for _ in 0..n {
-            let i = match self.rng.as_mut() {
-                None => self.free.len() - 1,
-                Some(s) => {
-                    *s ^= *s << 13;
-                    *s ^= *s >> 7;
-                    *s ^= *s << 17;
-                    (*s % self.free.len() as u64) as usize
-                }
-            };
-            let p = self.free.swap_remove(i);
+            let p = pop(&mut self.free, &mut self.rng);
             debug_assert!(self.refs[p as usize] == 0 && !self.pinned[p as usize]);
             self.refs[p as usize] = 1;
             self.pages[slot].push(p);
         }
         Ok(have..want)
+    }
+
+    /// The pages `ensure(slot, hi)` would take now, in order (none: the
+    /// slot holds them), or how many are short; nothing is taken. The pool
+    /// writes a slot's new table entries before it takes their pages, so a
+    /// failed write leaves this map as it was (#289; the device table's
+    /// side: `CudaQwen2::reserve`). O(pages taken), plus a copy of the free
+    /// list when shuffled (a test layout) and it takes any.
+    pub fn plan(&self, slot: usize, hi: usize) -> Result<Vec<u32>, NoPages> {
+        let want = Self::need(hi);
+        assert!(want <= self.cap, "{hi} positions: past the slot's cap");
+        let n = want.saturating_sub(self.pages[slot].len());
+        if n > self.free.len() {
+            return Err(NoPages {
+                short: n - self.free.len(),
+            });
+        }
+        if n == 0 {
+            return Ok(Vec::new());
+        }
+        // `ensure`'s pops on a copy: LIFO pops only the last n.
+        let mut rng = self.rng;
+        let mut free = match rng {
+            None => self.free[self.free.len() - n..].to_vec(),
+            Some(_) => self.free.clone(),
+        };
+        Ok((0..n).map(|_| pop(&mut free, &mut rng)).collect())
     }
 
     /// Slot `slot` keeps the pages of positions 0..lo; the rest retire
@@ -351,6 +369,21 @@ impl PageMap {
     }
 }
 
+/// One free page off `free` (not empty): the last one (LIFO), or
+/// (shuffled) a seeded random one, `rng` stepped.
+fn pop(free: &mut Vec<u32>, rng: &mut Option<u64>) -> u32 {
+    let i = match rng.as_mut() {
+        None => free.len() - 1,
+        Some(s) => {
+            *s ^= *s << 13;
+            *s ^= *s >> 7;
+            *s ^= *s << 17;
+            (*s % free.len() as u64) as usize
+        }
+    };
+    free.swap_remove(i)
+}
+
 /// AXON_PAGE_SHUFFLE=seed (tests: scattered pages for free): the seed.
 pub fn shuffle_env() -> Option<u64> {
     let v = std::env::var("AXON_PAGE_SHUFFLE").ok()?;
@@ -397,13 +430,18 @@ mod tests {
                     0 | 1 => {
                         let hi = (len[slot] + rnd(3 * PAGE)).min(cap * PAGE);
                         let before = (m.pages(slot).to_vec(), m.free.len());
+                        // `plan` takes nothing and names `ensure`'s pages.
+                        let plan = m.plan(slot, hi);
+                        assert_eq!((m.pages(slot).to_vec(), m.free.len()), before);
                         match m.ensure(slot, hi) {
                             Ok(r) => {
+                                assert_eq!(Ok(&m.pages(slot)[r.clone()]), plan.as_deref());
                                 assert_eq!(r.end, m.pages(slot).len());
                                 assert!(m.pages(slot).len() >= PageMap::need(hi));
                                 len[slot] = len[slot].max(hi);
                             }
                             Err(NoPages { short }) => {
+                                assert_eq!(plan, Err(NoPages { short }));
                                 assert!(short > 0);
                                 assert_eq!((m.pages(slot).to_vec(), m.free.len()), before);
                             }
