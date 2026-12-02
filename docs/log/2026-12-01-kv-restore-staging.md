@@ -98,8 +98,14 @@ PR comment 7329602418. It verified shady's fixes in the code and found two SHOUL
     dropped with a copy enqueued while both fail is retired. Then `Gpu::drop` runs with the wait still failing,
     and the half must not be freed (the test frees it after, through a second `Gpu` holding the primary context).
     With the wait back, the same sequence must free it.
-  - Mutation check: job 1201-184951-f3f0 runs the test on a scratch tree with 2109dcb's `free_stage` (it must fail
+  - Mutation check: job 1201-184951-f3f0 ran the test on a scratch tree with 2109dcb's `free_stage` (it must fail
     at "the half is leaked, not freed"), and the staging tests on the release and debug binaries.
+    - f3f0 said FENCE FAIL because of a harness bug, not the code. On both 055cfdc builds the new test passed
+      ("test result: ok. 3 passed"), and the mutant failed at the leak assert, as it must. The test's own leak
+      warning printed between "test ...staging_freed_only_after_a_fence ..." and "ok", so `fence.sh`'s same-line
+      grep for "... ok" missed the pass.
+    - Harness fix: `fence.sh` now runs the new test alone (`--exact`) and passes it on rc 0 plus "test result: ok. 1
+      passed". It still requires rc 0 from the staging tests. Re-run once as job 1201-194454-e62d, same binaries.
 - **SHOULD 2, not here: cleanup results discarded.** In `stage_half`'s growth and its event-creation rollback,
   `cuEventDestroy_v2` and `cuMemFreeHost` results are dropped after the `StageMem` is gone. Moved to #286, with the
   same pattern in `HostBuf`'s drop (on main before this PR: it frees after a stream wait whose result it ignores).
