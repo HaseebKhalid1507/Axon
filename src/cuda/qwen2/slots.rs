@@ -560,6 +560,22 @@ impl<'g> CudaQwen2<'g> {
     /// (its new table entries copied to the device, ordered before any
     /// later work), or the pages short (nothing taken). A plain pool holds
     /// every slot's ctx rows: Ok(0).
+    ///
+    /// A failed page-table write (#289). `reserve`, `release` and
+    /// `map_pages` write the device table before the host page map
+    /// changes. Their Err leaves the host map as it was; the device table
+    /// is as it was if the copy was refused, but already holds the op's
+    /// new entries if the copy was enqueued and only the sync after it
+    /// failed (in practice a sticky context error). A `reserve`'s or
+    /// `map_pages`' new entries are past the slot's held pages, where no
+    /// kernel reads or writes. A `release`'s are the sink, under positions
+    /// the slot still holds: its next step would read the sink for them and
+    /// write its new KV there (memory-safe, wrong bits). So:
+    /// - retry the same op to make the two agree (`PageMap::plan` names the
+    ///   same pages if nothing else ran; any later `reserve` or `map_pages`
+    ///   that succeeds rewrites the entries past the held pages);
+    /// - don't step a slot after a failed `release` until a `release` of it
+    ///   succeeds.
     pub(crate) fn reserve(
         &self,
         p: &mut CudaPool<'g>,
@@ -581,8 +597,8 @@ impl<'g> CudaQwen2<'g> {
             m.flush();
         }
         // The new entries are written first, then their pages taken: a
-        // failed write (an Err) leaves the map as it was, the mirror of the
-        // device table that still has the old entries (#289).
+        // failed write (an Err) leaves the host map as it was. The device
+        // table may hold the new entries already (see above: retry).
         let new = match m.plan(slot, hi) {
             Ok(new) => new,
             Err(NoPages { short }) => return Ok(short),
@@ -620,8 +636,10 @@ impl<'g> CudaQwen2<'g> {
         let tab = p.c.tab.as_ref().expect("a paged pool's table");
         let sink = vec![m.total() as u32; had - keep];
         // Synchronous: the step in flight is done too, so the pages are free.
-        // Written before the map changes: a failed write leaves the slot
-        // its pages (#289).
+        // Written before the map changes (#289): after a failed write the
+        // host map still gives the slot its pages, but the device table may
+        // already name the sink for them (`reserve`'s doc). Don't step the
+        // slot until a release of it succeeds.
         tab.write_at((slot * m.cap() + keep) * 4, &sink)?;
         m.release(slot, lo);
         m.flush();
@@ -664,8 +682,10 @@ impl<'g> CudaQwen2<'g> {
         if pages.is_empty() {
             return Ok(());
         }
-        // The entries first, then the map: a failed write maps nothing
-        // (#289). They are `pages`, at the slot's held pages' end.
+        // The entries first, then the map (#289): a failed write maps
+        // nothing in the host map; the device table may hold the entries
+        // already, past the held pages, where nothing reads (`reserve`'s
+        // doc). They are `pages`, at the slot's held pages' end.
         let tab = p.c.tab.as_ref().expect("a paged pool's table");
         tab.write_at((slot * m.cap() + held) * 4, pages)?;
         let r = m.map(slot, pages);
@@ -2779,13 +2799,16 @@ mod tests {
         }
     }
 
-    /// #289: a page-table write that fails (injected: `failing_htod`) in
-    /// `reserve`, `map_pages` or `release` is an Err that leaves the pool
-    /// as it was: every slot's pages, each page's refs and pin, the free
-    /// count, the device table. The op then done for real, the pool goes
-    /// on with the bits and the very pages (shuffled: the allocator's free
-    /// list and seed as they were too) of a pool that never failed. Before,
-    /// each changed the host map first, then wrote the table.
+    /// #289: a page-table write that fails (injected: `failing_htod`, the
+    /// copy refused, nothing enqueued) in `reserve`, `map_pages` or
+    /// `release` is an Err that leaves the pool as it was: every slot's
+    /// pages, each page's refs and pin, the free count, the device table.
+    /// The op then done for real, the pool goes on with the bits and the
+    /// very pages (the allocator's free list, and shuffled its seed, as
+    /// they were too) of a pool that never failed. LIFO pages (serving's
+    /// layout) and shuffled ones. Before, each op changed the host map
+    /// first, then wrote the table. (A copy enqueued whose sync fails isn't
+    /// injected: `reserve`'s doc.)
     #[test]
     fn table_write_failure_leaves_the_pool() {
         use std::sync::atomic::Ordering::SeqCst;
@@ -2816,8 +2839,12 @@ mod tests {
             )
         };
         let mut changed = Vec::new();
-        for op in ["reserve", "map_pages", "release"] {
-            let mut pools = [0, 1].map(|_| net.pool_with(3, ctx, Some(12), Some(0x289)).unwrap());
+        for (lay, op) in [None, Some(0x289)]
+            .into_iter()
+            .flat_map(|sh| ["reserve", "map_pages", "release"].map(|op| (sh, op)))
+        {
+            let op_at = format!("{} {op}", if lay.is_some() { "shuffled" } else { "lifo" });
+            let mut pools = [0, 1].map(|_| net.pool_with(3, ctx, Some(12), lay).unwrap());
             for p in &mut pools {
                 net.feed_slot(p, 0, &a_ids, 0).unwrap();
             }
@@ -2828,10 +2855,10 @@ mod tests {
             HTOD_FAIL.store(true, SeqCst);
             let r = table_op(&net, p, op, &a);
             HTOD_FAIL.store(false, SeqCst);
-            assert!(r.is_err(), "{op}: the failed table write is an Err");
+            assert!(r.is_err(), "{op_at}: the failed table write is an Err");
             if state(p) != before {
-                eprintln!("{op}: the pool changed after a failed table write");
-                changed.push(op);
+                eprintln!("{op_at}: the pool changed after a failed table write");
+                changed.push(op_at);
                 continue;
             }
             // Done for real, then a feed and a step: as a pool that never failed.
@@ -2848,7 +2875,7 @@ mod tests {
                 let out = net.step_rows(p, &[row]).unwrap();
                 got.push((out, pool_bytes(&net, p, 1, 131), state(p)));
             }
-            assert!(got[0] == got[1], "{op}: after the failed write");
+            assert!(got[0] == got[1], "{op_at}: after the failed write");
         }
         assert!(
             changed.is_empty(),

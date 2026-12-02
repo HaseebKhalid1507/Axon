@@ -6,11 +6,15 @@ measurements behind them.
 
 ## Unreleased
 
-### Slot pool: a failed page-table write changes nothing, a wrapped page is refused (#290)
+### Slot pool: a failed page-table write leaves the host page map unchanged, a wrapped page is refused (#290)
 - A slot pool's `reserve`, `release` and `map_pages` write the device page table first and change the host page map
   only once that write succeeded. Before, a failed write (an error returned) left the host map already changed and
   the device table not: a later step could free or hand out a page the device table still named. A test injects the
   failure (`table_write_failure_leaves_the_pool`).
+- After such an error the host map is unchanged, but the device table may already hold the op's new entries (when
+  the copy was enqueued and only the sync after it failed, in practice a sticky context error). The contract
+  (`reserve`'s doc): retry the same op to make the two agree, and don't step a slot after a failed `release` until a
+  `release` of it succeeds (its table may name the sink under positions it still holds).
 - `pool_page_io` (the RAM tier's page copies) checks its page with checked arithmetic. Before, on a plain pool in a
   release build, a page near `usize::MAX` passed the range check and copied into the previous slot's last page; a
   debug build panicked. No serving path passes such a page; the bytes of every normal run are unchanged.

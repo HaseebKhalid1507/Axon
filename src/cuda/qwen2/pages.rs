@@ -127,8 +127,9 @@ impl PageMap {
     /// The pages `ensure(slot, hi)` would take now, in order (none: the
     /// slot holds them), or how many are short; nothing is taken. The pool
     /// writes a slot's new table entries before it takes their pages, so a
-    /// failed write leaves the map as it was (#289). O(pages taken), plus a
-    /// copy of the free list when shuffled (a test layout).
+    /// failed write leaves this map as it was (#289; the device table's
+    /// side: `CudaQwen2::reserve`). O(pages taken), plus a copy of the free
+    /// list when shuffled (a test layout) and it takes any.
     pub fn plan(&self, slot: usize, hi: usize) -> Result<Vec<u32>, NoPages> {
         let want = Self::need(hi);
         assert!(want <= self.cap, "{hi} positions: past the slot's cap");
@@ -137,6 +138,9 @@ impl PageMap {
             return Err(NoPages {
                 short: n - self.free.len(),
             });
+        }
+        if n == 0 {
+            return Ok(Vec::new());
         }
         // `ensure`'s pops on a copy: LIFO pops only the last n.
         let mut rng = self.rng;
