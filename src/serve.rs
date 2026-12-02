@@ -1550,7 +1550,7 @@ fn engine(
         Inner::Cuda(n) if o.parallel > 1 => match n.free_bytes() {
             Ok(free) => {
                 let free = free as usize;
-                let fits = |kv, s, c| n.serve_bytes_kv(kv, s, c) + POOL_SPARE <= free;
+                let fits = |kv, s, c| n.serve_bytes_kv(kv, s, c).saturating_add(POOL_SPARE) <= free;
                 let mut p =
                     plan_slots(ctx, !fit, o.parallel, o.parallel_set, |s, c| fits(kv, s, c));
                 // The q8 cache's slots at this context, for the note.
@@ -1574,7 +1574,7 @@ fn engine(
     let vram = || match &net.0 {
         Inner::Cuda(n) => n.free_bytes().ok().map(|f| {
             (
-                n.serve_bytes_kv(kv, o.parallel, plan.ctx) + POOL_SPARE,
+                n.serve_bytes_kv(kv, o.parallel, plan.ctx).saturating_add(POOL_SPARE),
                 f as usize,
             )
         }),
@@ -2430,7 +2430,7 @@ fn paged_plan_with(
         return None;
     }
     let pages = |cap: usize| {
-        let budget = free.checked_sub(fixed(cap) + POOL_SPARE)?;
+        let budget = free.checked_sub(fixed(cap).saturating_add(POOL_SPARE))?;
         Some((budget / page).min(slots * cap.div_ceil(PAGE_TOKENS)))
     };
     // The longest cap the pages hold (a longer cap's scratch leaves fewer

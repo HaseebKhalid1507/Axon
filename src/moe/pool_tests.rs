@@ -1171,6 +1171,86 @@ fn moe_pool_deepseek2_refused() {
     }
 }
 
+/// A caller's absurd sizes through `BatchLm for MoeQwen3` (#288's
+/// second-family review, MUSTs 1 and 2: the public pool calls this PR
+/// opens reach the dense pool's checks): pool shapes past the device's
+/// u32 rows and i32 positions, more slots than a pass's rows, a feed's
+/// start near usize::MAX, a row's position past the slot are Errs before
+/// anything is allocated or written, never a panic (debug) or a wrapped
+/// size (release). The pool then feeds and steps a fresh pool's bits.
+#[test]
+fn moe_pool_refuses_absurd_sizes() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    let src = &FIXTURES[0];
+    let Some(m) = (src.load)() else {
+        return;
+    };
+    let km = Kernels::module_for(&g, &m).unwrap();
+    let mm = Kernels::moe_module_for(&g, &m).unwrap();
+    let ctx = 160;
+    let net = net_at(&g, &km, &mm, &m, 1024, CacheKv::F16, GpuExperts::N(0));
+    let pos_max = i32::MAX as usize;
+    for (slots, c, pages) in [
+        (usize::MAX, 1, 1),
+        (1 << 36, 1, 1),
+        (usize::MAX, usize::MAX, 1),
+        (2, pos_max + 1, 4),
+        (2, ctx, usize::MAX),
+        (1 << 20, 1 << 20, 4),
+        (100_000, ctx, 4),
+    ] {
+        let e = net.new_pool_paged(slots, c, pages).err();
+        let e = e.unwrap_or_else(|| panic!("{slots} x {c}, {pages} pages: a pool"));
+        eprintln!("{} {slots} x {c}, {pages} pages: {e}", src.name);
+    }
+    for (slots, c) in [(usize::MAX, 1), (2, usize::MAX), (usize::MAX, usize::MAX)] {
+        let e = net.new_pool(slots, c).err();
+        let e = e.unwrap_or_else(|| panic!("{slots} x {c}: a pool"));
+        eprintln!("{} {slots} x {c}: {e}", src.name);
+    }
+    let mut p = net.new_pool_with(3, ctx, 12, Some(7)).unwrap();
+    let t = ids(2, 9, net.vocab());
+    for (start, n) in [
+        (usize::MAX, 1),
+        (usize::MAX - 1, 2),
+        (usize::MAX, 2),
+        (ctx, 1),
+        (ctx - 1, 2),
+    ] {
+        let e = net.feed_slot(&mut p, 1, &t[..n], start);
+        assert!(e.is_err(), "feed {n} tokens at {start}");
+    }
+    for pos in [usize::MAX, ctx] {
+        let row = SeqRow {
+            token: t[0],
+            pos,
+            slot: 1,
+            head: RowHead::Argmax,
+        };
+        let e = pstep(&net, &mut p, &[row]);
+        assert!(matches!(e, Err(StepError::Input(_))), "a row at {pos}");
+    }
+    assert!(net.slot_pages(&p, 1).is_empty(), "nothing taken");
+    let prompt = ids(70, 3, net.vocab());
+    let mut fresh = net.new_pool_with(3, ctx, 12, Some(7)).unwrap();
+    let mut got = Vec::new();
+    for p in [&mut p, &mut fresh] {
+        net.feed_slot(p, 1, &prompt[..69], 0).unwrap();
+        let row = SeqRow {
+            token: prompt[69],
+            pos: 69,
+            slot: 1,
+            head: RowHead::Argmax,
+        };
+        let out = pstep(&net, p, &[row]).unwrap();
+        got.push((out, slot_image(&net, p, 1, 70)));
+    }
+    assert!(got[0] == got[1], "after the refused calls");
+    eprintln!("{}: absurd sizes refused, then a fresh pool's bits", src.name);
+}
+
 /// The wide step's heads (request `i`'s is `i % 4`): greedy; sampled on the
 /// device (k 10, a penalty); on the host (top_k off: every logit); masked
 /// to two ids (the device's CAND_MAX best, here all 64 of the fixtures'
