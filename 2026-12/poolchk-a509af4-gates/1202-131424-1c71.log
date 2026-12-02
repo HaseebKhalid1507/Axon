@@ -1,0 +1,90 @@
+[axon-run 13:14:24] submitted 1202-131424-1c71 by /home/haseeb/.cache/axon-wt-poolchk: /usr/bin/bash mutchk.sh ./axon-test-dbg-a509af4 ./axon-test-dbg-mutA-a509af4 ./axon-test-mutA-a509af4 ./axon-test-dbg-mutB-a509af4
+[axon-run 14:40:33] scope axon-job-1202-131424-1c71-1796240433.scope in app-axonjobs.slice: MemoryMax 13024 MB, MemoryHigh 11721 MB, no swap, oomd pressure kill 80% (claim 8000 MB): an OOM here kills only this job
+[axon-run 14:40:33] job 1202-131424-1c71 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1202-131424-1c71-1796240433 --slice=app-axonjobs.slice -p MemoryMax=13024M -p MemoryHigh=11721M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash mutchk.sh ./axon-test-dbg-a509af4 ./axon-test-dbg-mutA-a509af4 ./axon-test-mutA-a509af4 ./axon-test-dbg-mutB-a509af4
+axon-q 14:40:33 start slot 16-23: /usr/bin/bash mutchk.sh ./axon-test-dbg-a509af4 ./axon-test-dbg-mutA-a509af4 ./axon-test-mutA-a509af4 ./axon-test-dbg-mutB-a509af4
+== 14:40:33 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06
+== MUTANT strings: A-dbg 0 A-rel 0 B-dbg 0 (comments only: 0)
+== pass b00c4371f5a52650 ./axon-test-dbg-a509af4 page_io_refuses_wrapped_pages
+running 1 test
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.60s
+-> passed, as it must
+== pass b00c4371f5a52650 ./axon-test-dbg-a509af4 table_write_failure_leaves_the_pool
+running 1 test
+test cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.66s
+-> passed, as it must
+== fail a958d92c15b85be0 ./axon-test-dbg-mutA-a509af4 page_io_refuses_wrapped_pages
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to add with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to multiply with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to multiply with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to add with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to add with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to multiply with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:1344:31:
+attempt to multiply with overflow
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014299) panicked at src/cuda/qwen2/slots.rs:2742:17:
+Plain, group 0: not refused: ["slot 1 page 18446744073709551615 to_dev true: Err(\"a panic\")", "slot 1 page 18446744073709551615 to_dev false: Err(\"a panic\")", "slot 1 page 288230376151711743 to_dev true: Err(\"a panic\")", "slot 1 page 288230376151711743 to_dev false: Err(\"a panic\")", "slot 2 page 18446744073709551615 to_dev true: Err(\"a panic\")", "slot 2 page 18446744073709551615 to_dev false: Err(\"a panic\")", "slot 2 page 288230376151711743 to_dev true: Err(\"a panic\")", "slot 2 page 288230376151711743 to_dev false: Err(\"a panic\")"]; a slot's positions written: false; the host buffer written: false
+FAILED
+failures:
+failures:
+    cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.44s
+-> failed at "Plain, group 0: not refused: ["slot 1 page 18446744073709551615 to_dev true: Err(\"a panic\")"", as it must (rc 101)
+== fail bbd4839f3c06f448 ./axon-test-mutA-a509af4 page_io_refuses_wrapped_pages
+running 1 test
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+thread 'cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages' (3014357) panicked at src/cuda/qwen2/slots.rs:2742:17:
+Plain, group 0: not refused: ["slot 1 page 18446744073709551615 to_dev true: Ok(Ok(()))", "slot 1 page 18446744073709551615 to_dev false: Ok(Ok(()))", "slot 1 page 288230376151711743 to_dev true: Ok(Ok(()))", "slot 1 page 288230376151711743 to_dev false: Ok(Ok(()))", "slot 2 page 18446744073709551615 to_dev true: Ok(Ok(()))", "slot 2 page 18446744073709551615 to_dev false: Ok(Ok(()))", "slot 2 page 288230376151711743 to_dev true: Ok(Ok(()))", "slot 2 page 288230376151711743 to_dev false: Ok(Ok(()))"]; a slot's positions written: true; the host buffer written: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+failures:
+failures:
+    cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.43s
+-> failed at "a slot's positions written: true", as it must (rc 101)
+== pass a958d92c15b85be0 ./axon-test-dbg-mutA-a509af4 table_write_failure_leaves_the_pool
+running 1 test
+test cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.65s
+-> passed, as it must
+== fail d83eb998738118f7 ./axon-test-dbg-mutB-a509af4 table_write_failure_leaves_the_pool
+running 1 test
+test cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+lifo reserve: the pool changed after a failed table write
+lifo map_pages: the pool changed after a failed table write
+lifo release: the pool changed after a failed table write
+shuffled reserve: the pool changed after a failed table write
+shuffled map_pages: the pool changed after a failed table write
+shuffled release: the pool changed after a failed table write
+thread 'cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool' (3014490) panicked at src/cuda/qwen2/slots.rs:2868:9:
+a failed table write changed the pool: ["lifo reserve", "lifo map_pages", "lifo release", "shuffled reserve", "shuffled map_pages", "shuffled release"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+failures:
+failures:
+    cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.49s
+-> failed at "a failed table write changed the pool: ["lifo reserve", "lifo map_pages", "lifo release", "shuffled reserve", "shuffled map_pages", "shuffled release"]", as it must (rc 101)
+== pass d83eb998738118f7 ./axon-test-dbg-mutB-a509af4 page_io_refuses_wrapped_pages
+running 1 test
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 0.54s
+-> passed, as it must
+MUTANTS OK
+[axon-run 14:40:37] exit 0 after 4.7s (host bella)
+[axon-run 14:40:38] EXPECT ok: output matches /MUTANTS OK/

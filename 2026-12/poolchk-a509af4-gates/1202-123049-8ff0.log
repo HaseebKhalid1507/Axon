@@ -1,0 +1,74 @@
+[axon-run 12:30:49] submitted 1202-123049-8ff0 by /home/haseeb/.cache/axon-wt-poolchk: /home/haseeb/.cache/axon-poolchk/bin/axon-test-a509af4 cuda::qwen2::slots::tests:: cuda::qwen2::pages::tests:: --nocapture --test-threads 1
+[axon-run 12:42:13] scope axon-job-1202-123049-8ff0-1796233333.scope in app-axonjobs.slice: MemoryMax 13024 MB, MemoryHigh 11721 MB, no swap, oomd pressure kill 80% (claim 8000 MB): an OOM here kills only this job
+[axon-run 12:42:13] job 1202-123049-8ff0 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1202-123049-8ff0-1796233333 --slice=app-axonjobs.slice -p MemoryMax=13024M -p MemoryHigh=11721M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /home/haseeb/.cache/axon-poolchk/bin/axon-test-a509af4 cuda::qwen2::slots::tests:: cuda::qwen2::pages::tests:: --nocapture --test-threads 1
+axon-q 12:42:13 start slot 16-23: /home/haseeb/.cache/axon-poolchk/bin/axon-test-a509af4 cuda::qwen2::slots::tests:: cuda::qwen2::pages::tests:: --nocapture --test-threads 1
+
+running 30 tests
+test cuda::qwen2::pages::tests::busy_pages_stamp_wraps ... ok
+test cuda::qwen2::pages::tests::pagemap_fuzz ... ok
+test cuda::qwen2::pages::tests::pagemap_map_refuses_a_free_page - should panic ... 
+thread 'cuda::qwen2::pages::tests::pagemap_map_refuses_a_free_page' (1960637) panicked at src/cuda/qwen2/pages.rs:183:13:
+map: page 3 isn't live (free or retired)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test cuda::qwen2::pages::tests::pagemap_orders ... ok
+test cuda::qwen2::pages::tests::pagemap_refs_and_pins ... ok
+test cuda::qwen2::pages::tests::pagemap_share_fuzz ... ok
+test cuda::qwen2::pages::tests::pagemap_write_into_shared_page_panics - should panic ... 
+thread 'cuda::qwen2::pages::tests::pagemap_write_into_shared_page_panics' (1960694) panicked at src/cuda/qwen2/pages.rs:265:13:
+slot 0 writes positions 70..80 into its page 1 (page 1): shared or indexed, read only
+ok
+test cuda::qwen2::slots::tests::bare_view_borrows_the_pool_scratch ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test cuda::qwen2::slots::tests::duplicate_pages_byte_equal ... ok
+test cuda::qwen2::slots::tests::graph_oom_falls_back_to_kernels ... ok
+test cuda::qwen2::slots::tests::graph_oom_fill_vram ... ignored
+test cuda::qwen2::slots::tests::page_copies_respect_sharing ... ok
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... ok
+test cuda::qwen2::slots::tests::paged_kvsave_round_trip ... ok
+test cuda::qwen2::slots::tests::paged_release_refeed_four_families ... ok
+test cuda::qwen2::slots::tests::paged_views_refused ... 
+thread 'cuda::qwen2::slots::tests::paged_views_refused' (1981043) panicked at src/cuda/qwen2.rs:725:9:
+a paged cache is no slot view
+
+thread 'cuda::qwen2::slots::tests::paged_views_refused' (1981043) panicked at src/cuda/qwen2.rs:725:9:
+a paged cache is no slot view
+
+thread 'cuda::qwen2::slots::tests::paged_views_refused' (1981043) panicked at src/cuda/qwen2.rs:727:9:
+set_tab on a pool with live slot views
+
+thread 'cuda::qwen2::slots::tests::paged_views_refused' (1981043) panicked at src/cuda/qwen2.rs:725:9:
+a paged cache is no slot view
+ok
+test cuda::qwen2::slots::tests::pool_feed_anatomy ... ignored
+test cuda::qwen2::slots::tests::pool_feed_cost ... ignored
+test cuda::qwen2::slots::tests::pool_graph_bytes ... ignored
+test cuda::qwen2::slots::tests::pool_pages_restore_exactly ... ok
+test cuda::qwen2::slots::tests::pool_refuses_absurd_sizes ... 18446744073709551615 x 1, pages Some(1): 18446744073709551615 slots of 1 positions: a page table past u32 entries
+68719476736 x 1, pages Some(1): 68719476736 slots of 1 positions: a page table past u32 entries
+18446744073709551615 x 18446744073709551615, pages Some(1): slots of 18446744073709551615 positions: more than 2147483647
+2 x 2147483648, pages Some(4): slots of 2147483648 positions: more than 2147483647
+1 x 1, pages Some(18446744073709551615): 1 slots of 1 positions: too many
+1 x 1, pages Some(67108863): 1 slots of 1 positions: too many
+1048576 x 1048576, pages Some(4): 1048576 slots of 1048576 positions: a page table past u32 entries
+18446744073709551615 x 2, pages None: 18446744073709551615 slots of 2 positions: too many
+257 x 256, 4 pages: 257 slots: more than a pass's 256 tokens
+2 x 2147483647, 4 pages: a 320-token cache needs 5659.64 GiB of GPU memory (KV cache and scratch), 9.68 GiB is free; try a smaller --ctx (or -n), --kv q8 or the CPU
+ok
+test cuda::qwen2::slots::tests::pool_rows_of_one_slot_match_verify ... ok
+test cuda::qwen2::slots::tests::pool_step_cost ... ignored
+test cuda::qwen2::slots::tests::pool_steps_match_solo_in_any_order ... ok
+test cuda::qwen2::slots::tests::pool_steps_past_gemvm16_match_solo ... ok
+test cuda::qwen2::slots::tests::pool_wide_long_steps_match_solo ... pool_wide_long_steps_match_solo case qwen3 F16: ran, 40 x 1152
+pool_wide_long_steps_match_solo case qwen3 Q8 { group: 32 }: ran, 40 x 1152
+pool_wide_long_steps_match_solo case llama F16: ran, 40 x 1152
+pool_wide_long_steps_match_solo case llama Q8 { group: 32 }: ran, 40 x 1152
+ok
+test cuda::qwen2::slots::tests::share_calls_refuse_bad_pages ... ok
+test cuda::qwen2::slots::tests::shared_pages_match_solo_four_families ... ok
+test cuda::qwen2::slots::tests::slot_view_matches_a_cache ... ok
+test cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool ... ok
+
+test result: ok. 25 passed; 0 failed; 5 ignored; 0 measured; 1014 filtered out; finished in 1724.69s
+
+[axon-run 13:10:58] exit 0 after 1725.2s (host bella)
