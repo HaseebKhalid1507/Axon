@@ -1,0 +1,29 @@
+{
+ "label": "kvstage-055cfdc-pairs-r2",
+ "verdict": "ALL PASS; TAINTED timing",
+ "jobs": [
+  {
+   "job": "1202-063213-6168",
+   "name": "kvstage-055cfdc-pairs-bella-r2",
+   "rc": 0,
+   "verdict": "PASS TAINTED (FOREIGN_GPU max=26% mean=5.8%)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "055cfdc",
+   "binary": "bash",
+   "started": 1796219307.3711152,
+   "ended": 1796222314.6394534,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": "FOREIGN_GPU max=26% mean=5.8%",
+   "redactions": {},
+   "log_sha256": "76e6d851dd87d320b65327982aa15efa79ff5b90e6815f2f88e556116c7cbbc9",
+   "log_bytes": 55905
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-02 09:38:37 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
