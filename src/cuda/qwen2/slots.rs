@@ -560,6 +560,22 @@ impl<'g> CudaQwen2<'g> {
     /// (its new table entries copied to the device, ordered before any
     /// later work), or the pages short (nothing taken). A plain pool holds
     /// every slot's ctx rows: Ok(0).
+    ///
+    /// A failed page-table write (#289). `reserve`, `release` and
+    /// `map_pages` write the device table before the host page map
+    /// changes. Their Err leaves the host map as it was; the device table
+    /// is as it was if the copy was refused, but already holds the op's
+    /// new entries if the copy was enqueued and only the sync after it
+    /// failed (in practice a sticky context error). A `reserve`'s or
+    /// `map_pages`' new entries are past the slot's held pages, where no
+    /// kernel reads or writes. A `release`'s are the sink, under positions
+    /// the slot still holds: its next step would read the sink for them and
+    /// write its new KV there (memory-safe, wrong bits). So:
+    /// - retry the same op to make the two agree (`PageMap::plan` names the
+    ///   same pages if nothing else ran; any later `reserve` or `map_pages`
+    ///   that succeeds rewrites the entries past the held pages);
+    /// - don't step a slot after a failed `release` until a `release` of it
+    ///   succeeds.
     pub(crate) fn reserve(
         &self,
         p: &mut CudaPool<'g>,
@@ -580,14 +596,19 @@ impl<'g> CudaQwen2<'g> {
             self.gpu.sync()?;
             m.flush();
         }
-        let r = match m.ensure(slot, hi) {
-            Ok(r) => r,
+        // The new entries are written first, then their pages taken: a
+        // failed write (an Err) leaves the host map as it was. The device
+        // table may hold the new entries already (see above: retry).
+        let new = match m.plan(slot, hi) {
+            Ok(new) => new,
             Err(NoPages { short }) => return Ok(short),
         };
-        if !r.is_empty() {
+        if !new.is_empty() {
             let tab = p.c.tab.as_ref().expect("a paged pool's table");
-            let e = slot * m.cap() + r.start;
-            tab.write_at(e * 4, &m.pages(slot)[r])?;
+            let e = slot * m.cap() + m.pages(slot).len();
+            tab.write_at(e * 4, &new)?;
+            let r = m.ensure(slot, hi).expect("the planned pages");
+            debug_assert_eq!(&m.pages(slot)[r], &new[..], "the planned pages");
         }
         Ok(0)
     }
@@ -612,11 +633,15 @@ impl<'g> CudaQwen2<'g> {
         if keep >= had {
             return Ok(());
         }
-        m.release(slot, lo);
         let tab = p.c.tab.as_ref().expect("a paged pool's table");
         let sink = vec![m.total() as u32; had - keep];
         // Synchronous: the step in flight is done too, so the pages are free.
+        // Written before the map changes (#289): after a failed write the
+        // host map still gives the slot its pages, but the device table may
+        // already name the sink for them (`reserve`'s doc). Don't step the
+        // slot until a release of it succeeds.
         tab.write_at((slot * m.cap() + keep) * 4, &sink)?;
+        m.release(slot, lo);
         m.flush();
         Ok(())
     }
@@ -657,9 +682,15 @@ impl<'g> CudaQwen2<'g> {
         if pages.is_empty() {
             return Ok(());
         }
-        let r = m.map(slot, pages);
+        // The entries first, then the map (#289): a failed write maps
+        // nothing in the host map; the device table may hold the entries
+        // already, past the held pages, where nothing reads (`reserve`'s
+        // doc). They are `pages`, at the slot's held pages' end.
         let tab = p.c.tab.as_ref().expect("a paged pool's table");
-        tab.write_at((slot * m.cap() + r.start) * 4, &m.pages(slot)[r])
+        tab.write_at((slot * m.cap() + held) * 4, pages)?;
+        let r = m.map(slot, pages);
+        debug_assert_eq!(r.start, held);
+        Ok(())
     }
 
     /// Shared prefixes: for each `(i, pg)` of `swaps`, slot `slot`'s `i`th
@@ -1309,7 +1340,11 @@ impl<'g> CudaQwen2<'g> {
         at: usize,
         to_dev: bool,
     ) -> Result<(), String> {
-        if slot >= p.slots || (page + 1) * PAGE > p.ctx {
+        // Checked (#289): a page near usize::MAX is an Err, not a wrapped
+        // end that passes, and (plain) a wrapped base in another slot's
+        // rows. Past it, page * PAGE < p.ctx and slot * p.ctx < the rows.
+        let end = page.checked_add(1).and_then(|n| n.checked_mul(PAGE));
+        if slot >= p.slots || end.is_none_or(|e| e > p.ctx) {
             return Err(format!(
                 "page {page} of slot {slot} (pool {} x {})",
                 p.slots, p.ctx
@@ -2652,6 +2687,200 @@ mod tests {
         );
         g.sync().unwrap();
         p.pm.as_ref().unwrap().check();
+    }
+
+    /// #289: `pool_page_io` of a page near usize::MAX is an Err that
+    /// copies nothing, in every layout. Before its range check was checked,
+    /// a plain pool's slot s >= 1 passed it in release builds with page
+    /// usize::MAX or usize::MAX / PAGE (`(page + 1) * PAGE` wrapped to 0),
+    /// and its base wrapped to slot s - 1's last page: a `page_in` wrote
+    /// another slot's positions (a debug build panicked on the overflow).
+    #[test]
+    fn page_io_refuses_wrapped_pages() {
+        let Some(g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(m) = crate::testutil::model() else {
+            return;
+        };
+        let km = Kernels::module(&g).unwrap();
+        let ctx = 256;
+        let net = CudaQwen2::with_kv(&g, &km, &m, ctx, CacheKv::F16, false).unwrap();
+        for lay in LAYS {
+            let mut p = pool_of(&net, 3, ctx, lay);
+            for s in 0..3 {
+                net.feed_slot(&mut p, s, &ids(ctx, s as u32 + 1, net.vocab), 0)
+                    .unwrap();
+            }
+            let bytes = |p: &CudaPool| -> Vec<Vec<u8>> {
+                g.sync().unwrap();
+                (0..3).map(|s| pool_bytes(&net, p, s, ctx)).collect()
+            };
+            let before = bytes(&p);
+            let pb = net.pool_page_bytes(&p).expect("an image");
+            let mut host = g.host_alloc(pb).unwrap();
+            host.bytes_mut().unwrap().fill(0x5a);
+            // The wrapping pages first (slots 1 and 2: their wrapped base
+            // is in the pool), then slot 0's and plain out-of-range ones.
+            let wrap = [usize::MAX, usize::MAX / PAGE];
+            let groups = [
+                [1, 2].map(|s| wrap.map(|pg| (s, pg))).concat(),
+                [(0, wrap[0]), (0, wrap[1]), (1, ctx / PAGE), (3, 0)].to_vec(),
+            ];
+            for (n, group) in groups.iter().enumerate() {
+                let mut took = Vec::new();
+                for &(slot, page) in group {
+                    for to_dev in [true, false] {
+                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            net.pool_page_io(&p, slot, page, &mut host, 0, to_dev)
+                        }));
+                        if !matches!(r, Ok(Err(_))) {
+                            let r = r.map_err(|_| "a panic");
+                            took.push(format!("slot {slot} page {page} to_dev {to_dev}: {r:?}"));
+                        }
+                    }
+                }
+                let wrote = bytes(&p) != before;
+                let read = host.bytes_mut().unwrap().iter().any(|&b| b != 0x5a);
+                assert!(
+                    took.is_empty() && !wrote && !read,
+                    "{lay:?}, group {n}: not refused: {took:?}; a slot's positions written: \
+                     {wrote}; the host buffer written: {read}"
+                );
+            }
+        }
+    }
+
+    /// The host-to-device copies of a `Gpu` from `failing_htod` fail while
+    /// this is set (`CUDA_ERROR_UNKNOWN`, nothing enqueued).
+    static HTOD_FAIL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// #289's fault injection: `g`'s driver table becomes the real one with
+    /// `cuMemcpyHtoDAsync_v2` failing while `HTOD_FAIL` is set (a page-table
+    /// write is one: `DevBuf::write_at`).
+    fn failing_htod(g: &mut crate::cuda::Gpu) {
+        use crate::cuda::ffi::{CUdeviceptr, CUresult, CUstream, Driver};
+        use std::ffi::c_void;
+        use std::sync::OnceLock;
+        static REAL: OnceLock<&'static Driver> = OnceLock::new();
+        unsafe extern "C" fn htod(
+            dst: CUdeviceptr,
+            src: *const c_void,
+            n: usize,
+            s: CUstream,
+        ) -> CUresult {
+            if HTOD_FAIL.load(std::sync::atomic::Ordering::SeqCst) {
+                return 999;
+            }
+            // SAFETY: the caller's arguments, to the real entry point.
+            unsafe { (REAL.get().unwrap().cuMemcpyHtoDAsync_v2)(dst, src, n, s) }
+        }
+        let real: &'static Driver = REAL.get_or_init(|| g.d);
+        // SAFETY: a table of fn pointers: plain bits, no drop.
+        let mut fake: Driver = unsafe { std::ptr::read(real) };
+        fake.cuMemcpyHtoDAsync_v2 = htod;
+        g.d = Box::leak(Box::new(fake));
+    }
+
+    /// `table_write_failure_leaves_the_pool`'s op on slot pool `p` whose
+    /// slot 0 holds 200 positions (`a` its pages).
+    fn table_op<'g>(
+        net: &CudaQwen2<'g>,
+        p: &mut CudaPool<'g>,
+        op: &str,
+        a: &[u32],
+    ) -> Result<(), String> {
+        match op {
+            "reserve" => net
+                .reserve(p, 1, 130)
+                .map(|short| assert_eq!(short, 0, "pages short")),
+            "map_pages" => net.map_pages(p, 2, &a[..2]),
+            _ => net.release(p, 0, 64),
+        }
+    }
+
+    /// #289: a page-table write that fails (injected: `failing_htod`, the
+    /// copy refused, nothing enqueued) in `reserve`, `map_pages` or
+    /// `release` is an Err that leaves the pool as it was: every slot's
+    /// pages, each page's refs and pin, the free count, the device table.
+    /// The op then done for real, the pool goes on with the bits and the
+    /// very pages (the allocator's free list, and shuffled its seed, as
+    /// they were too) of a pool that never failed. LIFO pages (serving's
+    /// layout) and shuffled ones. Before, each op changed the host map
+    /// first, then wrote the table. (A copy enqueued whose sync fails isn't
+    /// injected: `reserve`'s doc.)
+    #[test]
+    fn table_write_failure_leaves_the_pool() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let Some(mut g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(m) = crate::testutil::model() else {
+            return;
+        };
+        failing_htod(&mut g);
+        let km = Kernels::module(&g).unwrap();
+        let ctx = 256;
+        let net = CudaQwen2::with_kv(&g, &km, &m, ctx, CacheKv::F16, false).unwrap();
+        let (a_ids, b_ids) = (ids(200, 5, net.vocab), ids(131, 7, net.vocab));
+        type State = (
+            Vec<Vec<u32>>,
+            crate::lm::PoolPages,
+            Vec<Option<(u32, bool)>>,
+            Vec<u32>,
+        );
+        let state = |p: &CudaPool| -> State {
+            let info = p.page_info().unwrap();
+            (
+                (0..3).map(|s| p.slot_pages(s)).collect(),
+                info.clone(),
+                (0..info.total as u32).map(|pg| p.page_state(pg)).collect(),
+                p.c.tab.as_ref().unwrap().read().unwrap(),
+            )
+        };
+        let mut changed = Vec::new();
+        for (lay, op) in [None, Some(0x289)]
+            .into_iter()
+            .flat_map(|sh| ["reserve", "map_pages", "release"].map(|op| (sh, op)))
+        {
+            let op_at = format!("{} {op}", if lay.is_some() { "shuffled" } else { "lifo" });
+            let mut pools = [0, 1].map(|_| net.pool_with(3, ctx, Some(12), lay).unwrap());
+            for p in &mut pools {
+                net.feed_slot(p, 0, &a_ids, 0).unwrap();
+            }
+            let a = pools[0].slot_pages(0);
+            assert_eq!(a.len(), 4);
+            let [p, fresh] = &mut pools;
+            let before = state(p);
+            HTOD_FAIL.store(true, SeqCst);
+            let r = table_op(&net, p, op, &a);
+            HTOD_FAIL.store(false, SeqCst);
+            assert!(r.is_err(), "{op_at}: the failed table write is an Err");
+            if state(p) != before {
+                eprintln!("{op_at}: the pool changed after a failed table write");
+                changed.push(op_at);
+                continue;
+            }
+            // Done for real, then a feed and a step: as a pool that never failed.
+            let mut got = Vec::new();
+            for p in [p, fresh] {
+                table_op(&net, p, op, &a).unwrap();
+                net.feed_slot(p, 1, &b_ids[..130], 0).unwrap();
+                let row = SeqRow {
+                    token: b_ids[130],
+                    pos: 130,
+                    slot: 1,
+                    head: RowHead::Argmax,
+                };
+                let out = net.step_rows(p, &[row]).unwrap();
+                got.push((out, pool_bytes(&net, p, 1, 131), state(p)));
+            }
+            assert!(got[0] == got[1], "{op_at}: after the failed write");
+        }
+        assert!(
+            changed.is_empty(),
+            "a failed table write changed the pool: {changed:?}"
+        );
     }
 
     /// kvsave over pages (spec §3.1.5): a paged slot's image is a plain
