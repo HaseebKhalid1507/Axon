@@ -859,6 +859,8 @@ impl<'g> BatchLm for MoeQwen3<'_, 'g> {
     /// move) to `cache`, the pool's slot view.
     fn lend_scratch(&self, pool: &mut MoePool<'g>, cache: &mut MoeCache<'g>) -> Result<(), String> {
         if cache.lent.is_some() {
+            // Lent already: to this view (a pool's scratch is in one place).
+            debug_assert!(pool.s.is_none(), "a view holding another pool's scratch");
             return Ok(());
         }
         if pool.s.is_none() {
@@ -875,6 +877,10 @@ impl<'g> BatchLm for MoeQwen3<'_, 'g> {
         cache: &mut MoeCache<'g>,
     ) -> Result<(), String> {
         if pool.s.is_some() {
+            debug_assert!(
+                cache.lent.is_none(),
+                "a view holding another pool's scratch"
+            );
             return Ok(());
         }
         if cache.lent.is_none() {

@@ -6,8 +6,9 @@
 //! `forward_argmax`, `forward_cands` on a fresh cache), whatever else is in
 //! the step, in any order, in any slot, on any pages, and at any placement
 //! of the experts (all on the CPU, mixed, all resident). On the gpt-oss
-//! fixture (3 layers: local, global, local; window 4) and the qwen3moe
-//! fixture always, the real test models where they are (the pruned
+//! fixture (3 layers: local, global, local; window 4), its top-3 twin (a
+//! row's expert sum of 3 terms: its order shows) and the qwen3moe fixture
+//! always, the real test models where they are (the pruned
 //! Qwen3-30B-A3B: the 30B's shapes; Qwen3-MOE-4x0.6B; gpt-oss-20b: window
 //! 128, prompts past it and past 3 pages):
 //! - `moe_pool_steps_match_solo_in_any_order` (+ `_models`): the dense
@@ -19,20 +20,27 @@
 //! - `moe_pool_feed_matches_feed_batch`: `feed_slot` in odd chunks into
 //!   shuffled pages == `feed_batch`'s KV and next logits;
 //! - `moe_pool_release_refeed` (+ `_models`): preemption's backend half,
-//!   out of pages, the RAM tier's page copies;
+//!   out of pages, the RAM tier's page copies (qwen3moe: q8 too);
 //! - `moe_pool_view_matches_cache`: the single-request path in a slot (a
 //!   view on the pool's lent scratch) == a plain cache;
 //! - `moe_pool_graphs`: all resident: captured steps, the same bits as
-//!   kernel by kernel; any CPU layer or the profile: none;
+//!   kernel by kernel; any CPU layer or the profile: none; a view's
+//!   passes on the lent scratch between captured steps and their replays;
+//! - `moe_pool_wide_step`: 64 and 160 rows a step (experts' tiles of many
+//!   sequences, the head's slices, masked rows);
+//! - `moe_pool_backend`: `BatchLm for Backend`'s MoE arms (serve's calls),
+//!   the RAM tier's page copies through them;
 //! - `moe_pool_deepseek2_refused`: deepseek2 has no pool (M9b).
 
 use super::oss_tests::GPU_OSS;
 use super::*;
+use crate::constrain::TokenMask;
 use crate::cuda::Kernels;
 use crate::cuda::qwen2::experts::GpuExperts;
 use crate::cuda::qwen2::twin_gemm_ok;
+use crate::kv::KvType;
 use crate::lm::{RowHead, SeqRow};
-use crate::model::gptoss_tests::oss_fixture_dims;
+use crate::model::gptoss_tests::{OssDims, oss_fixture_dims};
 use crate::sample::{ALL, Cand, CandSpec, SampleArgs, Sampler};
 
 /// A model under test, loaded afresh for each net (residency releases the
@@ -53,6 +61,15 @@ fn oss_fx() -> Option<Model> {
     Some(oss_fixture_dims(GPU_OSS, |_| {}, |_| {}))
 }
 
+/// The gpt-oss fixture with 3 experts a token of its 4: a row's weighted
+/// sum has 3 terms, so its order shows in the bits (top-2's `w0 d0 + w1 d1`
+/// is the same either way round).
+const GPU_OSS_K3: OssDims = (3, 256, 16, 2, 64, 64, 4, 3, 64, 4);
+
+fn oss_fx_k3() -> Option<Model> {
+    Some(oss_fixture_dims(GPU_OSS_K3, |_| {}, |_| {}))
+}
+
 fn q3_fx() -> Option<Model> {
     Some(crate::model::tests::dense_fixture("qwen3moe", crate::quant::Q8_0).0)
 }
@@ -65,7 +82,9 @@ fn q3_small() -> Option<Model> {
     crate::testutil::moe_model(true)
 }
 
-const FIXTURES: [Src; 2] = [
+/// (The top-3 one last: a wrong order of a row's expert sum fails there
+/// alone.)
+const FIXTURES: [Src; 3] = [
     Src {
         name: "gpt-oss fixture",
         load: oss_fx,
@@ -76,6 +95,12 @@ const FIXTURES: [Src; 2] = [
         name: "qwen3moe fixture",
         load: q3_fx,
         q3: true,
+        real: false,
+    },
+    Src {
+        name: "gpt-oss fixture k3",
+        load: oss_fx_k3,
+        q3: false,
         real: false,
     },
 ];
@@ -476,8 +501,10 @@ fn steps_any_order(
             let prompts: Vec<Vec<u32>> = (0..kinds.len())
                 .map(|i| ids(lens[i], 1000 + i as u32, v))
                 .collect();
+            // Alone on a cache of the net's context, not the slot's: a
+            // slot's length changes no bit (serve against gen).
             let refs: Vec<Solo> = (0..kinds.len())
-                .map(|i| solo(&net, ctx, &prompts[i], kinds[i], steps))
+                .map(|i| solo(&net, net_ctx, &prompts[i], kinds[i], steps))
                 .collect();
             (kinds, prompts, refs)
         };
@@ -513,7 +540,8 @@ fn moe_pool_steps_match_solo_in_any_order() {
             true => &[CacheKv::F16, CacheKv::Q8 { group: 0 }],
             false => &[CacheKv::F16],
         };
-        steps_any_order(&g, &src, kvs, &[5, 37, 70, 1, 100, 23], 160, 1024);
+        // (62 + 24 steps: a row's window of 4 straddles page 1's start.)
+        steps_any_order(&g, &src, kvs, &[5, 62, 70, 1, 100, 23], 160, 1024);
     }
 }
 
@@ -706,14 +734,14 @@ fn moe_pool_feed_matches_feed_batch() {
 /// `page_in` run): a slot's pages from page 3 on copied out, released,
 /// taken again (other pages) and copied back: the same bytes, and the next
 /// step == alone. A step past the pages is refused before any work.
-fn release_refeed(g: &Gpu, src: &Src, want: GpuExperts, scale: usize) {
+fn release_refeed(g: &Gpu, src: &Src, want: GpuExperts, kv: CacheKv, scale: usize) {
     let Some(m) = (src.load)() else {
         return;
     };
     let km = Kernels::module_for(g, &m).unwrap();
     let mm = Kernels::moe_module_for(g, &m).unwrap();
-    let net = net_at(g, &km, &mm, &m, 1024, CacheKv::F16, want);
-    let what = check_placement(g, src, &net, &m, want);
+    let net = net_at(g, &km, &mm, &m, 1024, kv, want);
+    let what = format!("{} {kv:?}", check_placement(g, src, &net, &m, want));
     let (ctx, steps) = (768usize, 6usize);
     let v = net.vocab();
     let (la, lb, lc, keep) = (601 / scale, 300 / scale, 421 / scale, 200 / scale);
@@ -848,7 +876,8 @@ fn greedy_step<'g>(
     }
 }
 
-/// `release_refeed` on the fixtures at every placement.
+/// `release_refeed` on the fixtures at every placement (qwen3moe: the q8
+/// cache too, its scale rows in the page copies).
 #[test]
 fn moe_pool_release_refeed() {
     let Some(g) = crate::testutil::gpu() else {
@@ -856,8 +885,14 @@ fn moe_pool_release_refeed() {
     };
     for src in FIXTURES {
         let m = (src.load)().unwrap();
+        let kvs: &[CacheKv] = match src.q3 {
+            true => &[CacheKv::F16, CacheKv::Q8 { group: 0 }],
+            false => &[CacheKv::F16],
+        };
         for want in placements(&src, &m) {
-            release_refeed(&g, &src, want, 1);
+            for &kv in kvs {
+                release_refeed(&g, &src, want, kv, 1);
+            }
         }
     }
 }
@@ -876,7 +911,7 @@ fn moe_pool_release_refeed_models() {
         };
         let half = GpuExperts::N(expert_layers(&m).len() / 2);
         drop(m);
-        release_refeed(&g, &src, half, 3);
+        release_refeed(&g, &src, half, CacheKv::F16, 3);
     }
 }
 
@@ -1045,7 +1080,13 @@ fn small_run<'g>(net: &MoeQwen3<'_, 'g>, p: &mut MoePool<'g>) -> Vec<Vec<(u32, u
 /// Graphs (design §2.4): every MoE layer resident: a step is captured (the
 /// pool's step graphs, `(rows, greedy, sampled)` each) and gives the bits
 /// of the same step kernel by kernel (graphs off); any CPU layer: none
-/// captured (its round trip waits on the stream); the profile on: none.
+/// captured (its round trip waits on the stream); the profile on: none
+/// (uncaptured; a pool step isn't profiled yet, PR C). Then serve's
+/// hand-over cycle on the captured steps (PR B's `lend_solo`): a free
+/// slot's view runs the single-request path on the pool's lent scratch
+/// (its prefill and verify passes rewrite the buffers the step graphs
+/// hold) == a plain cache, gives it back, and the same steps again replay
+/// the graphs, none captured anew: the same bits.
 #[test]
 fn moe_pool_graphs() {
     let Some(g) = crate::testutil::gpu() else {
@@ -1062,28 +1103,38 @@ fn moe_pool_graphs() {
             let mut net = net_at(&g, &km, &mm, &m, 1024, CacheKv::F16, want);
             let what = check_placement(&g, &src, &net, &m, want);
             let all = all_resident(&net, &m);
-            let pages = 3 * ctx.div_ceil(PAGE);
+            // Slots 0..3 for `small_run`, 3 for the view.
+            let pages = 4 * ctx.div_ceil(PAGE);
             net.gpu.graphs = true;
-            let mut p = net.new_pool_with(3, ctx, pages, Some(3)).unwrap();
+            let prompt = ids(130, 77, net.vocab());
+            let want_t = view_script(&net, &prompt, &mut net.new_cache(ctx));
+            let mut p = net.new_pool_with(4, ctx, pages, Some(3)).unwrap();
             let on = small_run(&net, &mut p);
             let held = p.p.graphs_held();
             assert_eq!(held > 0, all, "{what}: {held} captured steps");
+            assert_eq!(net.reserve(&mut p, 3, ctx), Ok(0), "{what}");
+            let mut c = net.slot_cache(&p, 3).unwrap();
+            net.lend_scratch(&mut p, &mut c).unwrap();
+            assert_eq!(view_script(&net, &prompt, &mut c), want_t, "{what}: view");
+            net.return_scratch(&mut p, &mut c).unwrap();
+            assert!(small_run(&net, &mut p) == on, "{what}: after a lend");
+            assert_eq!(p.p.graphs_held(), held, "{what}: replayed, none new");
             net.gpu.graphs = false;
-            let mut q = net.new_pool_with(3, ctx, pages, Some(4)).unwrap();
+            let mut q = net.new_pool_with(4, ctx, pages, Some(4)).unwrap();
             assert!(small_run(&net, &mut q) == on, "{what}: graphs on vs off");
             assert_eq!(q.p.graphs_held(), 0, "{what}");
             net.gpu.graphs = true;
-            let mut r = net.new_pool_with(3, ctx, pages, None).unwrap();
+            let mut r = net.new_pool_with(4, ctx, pages, None).unwrap();
             let n_layers = net.gpu.n_layers;
             match r.s.as_mut() {
                 Some(Scratch::Moe(mb, _)) => mb.profile_on(n_layers),
                 _ => unreachable!(),
             }
-            assert!(small_run(&net, &mut r) == on, "{what}: profiled");
+            assert!(small_run(&net, &mut r) == on, "{what}: profile on");
             assert_eq!(
                 r.p.graphs_held(),
                 0,
-                "{what}: profiled steps aren't captured"
+                "{what}: profile on: uncaptured (unprofiled: PR C)"
             );
             // Every placement, the same bits.
             match &base {
@@ -1117,5 +1168,358 @@ fn moe_pool_deepseek2_refused() {
     ] {
         let e = e.expect("deepseek2: refused");
         assert!(e.contains("deepseek2") && e.contains("M9b"), "{e}");
+    }
+}
+
+/// The wide step's heads (request `i`'s is `i % 4`): greedy; sampled on the
+/// device (k 10, a penalty); on the host (top_k off: every logit); masked
+/// to two ids (the device's CAND_MAX best, here all 64 of the fixtures'
+/// tokens, then `masked_prefix`; the row-logits fallback needs a vocabulary
+/// past CAND_MAX: the dense pool's constrained test).
+const WIDE_DEV: CandSpec = CandSpec {
+    k: 10,
+    penalty: 1.2,
+    last_n: 16,
+};
+const WIDE_ALL: CandSpec = CandSpec {
+    k: ALL,
+    penalty: 1.0,
+    last_n: 0,
+};
+
+fn wide_head<'a>(i: usize, recent: &'a [u32], mask: &'a TokenMask) -> RowHead<'a> {
+    match i % 4 {
+        0 => RowHead::Argmax,
+        1 => RowHead::Sample {
+            spec: WIDE_DEV,
+            recent,
+            mask: None,
+        },
+        2 => RowHead::Sample {
+            spec: WIDE_ALL,
+            recent,
+            mask: None,
+        },
+        _ => RowHead::Sample {
+            spec: WIDE_DEV,
+            recent,
+            mask: Some(mask),
+        },
+    }
+}
+
+/// A result's next token (the best candidate: no sampler).
+fn wide_next(o: &RowOut) -> u32 {
+    match o {
+        RowOut::Pick(t) => *t,
+        RowOut::Cands(c) => c[0].id,
+    }
+}
+
+/// A request alone (`wide_solo`): each step's result bits, its tokens, its
+/// KV.
+type WideRef = (Vec<Vec<(u32, u32)>>, Vec<u32>, Vec<u8>);
+
+/// Request `i` alone through `Lm` with `wide_head`'s head.
+fn wide_solo(
+    net: &MoeQwen3,
+    ctx: usize,
+    i: usize,
+    prompt: &[u32],
+    mask: &TokenMask,
+    steps: usize,
+) -> WideRef {
+    let mut c = net.new_cache(ctx);
+    let n = prompt.len();
+    if n > 1 {
+        net.feed_batch(&prompt[..n - 1], 0, &mut c);
+    }
+    let mut hist = prompt.to_vec();
+    let mut outs = Vec::new();
+    for _ in 0..steps {
+        let (tok, pos) = (hist[hist.len() - 1], hist.len() - 1);
+        let o = match wide_head(i, &hist, mask) {
+            RowHead::Argmax => RowOut::Pick(net.forward_argmax(tok, pos, &mut c)),
+            RowHead::Sample {
+                spec, mask: None, ..
+            } => RowOut::Cands(net.forward_cands(tok, pos, &mut c, &spec, &hist)),
+            RowHead::Sample {
+                spec,
+                mask: Some(m),
+                ..
+            } => RowOut::Cands(net.forward_cands_masked(tok, pos, &mut c, &spec, &hist, m)),
+        };
+        outs.push(out_bits(&o));
+        hist.push(wide_next(&o));
+    }
+    let kv = image(net, &c.c, hist.len() - 1);
+    (outs, hist, kv)
+}
+
+/// One pool of `slots` slots of a page each, every request in slot
+/// `slot_of[i]`, each step's rows in `order`: fed, `steps` steps of every
+/// row at once; every result, token and KV byte == `refs`; steps captured
+/// iff `capture` (graphs on, every MoE layer resident). Each step's results
+/// (request order).
+#[allow(clippy::too_many_arguments)]
+fn wide_run(
+    net: &MoeQwen3,
+    capture: bool,
+    slots: usize,
+    slot_of: &[usize],
+    order: &[usize],
+    prompts: &[Vec<u32>],
+    masks: &[TokenMask],
+    refs: &[WideRef],
+    steps: usize,
+    what: &str,
+) -> Vec<Vec<Vec<(u32, u32)>>> {
+    let mut p = net
+        .new_pool_with(slots, PAGE, slots, Some(slots as u64))
+        .unwrap();
+    for (i, pr) in prompts.iter().enumerate() {
+        net.feed_slot(&mut p, slot_of[i], &pr[..pr.len() - 1], 0)
+            .unwrap();
+    }
+    let mut hist = prompts.to_vec();
+    let mut got = vec![Vec::new(); prompts.len()];
+    for k in 0..steps {
+        let rows: Vec<SeqRow> = (order.iter())
+            .map(|&i| {
+                let h = &hist[i];
+                SeqRow {
+                    token: h[h.len() - 1],
+                    pos: h.len() - 1,
+                    slot: slot_of[i],
+                    head: wide_head(i, h, &masks[i]),
+                }
+            })
+            .collect();
+        let outs = pstep(net, &mut p, &rows).unwrap();
+        for (&i, o) in order.iter().zip(outs) {
+            assert_eq!(out_bits(&o), refs[i].0[k], "{what}: request {i} step {k}");
+            got[i].push(out_bits(&o));
+            hist[i].push(wide_next(&o));
+        }
+    }
+    for (i, h) in hist.iter().enumerate() {
+        assert_eq!(*h, refs[i].1, "{what}: request {i}'s tokens");
+        assert!(
+            slot_image(net, &p, slot_of[i], h.len() - 1) == refs[i].2,
+            "{what}: request {i}'s KV bytes"
+        );
+    }
+    #[cfg(debug_assertions)]
+    net.check_pages(&p);
+    let held = p.p.graphs_held();
+    assert_eq!(held > 0, capture, "{what}: {held} graphs");
+    got
+}
+
+/// A wide step: `slots` requests (1 to 3 prompt tokens, every head of
+/// `wide_head`) stepping all at once, 3 steps, at every placement; alone on
+/// a cache of the net's context (1024, not a slot's 64). A pool with every
+/// request in slot i, rows in request order, graphs on (all resident:
+/// captured) == alone; a second with the slots and the row order reversed,
+/// graphs off == alone (so == the first).
+fn wide_step(g: &Gpu, src: &Src, slots: usize) {
+    let Some(m0) = (src.load)() else {
+        return;
+    };
+    let km = Kernels::module_for(g, &m0).unwrap();
+    let mm = Kernels::moe_module_for(g, &m0).unwrap();
+    let (net_ctx, steps) = (1024usize, 3usize);
+    let (prompts, masks, refs) = {
+        let mr = (src.load)().unwrap();
+        let net = net_at(g, &km, &mm, &mr, net_ctx, CacheKv::F16, GpuExperts::N(0));
+        let v = net.vocab();
+        let prompts: Vec<Vec<u32>> = (0..slots)
+            .map(|i| ids(1 + i % 3, 500 + i as u32, v))
+            .collect();
+        let masks: Vec<TokenMask> = (0..slots)
+            .map(|i| TokenMask::from_ids(v, &[((i * 7 + 3) % v) as u32, ((i * 13 + 5) % v) as u32]))
+            .collect();
+        let refs: Vec<_> = (0..slots)
+            .map(|i| wide_solo(&net, net_ctx, i, &prompts[i], &masks[i], steps))
+            .collect();
+        (prompts, masks, refs)
+    };
+    let fwd: Vec<usize> = (0..slots).collect();
+    let rev: Vec<usize> = (0..slots).rev().collect();
+    for want in placements(src, &m0) {
+        let m = (src.load)().unwrap();
+        let mut net = net_at(g, &km, &mm, &m, net_ctx, CacheKv::F16, want);
+        let what = format!("{} {slots} rows", check_placement(g, src, &net, &m, want));
+        let all = all_resident(&net, &m);
+        net.gpu.graphs = true;
+        let a = wide_run(
+            &net, all, slots, &fwd, &fwd, &prompts, &masks, &refs, steps, &what,
+        );
+        net.gpu.graphs = false;
+        let b = wide_run(
+            &net, false, slots, &rev, &rev, &prompts, &masks, &refs, steps, &what,
+        );
+        assert!(a == b, "{what}: reversed");
+        eprintln!("{what}: a wide step == alone");
+    }
+}
+
+/// Wide steps (more rows than any other pool test): the gpt-oss top-3
+/// fixture's 64 rows put ~48 pairs on each of its 4 experts (> MX_BN, 32,
+/// the MXFP4 tile), the qwen3moe fixture's 160 ~80 (> MOE_BN, 64): an
+/// expert's tiles mix rows of many sequences; the head runs in HEAD_SUB
+/// (16) slices.
+#[test]
+fn moe_pool_wide_step() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    wide_step(&g, &FIXTURES[2], 64);
+    wide_step(&g, &FIXTURES[1], 160);
+}
+
+/// `BatchLm for Backend` on a MoE: the `lm.rs` arms serve will call
+/// (`BackendPool::Moe`, `pool_call!`): `new_pool_paged`, `feed_slot`, a
+/// request begun in its slot's view (`slot_cache`, `lend_scratch`, `Lm`'s
+/// `feed_batch`, `return_scratch`, `adopt`), steps == the requests alone on
+/// `MoeQwen3` directly; then the RAM tier's round trip: one slot's pages
+/// out by slot (`page_out`, into `host_alloc`'s memory), another's by page
+/// id (`page_out_id`, into `host_allocator` memory pinned on another thread
+/// and `host_adopt`ed), both released, another slot taking pages first,
+/// taken again and copied back (`page_in`): the same slot images, and the
+/// next steps == alone. The gpt-oss top-3 fixture, every placement.
+#[test]
+fn moe_pool_backend() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    use crate::lm::{Backend, BackendPool, Device, Inner, Placing};
+    let src = FIXTURES[2];
+    let m0 = (src.load)().unwrap();
+    let km = Kernels::module_for(&g, &m0).unwrap();
+    let mm = Kernels::moe_module_for(&g, &m0).unwrap();
+    let (ctx, steps) = (320usize, 6usize);
+    let (prompts, refs) = {
+        let mr = (src.load)().unwrap();
+        let net = net_at(&g, &km, &mm, &mr, 1024, CacheKv::F16, GpuExperts::N(0));
+        let v = net.vocab();
+        let prompts: Vec<Vec<u32>> = ([200usize, 75, 131].iter().enumerate())
+            .map(|(i, &n)| ids(n, 60 + i as u32, v))
+            .collect();
+        let refs: Vec<Solo> = (prompts.iter())
+            .map(|p| solo(&net, 1024, p, Kind::Greedy, steps + 2))
+            .collect();
+        (prompts, refs)
+    };
+    fn moe(p: &BackendPool) -> &MoePool<'static> {
+        match p {
+            BackendPool::Moe(p) => p,
+            _ => panic!("not a MoE pool"),
+        }
+    }
+    for want in placements(&src, &m0) {
+        let m = (src.load)().unwrap();
+        let pl = Placing {
+            gpu_experts: Some(want),
+            ..Placing::of(1024)
+        };
+        let b = Backend::new_capped(&m, Device::Cuda, 1024, None, KvType::F16, false, pl).unwrap();
+        let Inner::Moe(net) = &b.0 else {
+            panic!("not the MoE backend")
+        };
+        let what = format!("Backend {}", check_placement(&g, &src, net, &m, want));
+        let mut pool = b
+            .new_pool_paged(3, ctx, 3 * ctx.div_ceil(PAGE) + 2)
+            .unwrap();
+        for i in [0, 1] {
+            let n = prompts[i].len();
+            b.feed_slot(&mut pool, i, &prompts[i][..n - 1], 0).unwrap();
+        }
+        let n2 = prompts[2].len();
+        assert_eq!(b.reserve(&mut pool, 2, n2), Ok(0), "{what}");
+        let mut view = b.slot_cache(&pool, 2).unwrap();
+        b.lend_scratch(&mut pool, &mut view).unwrap();
+        b.feed_batch(&prompts[2][..n2 - 1], 0, &mut view);
+        b.return_scratch(&mut pool, &mut view).unwrap();
+        b.adopt(&mut pool, 2, &view, n2 - 1).unwrap();
+        let mut hist = prompts.clone();
+        let step = |pool: &mut BackendPool, hist: &mut [Vec<u32>], k: usize| {
+            let rows: Vec<SeqRow> = [2usize, 0, 1]
+                .iter()
+                .map(|&i| SeqRow {
+                    token: hist[i][hist[i].len() - 1],
+                    pos: hist[i].len() - 1,
+                    slot: i,
+                    head: RowHead::Argmax,
+                })
+                .collect();
+            let outs = BatchLm::step(&b, pool, &rows).unwrap();
+            for (&i, o) in [2usize, 0, 1].iter().zip(outs) {
+                assert_eq!(o, refs[i].outs[k], "{what}: request {i} step {k}");
+                let RowOut::Pick(t) = o else { unreachable!() };
+                hist[i].push(t);
+            }
+        };
+        for k in 0..steps {
+            step(&mut pool, &mut hist, k);
+        }
+        // The RAM tier's round trip.
+        let pb = b.page_bytes(&pool).expect("a MoE pool's page image");
+        let pages0 = b.slot_pages(&pool, 0).len();
+        let ids1 = b.slot_pages(&pool, 1);
+        let img0 = slot_image(net, moe(&pool), 0, pages0 * PAGE);
+        let img1 = slot_image(net, moe(&pool), 1, ids1.len() * PAGE);
+        let mut h0 = b.host_alloc(pb * pages0).unwrap();
+        for pg in 0..pages0 {
+            b.page_out(&pool, 0, pg, &mut h0, pb * pg).unwrap();
+        }
+        let al = b.host_allocator().expect("page-locked memory");
+        let len = pb * ids1.len();
+        let addr = std::thread::spawn(move || al.alloc(len))
+            .join()
+            .unwrap()
+            .unwrap();
+        // SAFETY: a live allocation of `len` bytes of this backend's
+        // context, adopted once, written (`page_out_id`) before it's read.
+        let mut h1 = unsafe { b.host_adopt(addr, len) };
+        for (k, &id) in ids1.iter().enumerate() {
+            b.page_out_id(&pool, id, &mut h1, pb * k).unwrap();
+        }
+        b.release(&mut pool, 0, 0).unwrap();
+        b.release(&mut pool, 1, 0).unwrap();
+        // Slot 2 takes freed pages first: theirs come back elsewhere.
+        let n = hist[2].len() + 2 * PAGE;
+        assert_eq!(b.reserve(&mut pool, 2, n.min(ctx)), Ok(0), "{what}");
+        assert_eq!(b.reserve(&mut pool, 0, pages0 * PAGE), Ok(0), "{what}");
+        assert_eq!(b.reserve(&mut pool, 1, ids1.len() * PAGE), Ok(0), "{what}");
+        assert_ne!(b.slot_pages(&pool, 1), ids1, "{what}: other pages");
+        for pg in 0..pages0 {
+            b.page_in(&pool, 0, pg, &mut h0, pb * pg).unwrap();
+        }
+        for k in 0..ids1.len() {
+            b.page_in(&pool, 1, k, &mut h1, pb * k).unwrap();
+        }
+        assert!(
+            slot_image(net, moe(&pool), 0, pages0 * PAGE) == img0,
+            "{what}: slot 0's pages out and back"
+        );
+        assert!(
+            slot_image(net, moe(&pool), 1, ids1.len() * PAGE) == img1,
+            "{what}: slot 1's pages out by id and back"
+        );
+        for k in steps..steps + 2 {
+            step(&mut pool, &mut hist, k);
+        }
+        for i in 0..3 {
+            assert_eq!(hist[i], refs[i].hist, "{what}: request {i}'s tokens");
+            let n = hist[i].len() - 1;
+            assert!(
+                slot_image(net, moe(&pool), i, n) == refs[i].kv,
+                "{what}: request {i}'s KV"
+            );
+        }
+        #[cfg(debug_assertions)]
+        b.check_pages(&pool);
+        eprintln!("{what}: Backend's MoE pool == alone");
     }
 }
