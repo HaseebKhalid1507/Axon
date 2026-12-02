@@ -6,7 +6,7 @@ measurements behind them.
 
 ## Unreleased
 
-### Slot pool: a failed page-table write changes nothing, a wrapped page is refused (#289)
+### Slot pool: a failed page-table write changes nothing, a wrapped page is refused (#290)
 - A slot pool's `reserve`, `release` and `map_pages` write the device page table first and change the host page map
   only once that write succeeded. Before, a failed write (an error returned) left the host map already changed and
   the device table not: a later step could free or hand out a page the device table still named. A test injects the
