@@ -6,6 +6,18 @@ measurements behind them.
 
 ## Unreleased
 
+### A slot pool for qwen3moe and gpt-oss, the backend half (M3a PR A)
+- **No user-facing change yet**: `axon serve` still runs a mixture-of-experts model one request at a time, and an
+  explicit `--parallel N` (N > 1) on one is still refused before its experts are placed. The serve wiring is the
+  next PR (opt-in `--parallel` for MoE).
+- The library side: `MoeQwen3` implements the batched-serving trait (`BatchLm`) for qwen3moe and gpt-oss. A pool
+  step is the dense pool's batched pass with each MoE layer's experts hooked in (resident on the GPU, on the CPU,
+  or mixed), on paged KV (gpt-oss's windowed layers keep full-length rows). Every row's bits equal its run alone, in
+  any batch, order, slot, pages and expert placement (tested on synthetic models and on the real Qwen3-30B-A3B
+  (pruned), Qwen3-MOE-4x0.6B and gpt-oss-20b files). When every expert layer is resident a step replays a CUDA
+  graph; with any layer on the CPU it runs kernel by kernel. deepseek2 has no pool (its MLA attention has no paged
+  or multi-sequence pass), and `--parallel` on it now says so. Details in `docs/log/2026-12-02-moe-pool.md`.
+
 ### MoE sessions survive a switch: a cache image for qwen3moe, gpt-oss and deepseek2 (#285)
 - **`serve --cache-ram` and `chat --session` work on mixture-of-experts models.** A MoE model's KV image is its
   GPU half's cache rows (deepseek2's MLA latent rows too), so the RAM tier keeps a session's pages when another
