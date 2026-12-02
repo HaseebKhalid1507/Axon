@@ -33,7 +33,7 @@
 //! use (its inputs copied in before it runs), as the decode step's is, so
 //! a step costs one launch (AXON_CUDA_GRAPHS=0: kernel by kernel).
 
-use super::batch::{BatchIn, HEAD_SUB, Place, RowAt, passes};
+use super::batch::{BatchIn, HEAD_SUB, MoeHook, Place, RowAt, passes};
 use super::pages::{self, NoPages, PAGE, PageMap};
 use super::*;
 use crate::lm::{BatchLm, PoolPages, RowHead, RowOut, SeqRow, StepError};
@@ -79,6 +79,38 @@ const MAX_GRAPHS: usize = 64;
 /// to kernels: `step_checked`).
 const GRAPH_BYTES: usize = 512 << 10;
 
+/// A slot's positions at most: kernels take a pass's start as an i32.
+const POS_MAX: usize = i32::MAX as usize;
+
+/// A pool shape's KV rows per array (`pages`: the pages and the sink
+/// page after them; None: every slot's ctx rows) and page-table entries
+/// (plain: none), or why no pool has that shape. Checked arithmetic only:
+/// `pool_with` asks before it allocates anything, the byte estimates
+/// before they multiply. Rows and table entries reach the device as u32
+/// (`RowAt`), positions as i32 (`POS_MAX`).
+fn pool_shape(slots: usize, ctx: usize, pages: Option<usize>) -> Result<(usize, usize), String> {
+    let rows = match pages {
+        None => slots.checked_mul(ctx),
+        Some(n) => n.checked_add(1).and_then(|n| n.checked_mul(PAGE)),
+    };
+    let rows = rows
+        .filter(|&n| n <= u32::MAX as usize)
+        .ok_or_else(|| format!("{slots} slots of {ctx} positions: too many"))?;
+    if ctx > POS_MAX {
+        return Err(format!("slots of {ctx} positions: more than {POS_MAX}"));
+    }
+    let entries = match pages {
+        None => 0,
+        Some(_) => slots
+            .checked_mul(ctx.div_ceil(PAGE))
+            .filter(|&n| n <= u32::MAX as usize)
+            .ok_or_else(|| {
+                format!("{slots} slots of {ctx} positions: a page table past u32 entries")
+            })?,
+    };
+    Ok((rows, entries))
+}
+
 /// Rows a bare view's sampling buffers are made for (`view_samp`): a
 /// verify pass of drafting K + 1 rows, K up to 63. More (--draft 64+ with
 /// sampling) grows them at the request (an allocation then).
@@ -89,9 +121,15 @@ impl<'g> CudaQwen2<'g> {
     /// single-request cache, a view of a slot (`slot_view`: its scratch,
     /// no KV of its own), take with caches of type `kv` (the model's, or
     /// serve's `--kv q8` hint).
+    /// A shape no pool has (`pool_shape`) takes usize::MAX: more than
+    /// any GPU's, never a wrapped estimate (here and in the other pool
+    /// estimates).
     pub(crate) fn serve_bytes_kv(&self, kv: CacheKv, slots: usize, ctx: usize) -> usize {
-        self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
-            + self.pool_bytes_kv(kv, slots, ctx)
+        if ctx > POS_MAX {
+            return usize::MAX;
+        }
+        (self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx))
+            .saturating_add(self.pool_bytes_kv(kv, slots, ctx))
     }
 
     /// A cache of slot `slot`'s rows of `p` (`Lm`'s calls on it read and
@@ -209,12 +247,20 @@ impl<'g> CudaQwen2<'g> {
     /// (`pool` checks it is free).
     fn pool_bytes_kv(&self, kv: CacheKv, slots: usize, ctx: usize) -> usize {
         if pages::paged_env() {
-            return self.pool_paged_bytes(kv, slots, ctx, slots * ctx.div_ceil(PAGE));
+            let pages = slots.saturating_mul(ctx.div_ceil(PAGE));
+            return self.pool_paged_bytes(kv, slots, ctx, pages);
         }
-        self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
+        if pool_shape(slots, ctx, None).is_err() {
+            return usize::MAX;
+        }
+        (self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
             + self.kv_cache_bytes(kv, slots * ctx)
-            + slots.saturating_sub(HEAD_SUB) * self.vocab * 4
-            + self.batch_for(ctx) * 8
+            + self.batch_for(ctx) * 8)
+            .saturating_add(
+                slots
+                    .saturating_sub(HEAD_SUB)
+                    .saturating_mul(self.vocab * 4),
+            )
     }
 
     /// `serve_bytes_kv` of a paged pool (`pool_paged_bytes`).
@@ -226,17 +272,20 @@ impl<'g> CudaQwen2<'g> {
         ctx: usize,
         pages: usize,
     ) -> usize {
+        if ctx > POS_MAX {
+            return usize::MAX;
+        }
         let (need, rows) = self.view_samp(ctx);
         // The view's sampling buffers (S, host-pinned aside: out, part).
         let samp = need * 4
             + rows * CAND_MAX * 8
             + batch::HEAD_SUB * self.vocab.div_ceil(TK_SLICE) * CAND_MAX * 8;
-        self.cache_bytes_kv(kv, ctx)
+        (self.cache_bytes_kv(kv, ctx)
             - self.kv_cache_bytes(kv, ctx)
             - self.batch_bytes(self.batch_for(ctx), ctx)
             + samp
-            + (MAX_GRAPHS + 6) * GRAPH_BYTES
-            + self.pool_paged_bytes(kv, slots, ctx, pages)
+            + (MAX_GRAPHS + 6) * GRAPH_BYTES)
+            .saturating_add(self.pool_paged_bytes(kv, slots, ctx, pages))
     }
 
     /// Bytes of one page (PAGE positions of every layer) of a `kv` cache.
@@ -253,11 +302,18 @@ impl<'g> CudaQwen2<'g> {
         ctx: usize,
         pages: usize,
     ) -> usize {
-        self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
+        if pool_shape(slots, ctx, Some(pages)).is_err() {
+            return usize::MAX;
+        }
+        (self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
             + self.kv_cache_bytes(kv, (pages + 1) * PAGE)
             + slots * ctx.div_ceil(PAGE) * 4
-            + slots.saturating_sub(HEAD_SUB) * self.vocab * 4
-            + self.batch_for(ctx) * 8
+            + self.batch_for(ctx) * 8)
+            .saturating_add(
+                slots
+                    .saturating_sub(HEAD_SUB)
+                    .saturating_mul(self.vocab * 4),
+            )
     }
 
     /// A pool of `slots` sequences of up to `ctx` positions, in the model's
@@ -282,31 +338,48 @@ impl<'g> CudaQwen2<'g> {
         if slots == 0 || ctx == 0 || pages == Some(0) {
             return Err("a pool needs at least one slot, position and page".into());
         }
-        let cap = ctx.div_ceil(PAGE);
-        let rows = match pages {
-            None => slots.checked_mul(ctx),
-            // The sink page after the pool's.
-            Some(n) => n.checked_add(1).and_then(|n| n.checked_mul(PAGE)),
-        };
-        let max_ctx = rows
-            .filter(|&n| n <= u32::MAX as usize)
-            .ok_or_else(|| format!("{slots} slots of {ctx} positions: too many"))?;
+        // Every bound before any allocation: a shape no pool can have is an
+        // Err, not a wrapped size, an overflowing Vec or an allocation the
+        // host can't make.
+        let (max_ctx, entries) = pool_shape(slots, ctx, pages)?;
         if self.first > 0 {
             return Err("no pool on a split model's GPU half".into());
         }
-        let mut c = self.try_cache_at(max_ctx, self.kv, ctx)?;
+        // The batch scratch `try_cache_at` makes takes `batch_for(ctx)`
+        // tokens a pass; a step's rows are a pass's.
+        let rows_max = slots.max(HEAD_SUB);
+        let pass = self.batch_for(ctx);
+        if rows_max > pass {
+            return Err(format!("{slots} slots: more than a pass's {pass} tokens"));
+        }
         let g = self.gpu;
+        // The page table (4 bytes an entry, on the device; staged on the
+        // host): checked against the free VRAM before either is made.
+        if entries > 0 {
+            let free = g.info()?.free_bytes;
+            if (entries * 4) as u64 > free {
+                return Err(format!(
+                    "{slots} slots of {ctx} positions: a {:.2} GiB page table, {:.2} GiB is free",
+                    (entries * 4) as f64 / GIB,
+                    free as f64 / GIB
+                ));
+            }
+        }
+        let mut c = self.try_cache_at(max_ctx, self.kv, ctx)?;
         let pm = match pages {
             None => None,
             Some(n) => {
                 // Every entry at the sink until a slot takes pages.
-                let tab = g.upload(&vec![n as u32; slots * cap])?;
+                let mut t = Vec::new();
+                t.try_reserve_exact(entries)
+                    .map_err(|e| format!("a page table of {entries} entries: {e}"))?;
+                t.resize(entries, n as u32);
+                let tab = g.upload(&t)?;
                 c.tab = Some(Rc::new(tab));
-                Some(PageMap::new(slots, cap, n, shuffle))
+                Some(PageMap::new(slots, ctx.div_ceil(PAGE), n, shuffle))
             }
         };
         let b = c.b.as_mut().expect("batch scratch");
-        let rows_max = slots.max(HEAD_SUB);
         if rows_max > b.max {
             return Err(format!(
                 "{slots} slots: more than a pass's {} tokens",
@@ -343,32 +416,49 @@ impl<'g> CudaQwen2<'g> {
         tokens: &[u32],
         start: usize,
     ) -> Result<(), String> {
-        if slot >= p.slots || start + tokens.len() > p.ctx {
+        self.feed_slot_hooked(p, slot, tokens, start, None)
+    }
+
+    /// `feed_slot`, a mixture-of-experts layer's FFN by `moe`
+    /// (`pass_hooked`'s hook: `moe_pool_feed`, with the MoE pool's scratch
+    /// for passes of up to `pass_max` tokens).
+    pub(super) fn feed_slot_hooked(
+        &self,
+        p: &mut CudaPool<'g>,
+        slot: usize,
+        tokens: &[u32],
+        start: usize,
+        mut moe: Option<&mut MoeHook>,
+    ) -> Result<(), String> {
+        // Checked: a caller's start near usize::MAX is an Err, not a
+        // wrapped end that passes (p.ctx <= POS_MAX: every position fits
+        // the kernels' i32).
+        let end = start.checked_add(tokens.len());
+        let Some(end) = end.filter(|&e| slot < p.slots && e <= p.ctx) else {
             return Err(format!(
-                "feed_slot: slot {slot} positions {start}..{} (pool {} x {})",
-                start + tokens.len(),
+                "feed_slot: slot {slot} positions {start}.. ({} tokens; pool {} x {})",
+                tokens.len(),
                 p.slots,
                 p.ctx
             ));
-        }
+        };
         if let Some(t) = tokens.iter().find(|&&t| t as usize >= self.vocab) {
             return Err(format!("token {t} out of range"));
         }
         if p.c.b.is_none() {
             return Err("feed_slot: the pool's scratch is lent (`return_scratch` first)".into());
         }
-        let short = self.reserve(p, slot, start + tokens.len())?;
+        let short = self.reserve(p, slot, end)?;
         if short > 0 {
             return Err(format!(
-                "feed_slot: slot {slot} positions {start}..{}: {short} KV pages short",
-                start + tokens.len()
+                "feed_slot: slot {slot} positions {start}..{end}: {short} KV pages short"
             ));
         }
         #[cfg(debug_assertions)]
         {
             p.debug_tab();
             if let Some(m) = &p.pm {
-                m.assert_writable(slot, start, start + tokens.len());
+                m.assert_writable(slot, start, end);
             }
         }
         let max = p.pass_max();
@@ -379,7 +469,9 @@ impl<'g> CudaQwen2<'g> {
                 start: start + r.start,
                 base,
             };
-            self.pass_at(&mut p.c, input, place, Head::No, None, 0, &mut |_| Ok(()))?;
+            let on = &mut |_: &'static str| Ok(());
+            let moe = moe.as_deref_mut();
+            self.pass_hooked(&mut p.c, input, place, Head::No, None, 0, on, moe)?;
         }
         self.gpu.sync()
     }
@@ -389,6 +481,21 @@ impl<'g> CudaQwen2<'g> {
         &self,
         p: &mut CudaPool<'g>,
         rows: &[SeqRow],
+    ) -> Result<Vec<RowOut>, StepError> {
+        self.step_rows_hooked(p, rows, None, true)
+    }
+
+    /// `step_rows`, a mixture-of-experts layer's FFN by `moe` (`moe_pool_step`).
+    /// `capture`: the step may run as a captured graph (`step_checked`): the
+    /// hook only enqueues (every MoE layer resident, no profile); a host
+    /// round trip waits on the stream, so a step with one runs kernel by
+    /// kernel (the same kernels in the same order either way: the same bits).
+    pub(super) fn step_rows_hooked(
+        &self,
+        p: &mut CudaPool<'g>,
+        rows: &[SeqRow],
+        moe: Option<&mut MoeHook>,
+        capture: bool,
     ) -> Result<Vec<RowOut>, StepError> {
         let nb = rows.len();
         if nb == 0 {
@@ -445,7 +552,8 @@ impl<'g> CudaQwen2<'g> {
                 }
             }
         }
-        self.step_checked(p, rows).map_err(StepError::Device)
+        self.step_checked(p, rows, moe, capture)
+            .map_err(StepError::Device)
     }
 
     /// Pages for slot `slot`'s positions 0..hi: Ok(0) once it holds them
@@ -675,8 +783,14 @@ impl<'g> CudaQwen2<'g> {
         out.read()
     }
 
-    /// `step_rows` after its checks.
-    fn step_checked(&self, p: &mut CudaPool<'g>, rows: &[SeqRow]) -> Result<Vec<RowOut>, String> {
+    /// `step_rows_hooked` after its checks.
+    fn step_checked(
+        &self,
+        p: &mut CudaPool<'g>,
+        rows: &[SeqRow],
+        mut moe: Option<&mut MoeHook>,
+        capture: bool,
+    ) -> Result<Vec<RowOut>, String> {
         let nb = rows.len();
         // Greedy rows first, then the ones sampled on the device, then
         // those selected on the host (the order changes no row's bits).
@@ -726,7 +840,7 @@ impl<'g> CudaQwen2<'g> {
         // The kernels: the step's graph (made on its first use).
         let c = &mut p.c;
         let mut pass = || {
-            self.pass_at(
+            self.pass_hooked(
                 c,
                 BatchIn::Loaded(nb),
                 Place::Rows,
@@ -734,9 +848,10 @@ impl<'g> CudaQwen2<'g> {
                 Some((ng, ns)),
                 0,
                 &mut |_| Ok(()),
+                moe.as_deref_mut(),
             )
         };
-        if self.graphs {
+        if self.graphs && capture {
             let key = (nb, ng, ns);
             p.steps += 1;
             if !p.graphs.contains_key(&key) {
@@ -1359,6 +1474,13 @@ impl CudaPool<'_> {
     /// PLAN_BATCH when the bigger passes don't fit; `feed_slot` splits by it).
     pub fn pass_max(&self) -> usize {
         self.pass_max
+    }
+
+    /// Captured steps held (tests: a MoE pool's steps are captured only
+    /// when every MoE layer is resident and nothing is profiled).
+    #[cfg(test)]
+    pub(crate) fn graphs_held(&self) -> usize {
+        self.graphs.len()
     }
 }
 
@@ -2340,6 +2462,110 @@ mod tests {
         net.map_pages(&mut p, 1, &a[..2]).unwrap();
         assert_eq!(p.slot_pages(1), a[..2]);
         p.pm.as_ref().unwrap().check();
+    }
+
+    /// Pool shapes no pool has (#288's second-family review, MUST 2):
+    /// slots, positions, pages or table entries past what the device's
+    /// u32 rows and i32 positions hold, by `pool_shape` alone (no GPU).
+    const ABSURD: [(usize, usize, Option<usize>); 8] = [
+        (usize::MAX, 1, Some(1)),
+        (1 << 36, 1, Some(1)),
+        (usize::MAX, usize::MAX, Some(1)),
+        (2, POS_MAX + 1, Some(4)),
+        (1, 1, Some(usize::MAX)),
+        (1, 1, Some(u32::MAX as usize / PAGE)),
+        (1 << 20, 1 << 20, Some(4)),
+        (usize::MAX, 2, None),
+    ];
+
+    /// A caller's absurd sizes (#288's second-family review, MUSTs 1 and 2)
+    /// are Errs before anything is allocated or written: never a panic
+    /// (debug), a wrapped size (release) or an allocation that aborts.
+    /// Pool shapes: `pool_shape`, the byte estimates (usize::MAX: more than
+    /// any GPU), `pool_with`; a feed's start near usize::MAX; a row's
+    /// position. The pool then takes valid calls, as a fresh one does.
+    #[test]
+    fn pool_refuses_absurd_sizes() {
+        for (slots, ctx, pages) in ABSURD {
+            let e = pool_shape(slots, ctx, pages);
+            assert!(e.is_err(), "{slots} x {ctx}, pages {pages:?}: {e:?}");
+        }
+        assert_eq!(pool_shape(3, 256, Some(12)), Ok((13 * PAGE, 12)));
+        assert_eq!(pool_shape(3, 256, None), Ok((768, 0)));
+        assert_eq!(
+            pool_shape(1, POS_MAX, Some(1)),
+            Ok((2 * PAGE, POS_MAX.div_ceil(PAGE)))
+        );
+        let Some(g) = crate::testutil::gpu() else {
+            return;
+        };
+        let Some(m) = crate::testutil::model() else {
+            return;
+        };
+        let km = Kernels::module(&g).unwrap();
+        let ctx = 256;
+        let net = CudaQwen2::with_kv(&g, &km, &m, ctx, CacheKv::F16, false).unwrap();
+        let kv = CacheKv::F16;
+        for (slots, c, pages) in ABSURD {
+            let e = net.pool_with(slots, c, pages, None).err();
+            let e = e.unwrap_or_else(|| panic!("{slots} x {c}, pages {pages:?}: a pool"));
+            eprintln!("{slots} x {c}, pages {pages:?}: {e}");
+            if let Some(n) = pages {
+                assert_eq!(net.pool_paged_bytes(kv, slots, c, n), usize::MAX);
+                assert_eq!(net.serve_paged_bytes(kv, slots, c, n), usize::MAX);
+            }
+        }
+        // Shapes `pool_shape` takes that are still no pool: more slots than
+        // a pass's rows; a slot's positions past the free VRAM's scratch.
+        for (slots, c) in [(net.batch_for(ctx) + 1, ctx), (2, POS_MAX)] {
+            let e = net.pool_with(slots, c, Some(4), None).err();
+            let e = e.unwrap_or_else(|| panic!("{slots} x {c}: a pool"));
+            eprintln!("{slots} x {c}, 4 pages: {e}");
+        }
+        assert_eq!(net.serve_bytes_kv(kv, 2, usize::MAX), usize::MAX);
+        assert_eq!(net.serve_bytes_kv(kv, usize::MAX, 2), usize::MAX);
+        // A start near usize::MAX, or a run past the slot: Err, nothing taken.
+        let mut p = net.pool_with(3, ctx, Some(12), Some(0xbad)).unwrap();
+        let before = p.page_info().unwrap();
+        let t = ids(2, 9, net.vocab);
+        for (start, n) in [
+            (usize::MAX, 1),
+            (usize::MAX - 1, 2),
+            (usize::MAX, 2),
+            (ctx, 1),
+            (ctx - 1, 2),
+        ] {
+            let e = net.feed_slot(&mut p, 1, &t[..n], start);
+            assert!(e.is_err(), "feed {n} tokens at {start}");
+        }
+        for pos in [usize::MAX, ctx] {
+            let row = SeqRow {
+                token: t[0],
+                pos,
+                slot: 1,
+                head: RowHead::Argmax,
+            };
+            let e = net.step_rows(&mut p, &[row]);
+            assert!(matches!(e, Err(StepError::Input(_))), "a row at {pos}");
+        }
+        assert_eq!(p.page_info().unwrap(), before, "nothing taken");
+        assert!(p.slot_pages(1).is_empty());
+        // Then a feed and a step, the bits of a fresh pool's.
+        let prompt = ids(70, 3, net.vocab);
+        let mut fresh = net.pool_with(3, ctx, Some(12), Some(0xbad)).unwrap();
+        let mut got = Vec::new();
+        for p in [&mut p, &mut fresh] {
+            net.feed_slot(p, 1, &prompt[..69], 0).unwrap();
+            let row = SeqRow {
+                token: prompt[69],
+                pos: 69,
+                slot: 1,
+                head: RowHead::Argmax,
+            };
+            let out = net.step_rows(p, &[row]).unwrap();
+            got.push((out, pool_bytes(&net, p, 1, 70)));
+        }
+        assert!(got[0] == got[1], "after the refused calls");
     }
 
     /// The RAM tier's page copies (#166's `page_in` / `page_out_id`) under
