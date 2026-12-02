@@ -276,7 +276,9 @@ class Engine:
         u = urllib.parse.urlparse(url)
         self.host, self.port, self.model, self.kind = u.hostname, u.port, model, kind
 
-    def complete(self, text, max_tokens, seed):
+    def complete(self, text, max_tokens, seed, deadline=None):
+        """One streamed /v1/completions request. deadline (perf_counter time; M0's capped cells): the socket gives up
+        then, and the request comes back as an error with whatever it streamed so far (`cut`)."""
         if self.kind == 'ollama':
             return self.complete_ollama(text, max_tokens, seed)
         body = {'model': self.model, 'prompt': text, 'max_tokens': max_tokens, 'temperature': 0, 'seed': seed,
@@ -284,16 +286,28 @@ class Engine:
         if self.kind == 'llama':
             body['cache_prompt'] = True
         data = json.dumps(body).encode()
-        c = http.client.HTTPConnection(self.host, self.port, timeout=1800)
+        to = 1800 if deadline is None else max(1.0, min(1800, deadline - time.perf_counter()))
+        c = http.client.HTTPConnection(self.host, self.port, timeout=to)
         t_send = time.perf_counter()
+        part = ([], [])   # (chunk times, texts) so far: one per request (the Engine is shared by the session threads)
+        try:
+            return self._stream(c, data, t_send, part)
+        except (OSError, http.client.HTTPException) as e:   # the deadline (socket timeout) or a dropped connection
+            c.close()
+            p = part
+            return dict(error=f'cut: {type(e).__name__}: {e}'[:200], cut=True, t_send=t_send,
+                        t_first=p[0][0] if p[0] else None, t_done=time.perf_counter(), chunk_t=p[0],
+                        md5=hashlib.md5(''.join(p[1]).encode()).hexdigest(), usage=None, timings=None)
+
+    def _stream(self, c, data, t_send, part):
         c.request('POST', '/v1/completions', data, {'Content-Type': 'application/json'})
         r = c.getresponse()
         if r.status != 200:
             msg = r.read()[:300]
             c.close()
             return dict(error=f'HTTP {r.status}: {msg!r}', t_send=t_send)
-        times, parts, usage, timings = [], [], None, None
-        buf = b''
+        times, parts = part
+        usage = timings = None
         while True:
             line = r.readline()
             if not line:
@@ -374,7 +388,7 @@ class Engine:
 def engine_prompt_tokens(kind, res):
     """The prompt length the engine says it got."""
     u, tm = res.get('usage') or {}, res.get('timings') or {}
-    if kind == 'axon' and 'prompt_tokens' in u:
+    if kind in ('axon', 'vllm', 'sglang') and 'prompt_tokens' in u:
         return u['prompt_tokens']
     if kind == 'llama':
         if 'prompt_n' in tm and 'cache_n' in tm:
@@ -390,7 +404,7 @@ def engine_prompt_tokens(kind, res):
 
 def computed_tokens(kind, res):
     u, tm = res.get('usage') or {}, res.get('timings') or {}
-    if kind == 'axon' and u:
+    if kind in ('axon', 'vllm', 'sglang') and u:   # vLLM --enable-prompt-tokens-details, SGLang --enable-cache-report
         d = u.get('prompt_tokens_details') or {}
         if 'cached_tokens' in d:
             return u['prompt_tokens'] - d['cached_tokens']
@@ -481,6 +495,18 @@ def run_cell(eng, words, cell, a, kv_gb):
 
 
 def _run_cell(eng, words, cell, a, kv_gb):
+    """Replay a cell. Each chain (session) is a thread sending its requests in order: request r goes out at
+    T0 + r['at'], or when the chain's previous reply has finished if that is later (a session never has two requests
+    in flight; `late_ms` records the wait). M0's cells (scripts/m0/cells.py) add, all optional (the trace cells set
+    none of them, so they replay exactly as before):
+      r['deps']    request ids (k) that must have finished first (a subagent waits for the turn that spawned it, a
+                   main session for the last reply of each of its subagents); r['after'] seconds after the latest
+                   of those and the chain's previous reply (a tool's or a user's think time)
+      r['cls']     the request's class (turn, new, resume-30s, join, other, ...), kept per request
+      cell['serial']  one request in flight on the whole server, in k order (the switch cell)
+      cell['cap_s']   no request is sent later than T0 + cap_s (it, and any request waiting on it, is `unserved`);
+                      cell['drain_s'] after the cap, requests still streaming are cut (`cut`). An overloaded engine
+                      then costs a bounded wall, and its backlog shows as unserved requests, never as a missing run."""
     P = cell['prompt']
     to_text = lambda toks: ''.join(' ' + words[i] for i in toks)
     pre = Prefixes()
@@ -497,6 +523,8 @@ def _run_cell(eng, words, cell, a, kv_gb):
     by_chain = {}
     for r in cell['requests']:
         by_chain.setdefault(r['chain'], []).append(r)
+    if cell.get('serial'):
+        by_chain = {'serial': sorted(cell['requests'], key=lambda r: r['k'])}
     lock = threading.Lock()
     results = []
     stop = threading.Event()
@@ -504,22 +532,52 @@ def _run_cell(eng, words, cell, a, kv_gb):
     smp = threading.Thread(target=foreign_sampler, args=(stop, foreign, tree_pids), daemon=True)
     smp.start()
     T0 = time.perf_counter() + 1.0
+    cap = cell.get('cap_s')
+    send_by = None if cap is None else T0 + cap
+    deadline = None if cap is None else T0 + cap + cell.get('drain_s', 300)
+    done = {r['k']: threading.Event() for r in cell['requests']}
+    done_t, served = {}, {}
 
     def session(reqs):
+        prev = None
         for r in reqs:
+            ready = T0 + r['at']
+            gate = [prev] if prev is not None else []
+            for d in r.get('deps') or []:
+                left = None if deadline is None else max(0.0, deadline - time.perf_counter())
+                done[d].wait(left)
+            ok = all(served.get(d) for d in (r.get('deps') or []))
+            ends = [done_t[d] for d in (r.get('deps') or []) if d in done_t] + [done_t[x] for x in gate if x in done_t]
+            if ends:
+                ready = max(ready, max(ends) + r.get('after', 0.0))
             toks = P(r['chain'], r['epoch'], r['length'])
+            base = dict(k=r['k'], chain=r['chain'], new=r['new'], gap=r['gap'], prompt=len(toks),
+                        max_tokens=r['max_tokens'], cls=r.get('cls'), burst=r.get('burst'), sched_at=r['at'])
+            if not ok or (send_by is not None and ready > send_by):
+                res = dict(base, error='unserved: ' + ('a request it waits on was not served' if not ok else
+                                                       'its send time is past the cap'), unserved=True, ideal=None)
+                with lock:
+                    results.append(res)
+                served[r['k']] = False
+                done_t[r['k']] = time.perf_counter()
+                done[r['k']].set()
+                prev = r['k']
+                continue
             text = to_text(toks)
-            wait = T0 + r['at'] - time.perf_counter()
+            wait = ready - time.perf_counter()
             late = max(0.0, -wait)
             if wait > 0:
                 time.sleep(wait)
             with lock:   # the ideal cache sees prompts in send order
                 hit = pre.hit_and_add(toks)
-            res = eng.complete(text, r['max_tokens'], a.seed)
-            res.update(k=r['k'], chain=r['chain'], new=r['new'], gap=r['gap'], prompt=len(toks),
-                       ideal=len(toks) - hit, max_tokens=r['max_tokens'], late_ms=round(late * 1000))
+            res = eng.complete(text, r['max_tokens'], a.seed, deadline)
+            res.update(base, ideal=len(toks) - hit, late_ms=round(late * 1000), t_ready=ready - T0)
             with lock:
                 results.append(res)
+            served[r['k']] = 'error' not in res
+            done_t[r['k']] = res.get('t_done') or time.perf_counter()
+            done[r['k']].set()
+            prev = r['k']
     th = [threading.Thread(target=session, args=(v,)) for v in by_chain.values()]
     for t in th:
         t.start()
@@ -527,7 +585,63 @@ def _run_cell(eng, words, cell, a, kv_gb):
         t.join()
     stop.set()
     wall = max((x['t_done'] for x in results if 't_done' in x), default=T0) - T0
-    return summarize(results, wall, prime_s, kv_gb, eng.kind, foreign)
+    s = summarize([x for x in results if not x.get('unserved')], wall, prime_s, kv_gb, eng.kind, foreign)
+    s['unserved'] = sum(1 for x in results if x.get('unserved'))
+    s['cut'] = sum(1 for x in results if x.get('cut'))
+    if any(x.get('cls') for x in results):
+        s['classes'] = class_summary(results, eng.kind, T0)
+    return s
+
+
+def class_summary(results, kind, T0):
+    """M0's per-class reading (requests that carry r['cls']). TTFT percentiles count an unserved request (or a cut
+    one that never streamed) as infinitely late, so an overloaded engine's p50 says '> cap' instead of flattering it
+    by dropping its backlog. Also, per subagent burst, the aggregate decode rate of its first turns (`burst_tok_s`:
+    the burst's 'new' requests' output tokens / first send .. last end), and the ITL p99 of the main sessions'
+    replies over the time any burst is live (`itl_main_in_burst_p99_ms`: U1's interactive ITL during a burst)."""
+    INF = float('inf')
+    out = {}
+    present = sorted({x.get('cls') for x in results if x.get('cls')})
+    groups = [(c, (c,)) for c in present]
+    # pooled groups the M0 rules read: U1's turn (a main session's turns and a subagent's follow-ups), every resume
+    groups += [(g, m) for g, m in (('u1turn', ('turn', 'subturn')), ('resume', ('resume-30s', 'resume-2m', 'resume-5m')))
+               if any(c in present for c in m)]
+    for cls, members in groups:
+        xs = [x for x in results if x.get('cls') in members]
+        tt = [(x['t_first'] - x['t_send']) if x.get('t_first') else INF for x in xs]
+        ok = [x for x in xs if 'error' not in x]
+        comp = [(computed_tokens(kind, x), x.get('ideal')) for x in ok]
+        have = [c for c in comp if c[0] is not None and c[1] is not None]
+        fin = lambda v: None if v is None or v == INF else round(v, 4)
+        out[cls] = dict(n=len(xs), n_unserved=sum(1 for x in xs if x.get('unserved')),
+                        n_cut=sum(1 for x in xs if x.get('cut')),
+                        n_error=sum(1 for x in xs if 'error' in x and not x.get('unserved') and not x.get('cut')),
+                        ttft_p50=fin(pct(tt, 50)), ttft_p99=fin(pct(tt, 99)), ttft_max=fin(max(tt) if tt else None),
+                        ttft_p50_inf=pct(tt, 50) == INF, ttft_p99_inf=pct(tt, 99) == INF,
+                        prompt_tokens=sum(x['prompt'] for x in ok),
+                        computed_tokens=sum(c for c, _ in have) if len(have) == len(comp) else None,
+                        reprefill_tokens=sum(max(0, c - i) for c, i in have) if len(have) == len(comp) else None,
+                        out_tokens=sum((x.get('usage') or {}).get('completion_tokens') or len(x.get('chunk_t') or [])
+                                       for x in ok))
+    bursts = {}
+    for x in results:
+        if x.get('burst') is not None and x.get('cls') == 'new' and x.get('t_first'):
+            bursts.setdefault(x['burst'], []).append(x)
+    rates, windows = [], []
+    for b, xs in sorted(bursts.items()):
+        t0, t1 = min(x['t_send'] for x in xs), max(x['t_done'] for x in xs)
+        n = sum((x.get('usage') or {}).get('completion_tokens') or len(x['chunk_t']) for x in xs)
+        rates.append(round(n / max(1e-9, t1 - t0), 2))
+        windows.append((t0, t1))
+    itl = []
+    for x in results:
+        if str(x.get('chain', '')).startswith('main') and x.get('chunk_t'):   # the interactive sessions' replies
+            ct = x['chunk_t']
+            itl += [b - a_ for a_, b in zip(ct, ct[1:]) if any(w0 <= b <= w1 for w0, w1 in windows)]
+    out['_bursts'] = dict(n=len(rates), burst_tok_s=rates, burst_tok_s_p50=pct(rates, 50),
+                          itl_main_in_burst_p99_ms=round(pct(itl, 99) * 1000, 2) if itl else None,
+                          itl_main_in_burst_n=len(itl))
+    return out
 
 
 def pct(v, p):
@@ -605,7 +719,7 @@ def summarize(results, wall, prime_s, kv_gb, kind, foreign):
     for k, v in list(s.items()):
         if isinstance(v, float) and k.startswith('ttft'):
             s[k] = round(v, 3)
-    s['per_request'] = [dict(k=x['k'], chain=x['chain'], new=x['new'], gap=x['gap'], prompt=x['prompt'],
+    s['per_request'] = [dict(k=x['k'], chain=x['chain'], cls=x.get('cls'), new=x['new'], gap=x['gap'], prompt=x['prompt'],
                              ideal=x.get('ideal'), computed=computed_tokens(kind, x), max_tokens=x.get('max_tokens'),
                              engine_prompt=engine_prompt_tokens(kind, x),
                              n_out=x.get('n_out'), late_ms=x.get('late_ms'), md5=x.get('md5'),
@@ -694,31 +808,95 @@ def start_engine(kind, a, kv, port, logdir, axon_tokens):
         raise
 
 
+ENGINE_ORDER = ['axon', 'axon-cram', 'llama', 'ollama', 'vllm-awq', 'sglang-awq']   # table columns; others after, by name
+
+
+def arm_of(a, name):
+    """--arm NAME=KIND[:ARGS[:ENV]] (M0): an engine arm: KIND axon | llama | ollama | vllm | sglang, ARGS extra engine
+    flags (comma-separated, appended after the defaults: a repeated flag overrides them where the engine takes the
+    last), ENV K=V,K=V for that engine only. A bare name in --engines is its own arm (KIND = name, no extras)."""
+    return (getattr(a, 'arm_map', None) or {}).get(name) or dict(name=name, kind=name, args=[], env={})
+
+
+def parse_arms(specs, envs=None):
+    """--arm specs, then --arm-env NAME:K=V items (values may hold ':' and ',': a PATH, a library dir)."""
+    out = {}
+    for x in specs or []:
+        name, _, rest = x.partition('=')
+        kind, _, rest = rest.partition(':')
+        args, _, env = rest.partition(':')
+        if not name or kind not in ('axon', 'llama', 'ollama', 'vllm', 'sglang'):
+            raise SystemExit(f'--arm {x!r}: want NAME=axon|llama|ollama|vllm|sglang[:ARGS[:ENV]]')
+        out[name] = dict(name=name, kind=kind, args=[v for v in args.split(',') if v],
+                         env=dict(v.split('=', 1) for v in env.split(',') if v))
+    for x in envs or []:
+        name, _, kv = x.partition(':')
+        k, eq, v = kv.partition('=')
+        if not eq or not k:
+            raise SystemExit(f'--arm-env {x!r}: want NAME:K=V')
+        out.setdefault(name, dict(name=name, kind=name, args=[], env={}))['env'][k] = v
+    return out
+
+
+def engine_kv_tokens(kind, log):
+    """vLLM / SGLang size their own KV pool: the token count from their start log (None if not found)."""
+    txt = open(log, errors='replace').read()
+    pats = {'vllm': [r'GPU KV cache size: ([\d,]+) tokens', r'# GPU blocks: (\d+)'],
+            'sglang': [r'max_total_num_tokens=(\d+)', r'max_total_tokens=(\d+)']}[kind]
+    for i, pt in enumerate(pats):
+        m = re.findall(pt, txt)
+        if m:
+            v = int(m[-1].replace(',', ''))
+            return v * 16 if (kind == 'vllm' and i == 1) else v
+    return None
+
+
 def _start_engine(kind, a, kv, port, logdir, axon_tokens):
-    """Start one engine; return (proc, Engine, kv_tokens, config string)."""
+    """Start one engine (an arm: arm_of); return (proc, Engine, kv_tokens, config string)."""
+    arm = arm_of(a, kind)
+    k = arm['kind']
     log = os.path.join(logdir, f'{kind}-{kv}-{port}.log')
     lf = open(log, 'w')
     env = dict(os.environ)
-    if kind == 'axon':
-        cmd = [a.axon, 'serve', a.model, '--device', 'cpu' if a.cpu else 'cuda', '--port', str(port), '--ctx', str(a.clip),
-               '--parallel', str(1 if a.cpu else a.axon_parallel), '--kv', kv]
-    elif kind == 'llama':
+    env.update(arm['env'])
+    ladder = [None]
+    if k == 'axon':
+        cmd = [a.axon, 'serve', a.model, '--device', 'cpu' if a.cpu else 'cuda', '--port', str(port), '--ctx', str(a.clip)]
+        if a.axon_parallel:   # 0: no --parallel (a MoE model serves one request at a time and refuses the flag)
+            cmd += ['--parallel', str(1 if a.cpu else a.axon_parallel)]
+        cmd += ['--kv', kv] + arm['args']
+    elif k == 'llama':
         t = {'f16': 'f16', 'q8': 'q8_0'}[kv]
         # slots = budget // clip, the pool = slots x clip (<= the budget): with -np 8 on the same budget the
         # unified pool overflowed under concurrent long prompts ("Context size has been exceeded", smoke
         # 1027-002031-baea), so no more slots than full-context sequences fit.
         npl = a.llama_parallel or max(1, axon_tokens // a.clip)
-        ctx = npl * a.clip if not a.llama_parallel else axon_tokens
+        ctx = npl * a.clip if not a.llama_parallel else (axon_tokens or npl * a.clip)
         cmd = [a.llama_server, '-m', a.model, '-ngl', '0' if a.cpu else '99', '-fa', 'on', '-c', str(ctx),
                '-np', str(npl), '-kvu', '--cache-reuse', '256', '-ctk', t, '-ctv', t,
                '--port', str(port), '--host', '127.0.0.1', '--metrics']
         # --llama-args: llama-server's own tuning (release 0.1's board: tuned by someone arguing its side), after
         # the defaults above, so a repeated flag (-np, -c, -no-kvu) overrides them: llama.cpp's last one wins.
-        cmd += a.llama_args.split()
+        cmd += a.llama_args.split() + arm['args']
         # --llama-env K=V: llama-server's environment only (e.g. the official build's LD_LIBRARY_PATH), so the
         # other engines never run under it.
         env.update(dict(x.split('=', 1) for x in (getattr(a, 'llama_env', None) or [])))
-    elif kind == 'ollama':
+        # --llama-ncmoe N,N,... (M0, a MoE model): the first --n-cpu-moe that starts and answers wins, most experts
+        # on the GPU first (harness_accept.py's ladder): llama-server's experts "on the GPU as far as they fit"
+        if getattr(a, 'llama_ncmoe', None):
+            ladder = [int(x) for x in a.llama_ncmoe.split(',')]
+    elif k == 'vllm':
+        # vLLM (M0's 4090 cells): its own KV pool (gpu-memory-utilization, its default unless the arm says), prefix
+        # caching (on by default in V1), greedy without the checkpoint's generation_config penalties, and the cached
+        # token count in usage (prompt_tokens_details) so re-prefill is read the same way as Axon's
+        cmd = [a.vllm, 'serve', a.hf_model, '--served-model-name', 'm', '--host', '127.0.0.1', '--port', str(port),
+               '--max-model-len', str(a.clip), '--generation-config', 'vllm', '--enable-prompt-tokens-details',
+               '--disable-log-requests'] + arm['args']
+    elif k == 'sglang':
+        cmd = [a.sglang_python, '-m', 'sglang.launch_server', '--model-path', a.hf_model, '--served-model-name', 'm',
+               '--host', '127.0.0.1', '--port', str(port), '--context-length', str(a.clip),
+               '--sampling-defaults', 'openai', '--enable-cache-report'] + arm['args']
+    elif k == 'ollama':
         npar = max(1, axon_tokens // a.clip)
         env.update(OLLAMA_HOST=f'127.0.0.1:{port}', OLLAMA_MODELS=a.ollama_models, OLLAMA_NUM_PARALLEL=str(npar),
                    OLLAMA_CONTEXT_LENGTH=str(a.clip), OLLAMA_FLASH_ATTENTION='1',
@@ -726,28 +904,54 @@ def _start_engine(kind, a, kv, port, logdir, axon_tokens):
                    OLLAMA_NOPRUNE='1', OLLAMA_MAX_LOADED_MODELS='1')
         cmd = [a.ollama, 'serve']
     else:
-        raise SystemExit(f'unknown engine {kind}')
-    print(f'start {kind} kv {kv}: {" ".join(cmd)}', flush=True)
-    marker = f'OLLAMA_HOST=127.0.0.1:{port}' if kind == 'ollama' else None
-    kill_leftover(port, cmd, marker)
-    proc = launch(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env)
-    record_engine(logdir, proc, kind, port, 'started')
-    if kind == 'axon':
+        raise SystemExit(f'unknown engine {kind} (kind {k})')
+    proc, base_cmd = None, list(cmd)
+    for n in ladder:
+        cmd = base_cmd + (['--n-cpu-moe', str(n)] if n is not None else [])
+        print(f'start {kind} ({k}) kv {kv}: {" ".join(cmd)}', flush=True)
+        kill_leftover(port, cmd, None)
+        proc = launch(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env)
+        record_engine(logdir, proc, kind, port, 'started')
+        if n is None:
+            break
+        try:
+            wait_http(port, '/health', proc, 600, log)
+            break
+        except RuntimeError as e:
+            print(f'{kind}: --n-cpu-moe {n} did not come up ({e}); next', flush=True)
+            stop_engine(proc, 10)
+            proc = None
+    if proc is None:
+        raise RuntimeError(f'{kind}: no --n-cpu-moe in {ladder} came up; log {log}')
+    a._ncmoe = n
+    if k == 'axon':
         wait_http(port, '/health', proc, 600, log)
         sl = json.loads(wait_http(port, '/slots', proc, 60, log))
-        tokens = sl['pages_total'] * sl['page_tokens'] if 'pages_total' in sl else a.axon_parallel * a.clip
-        cfg = f'--ctx {a.clip} --parallel {a.axon_parallel} --kv {kv}; paged pool {tokens} tokens'
+        tokens = sl['pages_total'] * sl['page_tokens'] if 'pages_total' in sl else (a.axon_parallel or 1) * a.clip
+        cfg = (f'--ctx {a.clip} --parallel {a.axon_parallel or "(none: one at a time)"} --kv {kv}; paged pool '
+               f'{tokens} tokens' if 'pages_total' in sl else f'--ctx {a.clip} --kv {kv}; one cache, {a.clip} tokens')
+        if arm['args'] or arm['env']:
+            cfg += f'; arm {kind}: {" ".join(arm["args"])} {" ".join(f"{x}={y}" for x, y in arm["env"].items())}'
         model = 'axon'
-    elif kind == 'llama':
+    elif k == 'llama':
         wait_http(port, '/health', proc, 600, log)
         tokens = ctx
         cfg = (f'-c {ctx} -np {npl} -kvu --cache-reuse 256 -ctk/-ctv {t} -fa on '
                f'(--cache-ram default 8192 MiB, --cache-idle-slots default on, cache_prompt true)')
-        if a.llama_args.split():
-            cfg += f'; then {" ".join(a.llama_args.split())} (the last of a repeated flag wins)'
+        if a.llama_args.split() or arm['args']:
+            cfg += f'; then {" ".join(a.llama_args.split() + arm["args"])} (the last of a repeated flag wins)'
+        if n is not None:
+            cfg += f'; --n-cpu-moe {n} (the first of {ladder} that came up)'
         if getattr(a, 'llama_env', None):
             cfg += f'; env {" ".join(a.llama_env)}'
         model = 'llama'
+    elif k in ('vllm', 'sglang'):
+        wait_http(port, '/health', proc, 1200, log)
+        tokens = engine_kv_tokens(k, log)
+        cfg = f'{k}: {" ".join(cmd[1:])}; its own KV pool: {tokens} tokens (from its log)'
+        if arm['env']:
+            cfg += f'; env {" ".join(f"{x}={y}" for x, y in arm["env"].items())}'
+        model = 'm'
     else:
         try:
             a.ollama_version = json.loads(wait_http(port, '/api/version', proc, 120, log))['version']
@@ -757,20 +961,20 @@ def _start_engine(kind, a, kv, port, logdir, axon_tokens):
         cfg = (f'ollama {a.ollama_version}; OLLAMA_NUM_PARALLEL={npar} OLLAMA_CONTEXT_LENGTH={a.clip} KV {kv} '
                f'flash attention, keep_alive -1 ({tokens} tokens)')
         model = a.ollama_model
-    if kind in ('axon', 'llama'):
+    if k in ('axon', 'llama', 'vllm', 'sglang'):
         # the server's own model id (axon serve refuses any other name)
         try:
             model = json.loads(wait_http(port, '/v1/models', proc, 60, log))['data'][0]['id']
         except (KeyError, IndexError, ValueError):
             pass
-    eng = Engine(f'http://127.0.0.1:{port}', model, kind)
+    eng = Engine(f'http://127.0.0.1:{port}', model, k)
     record_engine(logdir, proc, kind, port, 'up')
     # load / warm the model with a tiny request (not measured)
     r = eng.complete(' hello', 2, 1)
     if 'error' in r:
         stop_engine(proc)
         raise RuntimeError(f'{kind}: warm-up request failed: {r["error"]}; log {log}')
-    if kind == 'ollama' and getattr(a, 'ollama_expect', None):
+    if k == 'ollama' and getattr(a, 'ollama_expect', None):
         # ollama 0.40.13 migrates its store on first use (manifests -> manifests-v2), after the board's check: check
         # again what it can load now. Blobs that didn't change aren't hashed again (file_sha256).
         try:
@@ -787,7 +991,7 @@ def _start_engine(kind, a, kv, port, logdir, axon_tokens):
     n = 512
     probe = Texts(len(a.words), a.seed).get(('tokcheck', kind, port, time.time()), n)
     r = eng.complete(''.join(' ' + a.words[i] for i in probe), 1, a.seed)
-    got = engine_prompt_tokens(kind, r)
+    got = engine_prompt_tokens(k, r)
     if 'error' in r or got != n:
         raise RuntimeError(f'{kind}: tokenization check failed: {n} filler words -> {got} prompt tokens '
                            f'({r.get("error")}); log {log}')
@@ -1331,10 +1535,12 @@ def cmd_board(a):
     # Every engine must run the same file: axon and llama-server get --model, ollama the blob its manifest names.
     meta['model_sha256'] = file_sha256(a.model)
     print(f'model {a.model} sha256 {meta["model_sha256"]}', flush=True)
-    for kind, b in (('axon', a.axon), ('llama', a.llama_server)):
-        if kind in engines and b:
+    kinds = {arm_of(a, e)['kind'] for e in engines}
+    for kind, b in (('axon', a.axon), ('llama', a.llama_server), ('vllm', getattr(a, 'vllm', None)),
+                    ('sglang', getattr(a, 'sglang_python', None))):
+        if kind in kinds and b:
             meta.setdefault('binaries', {})[kind] = dict(path=os.path.abspath(b), sha256=file_sha256(b))
-    if 'ollama' in engines:
+    if 'ollama' in kinds:
         if a.ollama_models:
             a.ollama_models = os.path.abspath(a.ollama_models)
             meta['ollama_models'] = f'{a.ollama_models} (as given)'
@@ -1355,6 +1561,7 @@ def cmd_board(a):
     port = a.port
     shrink = {}    # kind -> budget cuts a start needed (llama-server): later starts begin there
     starts = meta['starts'] = []
+    checked = set()   # --start-only: the arms started once already
     order = list(cells)
     for rnd in range(a.round_offset, a.round_offset + a.rounds):
         # A fresh engine process per cell (shady, #186 review): the cells share text (the ladder's N are nested; the
@@ -1370,6 +1577,8 @@ def cmd_board(a):
             cell = cells[sp, n]
             ns = '' if n is None else f' sessions {n}'
             for kind in eng_order:
+                if getattr(a, 'start_only', False) and kind in checked:
+                    continue
                 port += 1
                 proc = None
                 st = dict(kind=kind, round=rnd, speed=sp, sessions=n)
@@ -1385,25 +1594,33 @@ def cmd_board(a):
                             break
                         except RuntimeError as e:
                             # llama-server's own buffers may not fit next to Axon's KV budget: shrink it, say so
-                            if kind != 'llama' or attempt == 2:
+                            if arm_of(a, kind)['kind'] != 'llama' or attempt == 2:
                                 raise
                             budget = int(budget * 0.85) // 256 * 256
                             shrink[kind] = shrink.get(kind, 0) + 1
                             port += 1
                             print(f'{kind}: start failed ({e}); retrying with {budget} KV tokens', flush=True)
-                    if kind == 'ollama':
+                    if arm_of(a, kind)['kind'] == 'ollama':
                         cfg += ollama_offload(a.out, port)
                         meta.setdefault('engine_versions', {})['ollama'] = a.ollama_version
-                    if kind == 'axon' and not a.kv_tokens:
+                    if arm_of(a, kind)['kind'] == 'axon' and not a.kv_tokens and not axon_tokens:
                         axon_tokens = tokens
                     meta.setdefault('config', {})[kind] = cfg
                     kv_gb = tokens * bpt * KV_BYTES[a.kv] / 1e9
                     save_meta()
+                    if getattr(a, 'start_only', False):
+                        checked.add(kind)
+                        rec = start_check(kind, a, eng, tokens, cfg, st['start_s'], a.out, port, a.kv)
+                        json.dump(rec, open(os.path.join(a.out, f'start-{kind}-{a.kv}-r{rnd}.json'), 'w'), indent=1)
+                        if not rec['ok']:
+                            meta.setdefault('failures', []).append(f'{kind}: start check request: {rec["error"]}')
+                        continue
                     a.speed = sp
                     t = time.time()
                     g0 = gpu_state()
                     s = run_cell(eng, words, cell, a, kv_gb)
-                    s.update(engine=kind, kv=a.kv, round=rnd, speed=sp, config=cfg, kv_tokens=tokens,
+                    s.update(engine=kind, engine_kind=arm_of(a, kind)['kind'], kv=a.kv, round=rnd, speed=sp, config=cfg,
+                             kv_tokens=tokens,
                              engine_pid=proc.pid, engine_start_s=st['start_s'], gpu_before=g0, gpu_after=gpu_state(),
                              **plan_counts(cell))
                     if n is not None:
@@ -1419,6 +1636,10 @@ def cmd_board(a):
                 except Exception as e:  # one engine failing must not lose the others
                     print(f'RUN {kind} kv {a.kv} speed {sp:g}{ns} round {rnd}: FAILED {e}', flush=True)
                     meta.setdefault('failures', []).append(f'{kind} speed {sp:g}{ns} round {rnd}: {e}')
+                    if getattr(a, 'start_only', False):
+                        checked.add(kind)
+                        json.dump(start_failed(kind, a, e), open(os.path.join(a.out, f'start-{kind}-{a.kv}-r{rnd}.json'),
+                                                                 'w'), indent=1)
                 finally:
                     if proc:
                         t0 = time.time()
@@ -1426,12 +1647,15 @@ def cmd_board(a):
                         st['stop_s'] = round(time.time() - t0, 2)
                         starts.append(st)
                     save_meta()
-                if kind == 'axon' and not axon_tokens:
+                if arm_of(a, kind)['kind'] == 'axon' and not axon_tokens:
                     print('axon failed and no --kv-tokens: the baselines need the KV budget', flush=True)
     print(restart_cost(starts, time.time() - t_board), flush=True)
     meta['ended'] = time.strftime('%Y-%m-%d %H:%M:%S')
     meta['state'] = 'ended'
     save_meta()
+    if getattr(a, 'start_only', False):
+        print('BOARD END ' + (f'WITH FAILURES: {meta["failures"]}' if meta.get('failures') else 'ok (start check)'))
+        return
     print(table([a.out]))
     errs = sum(json.load(open(os.path.join(a.out, f)))['errors'] for f in os.listdir(a.out) if f.startswith('run-'))
     if meta.get('failures'):
@@ -1521,7 +1745,7 @@ def table(dirs, clean_only=False):
     lines = []
     for sp, n in sorted({k[:2] for k in groups}, key=lambda x: (x[0], x[1] or 0)):
         cols = sorted([k for k in groups if k[:2] == (sp, n)],
-                      key=lambda k: (k[2], ['axon', 'llama', 'ollama'].index(k[3])))
+                      key=lambda k: (k[2], ENGINE_ORDER.index(k[3]) if k[3] in ENGINE_ORDER else len(ENGINE_ORDER), k[3]))
         lines.append(f'\n**speed {sp:g}' + (f', {n} sessions' if n else '') + '** (median of rounds; [min–max])\n')
         lines.append('| metric | ' + ' | '.join(
             f"{k[3]} {k[2]} (n={len(groups[k])}: r{','.join(str(r['round']) for r in sorted(groups[k], key=lambda r: r['round']))})"
@@ -1602,6 +1826,66 @@ def n_warm(groups):
     return lines
 
 
+# M0's start check (--start-only, 12-01): what an engine put where, from its log. The last matches are the rung that
+# came up (a --n-cpu-moe ladder writes every rung's start into the same log).
+PLACEMENT = re.compile(r'^moe:|expert layers resident|experts? .*(?:GPU|CPU)|offloaded \d+/\d+ layers|model buffer size|'
+                       r'KV buffer size|paged pool|n_ctx_seq|n_cpu_moe|kv_pages', re.I)
+
+
+def gpu_mem():
+    """nvidia-smi's memory.used / memory.total now, or None."""
+    try:
+        return subprocess.run(['nvidia-smi', '--query-gpu=memory.used,memory.total', '--format=csv,noheader'],
+                              capture_output=True, text=True, timeout=20).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def start_check(kind, a, eng, tokens, cfg, start_s, logdir, port, kv):
+    """M0's start check (--start-only): the engine is up with the cell's own command line (start_engine: its warm-up
+    and tokenization-check requests answered). One more short request, what it placed where (its log), a record."""
+    arm = arm_of(a, kind)
+    g = gpu_mem()
+    r = eng.complete(' The history of the Roman Empire', 32, a.seed)
+    log = os.path.join(logdir, f'{kind}-{kv}-{port}.log')
+    txt = open(log, errors='replace').read() if os.path.exists(log) else ''
+    place = [ln.strip()[:240] for ln in txt.splitlines() if PLACEMENT.search(ln)][-10:]
+    ct = r.get('chunk_t') or []
+    rec = dict(arm=kind, kind=arm['kind'], model=os.path.basename(a.model), ok='error' not in r, error=r.get('error'),
+               config=cfg, kv_tokens=tokens, start_s=start_s, env=arm['env'],
+               ncmoe=getattr(a, '_ncmoe', None) if arm['kind'] == 'llama' else None, placement=place,
+               reply_chunks=len(ct), reply_md5=r.get('md5'), gpu_mem_used_total_mib=g,
+               ttft_s=round(r['t_first'] - r['t_send'], 3) if r.get('t_first') else None,
+               decode_tok_s=round((len(ct) - 1) / (ct[-1] - ct[0]), 1) if len(ct) > 2 and ct[-1] > ct[0] else None,
+               log=log)
+    head = next((x for x in place if x.lower().startswith('moe:') or 'resident' in x), place[-1] if place else '-')
+    print(f'START {kind} {"ok" if rec["ok"] else "FAILED (request: " + str(rec["error"]) + ")"} in {start_s:.1f} s: '
+          f'{"--n-cpu-moe " + str(rec["ncmoe"]) + "; " if rec["ncmoe"] is not None else ""}{head}; '
+          f'reply {rec["reply_chunks"]} chunks, decode {rec["decode_tok_s"]} tok/s; GPU memory used/total {g}', flush=True)
+    return rec
+
+
+def start_failed(kind, a, err):
+    """The start check's record of an engine that didn't come up."""
+    print(f'START {kind} FAILED: {err}', flush=True)
+    return dict(arm=kind, kind=arm_of(a, kind)['kind'], model=os.path.basename(a.model), ok=False, error=str(err)[:400])
+
+
+def add_m0_engine_args(p):
+    """M0's engine options (board here; scripts/m0/cells.py takes the same)."""
+    p.add_argument('--start-only', action='store_true',
+                   help="M0's start check: start each engine arm once with the cell's command line, one short "
+                        'request, record its placement (start-ARM-...json), stop it; no measurement')
+    p.add_argument('--arm', action='append', metavar='NAME=KIND[:ARGS[:ENV]]',
+                   help='an engine arm (repeatable): e.g. axon-cram=axon:--cache-ram,6G; name it in --engines')
+    p.add_argument('--arm-env', action='append', metavar='NAME:K=V',
+                   help="an environment variable for one arm only (repeatable; the value may hold ':' and ',')")
+    p.add_argument('--llama-ncmoe', help='a MoE model: --n-cpu-moe values tried in order, the first that starts wins')
+    p.add_argument('--vllm', help='the vllm executable (its venv\'s bin/vllm)')
+    p.add_argument('--sglang-python', help='the python of SGLang\'s venv')
+    p.add_argument('--hf-model', help='the checkpoint directory vLLM / SGLang load (e.g. the AWQ int4 of --model)')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -1616,7 +1900,7 @@ def main():
         p.add_argument('--seed', type=int, default=1234)
         if name == 'run':
             p.add_argument('--url', required=True)
-            p.add_argument('--kind', default='axon', choices=['axon', 'llama', 'ollama'])
+            p.add_argument('--kind', default='axon', choices=['axon', 'llama', 'ollama', 'vllm', 'sglang'])
             p.add_argument('--engine-model', default='axon')
             p.add_argument('--speed', type=float, default=1)
             p.add_argument('--sessions', type=int, help='the cell with N sessions (see Cell options)')
@@ -1648,6 +1932,7 @@ def main():
             p.add_argument('--ollama-source', default='/var/lib/ollama', help='the system store the mirror links '
                            'to (only read)')
             p.add_argument('--kv-tokens', type=int, help='KV budget for the baselines (default: Axon\'s pool)')
+            add_m0_engine_args(p)
             p.add_argument('--port', type=int, default=18600)
             p.add_argument('--cpu', action='store_true', help='smoke only: engines on the CPU')
             p.add_argument('--out', required=True)
@@ -1674,6 +1959,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == 'board' and any('=' not in x[1:] for x in (a.llama_env or [])):
         ap.error(f'--llama-env takes K=V: {a.llama_env}')
+    if a.cmd == 'board':
+        a.arm_map = parse_arms(a.arm, a.arm_env)
     if a.cmd == 'run':
         cmd_run(a)
     elif a.cmd == 'board':

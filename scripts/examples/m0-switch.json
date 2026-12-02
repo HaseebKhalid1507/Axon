@@ -1,0 +1,185 @@
+{
+ "describe": {
+  "name": "switch",
+  "requests": 12,
+  "sessions": 4,
+  "primes": [
+   [
+    "main0",
+    23006
+   ],
+   [
+    "main1",
+    23006
+   ],
+   [
+    "main2",
+    23006
+   ],
+   [
+    "main3",
+    23006
+   ]
+  ],
+  "prime_tokens": 92024,
+  "max_prompt": 26336,
+  "classes": {
+   "switch": {
+    "n": 12,
+    "prompt_tokens": 302712,
+    "max_tokens": 1536
+   }
+  },
+  "pool": null,
+  "evictors_per_gap": null,
+  "serial": true,
+  "cap_s": null,
+  "drain_s": null
+ },
+ "requests": [
+  {
+   "k": 0,
+   "chain": "main0",
+   "cls": "switch",
+   "length": 24116,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 1,
+   "chain": "main1",
+   "cls": "switch",
+   "length": 24116,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 2,
+   "chain": "main2",
+   "cls": "switch",
+   "length": 24116,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 3,
+   "chain": "main3",
+   "cls": "switch",
+   "length": 24116,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 4,
+   "chain": "main0",
+   "cls": "switch",
+   "length": 25226,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 5,
+   "chain": "main1",
+   "cls": "switch",
+   "length": 25226,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 6,
+   "chain": "main2",
+   "cls": "switch",
+   "length": 25226,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 7,
+   "chain": "main3",
+   "cls": "switch",
+   "length": 25226,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 8,
+   "chain": "main0",
+   "cls": "switch",
+   "length": 26336,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 9,
+   "chain": "main1",
+   "cls": "switch",
+   "length": 26336,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 10,
+   "chain": "main2",
+   "cls": "switch",
+   "length": 26336,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  },
+  {
+   "k": 11,
+   "chain": "main3",
+   "cls": "switch",
+   "length": 26336,
+   "max_tokens": 128,
+   "at": 0.0,
+   "deps": [],
+   "after": 2.0,
+   "new": false,
+   "burst": null
+  }
+ ]
+}
