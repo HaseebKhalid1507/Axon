@@ -1,0 +1,309 @@
+[axon-run 18:49:51] submitted 1201-184951-62d7 by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash pairs-switch.sh ./axon-main-9aac868 ./axon-055cfdc ./moe_switch_bench.py ./kv_resume_bench.py ./pairs.py gpt-oss-20b-MXFP4.gguf 3
+[axon-run 18:49:51] timing job waiting: owner window outside hours: 01:30-10:00 local, now 18:49; opens 01:30 (6h40m); no input for 2h10m
+[axon-run 01:30:01] timing job waiting: owner window awake: no input for 15m27s < 45m needed (in 29m at the earliest); 01:30-10:00 local, now 01:30
+[axon-run 05:41:08] bella timing window: ASLEEP -- no input for 2h16m >= 45m; 01:30-10:00 local, now 05:41, ends 10:00 -> --timing bella may start (foreign GPU quiet still needed)
+[axon-run 05:41:08] any X input on bella from now on marks this run OWNER_ACTIVE (TAINTED at its end); the run itself is never touched
+[axon-run 05:41:08] scope axon-job-1201-184951-62d7-1796208068.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 19000 MB): an OOM here kills only this job
+[axon-run 05:41:08] job 1201-184951-62d7 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-184951-62d7-1796208068 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q gpu /usr/bin/bash pairs-switch.sh ./axon-main-9aac868 ./axon-055cfdc ./moe_switch_bench.py ./kv_resume_bench.py ./pairs.py gpt-oss-20b-MXFP4.gguf 3
+== 05:41:08 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, 65.72, P4, 1472 MiB
+== m1 6adde0d9b5fcac17 /home/haseeb/.cache/axon-podjob/pairs-switch-dfa21ed42fef/axon-main-9aac868
+== stage aa9eb3dd1d7cc393 /home/haseeb/.cache/axon-podjob/pairs-switch-dfa21ed42fef/axon-055cfdc
+== model gpt-oss-20b-MXFP4.gguf rounds 3; servers start through memgate (wait <= 600 s for --cache-ram + 1.5 GiB)
+== RAM now: MemAvailable:   19707992 kB
+05:41:08 M host parabellum model /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf env {'AXON_GPU_EXPERTS': 'auto'}
+05:41:08 ## m1 r0: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-m1 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19620 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 05:41:42] FOREIGN_GPU sample max=10% mean=3.3% n=6 (Xorg 1129143 3%)
+[axon-run 05:42:16] FOREIGN_GPU sample max=9% mean=2.7% n=6 (Xorg 1129143 9%)
+[axon-run 05:42:50] FOREIGN_GPU sample max=9% mean=5.7% n=6 (Xorg 1129143 8%)
+[axon-run 05:43:24] FOREIGN_GPU sample max=15% mean=7.0% n=6 (Xorg 1129143 1%)
+[axon-run 05:43:58] FOREIGN_GPU sample max=14% mean=6.5% n=6 (Xorg 1129143 11%)
+[axon-run 05:44:32] FOREIGN_GPU sample max=16% mean=7.2% n=6 (Xorg 1129143 7%)
+[axon-run 05:45:06] FOREIGN_GPU sample max=12% mean=7.2% n=6
+05:45:20 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 5.958, "prompt": 26945, "cached": 25728, "restored": 19584}
+05:45:28 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 5.8447, "prompt": 26933, "cached": 25664, "restored": 19521}
+05:45:36 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 5.8003, "prompt": 26913, "cached": 25664, "restored": 19521}
+[axon-run 05:45:40] FOREIGN_GPU sample max=14% mean=2.8% n=6 (Xorg 1129143 14%)
+05:45:43 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 5.1645, "prompt": 28153, "cached": 27072, "restored": 20928}
+05:45:50 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 5.3527, "prompt": 28138, "cached": 27008, "restored": 20865}
+05:45:57 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 5.1222, "prompt": 28127, "cached": 27008, "restored": 20865}
+05:46:05 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 5.2387, "prompt": 29357, "cached": 28224, "restored": 22080}
+05:46:12 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 0, "ttft": 5.726, "prompt": 30563, "cached": 29356, "restored": 0}
+[axon-run 05:46:14] FOREIGN_GPU sample max=21% mean=7.2% n=6
+05:46:20 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 5.3933, "prompt": 29344, "cached": 28224, "restored": 22081}
+05:46:27 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 1, "ttft": 5.088, "prompt": 30552, "cached": 29471, "restored": 0}
+05:46:34 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 5.3051, "prompt": 29330, "cached": 28224, "restored": 22081}
+05:46:42 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 2, "ttft": 5.0953, "prompt": 30539, "cached": 29457, "restored": 0}
+05:46:42 RESULT {"bin": "m1", "round": 0, "turns": [{"kind": "switch", "session": 0, "ttft": 5.958, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.8447, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.8003, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.1645, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.3527, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.1222, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.2387, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.726, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.3933, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.088, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.3051, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.0953, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 8.015, "prime_s": 227.975, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19620/v1"], "switch_p50": 5.3527, "stay_p50": 5.0953}
+05:46:42 ## stage r0: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-stage serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19620 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 05:46:48] FOREIGN_GPU sample max=8% mean=3.7% n=6 (Xorg 1129143 8%)
+[axon-run 05:47:22] FOREIGN_GPU sample max=16% mean=5.8% n=6 (Xorg 1129143 11%)
+[axon-run 05:47:56] FOREIGN_GPU sample max=11% mean=7.5% n=6 (Xorg 1129143 11%)
+[axon-run 05:48:30] FOREIGN_GPU sample max=16% mean=6.7% n=6
+[axon-run 05:49:04] FOREIGN_GPU sample max=13% mean=8.0% n=6 (Xorg 1129143 7%)
+[axon-run 05:49:38] FOREIGN_GPU sample max=10% mean=5.2% n=6 (synaps-desktop 2001532 2%, Xorg 1129143 2%)
+[axon-run 05:50:12] FOREIGN_GPU sample max=7% mean=4.5% n=6 (Xorg 1129143 7%)
+[axon-run 05:50:47] FOREIGN_GPU sample max=16% mean=8.5% n=6 (Xorg 1129143 16%)
+05:50:52 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 6.0879, "prompt": 26945, "cached": 25728, "restored": 19584}
+05:51:00 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 5.7512, "prompt": 26933, "cached": 25664, "restored": 19521}
+05:51:07 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 5.6548, "prompt": 26913, "cached": 25664, "restored": 19521}
+05:51:14 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 5.0558, "prompt": 28153, "cached": 27072, "restored": 20928}
+[axon-run 05:51:21] FOREIGN_GPU sample max=17% mean=4.3% n=6
+05:51:22 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 5.2782, "prompt": 28138, "cached": 27008, "restored": 20865}
+05:51:29 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 5.1156, "prompt": 28127, "cached": 27008, "restored": 20865}
+05:51:36 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 5.2622, "prompt": 29357, "cached": 28224, "restored": 22080}
+05:51:44 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 0, "ttft": 5.673, "prompt": 30563, "cached": 29356, "restored": 0}
+05:51:51 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 5.2836, "prompt": 29344, "cached": 28224, "restored": 22081}
+[axon-run 05:51:55] FOREIGN_GPU sample max=17% mean=5.7% n=6 (Xorg 1129143 5%)
+05:51:58 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 1, "ttft": 5.0426, "prompt": 30552, "cached": 29471, "restored": 0}
+05:52:06 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 5.2018, "prompt": 29330, "cached": 28224, "restored": 22081}
+05:52:13 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 2, "ttft": 5.133, "prompt": 30539, "cached": 29457, "restored": 0}
+05:52:13 RESULT {"bin": "stage", "round": 0, "turns": [{"kind": "switch", "session": 0, "ttft": 6.0879, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.7512, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.6548, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.0558, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.2782, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.1156, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.2622, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.673, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.2836, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.0426, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.2018, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.133, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 5.008, "prime_s": 229.509, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19620/v1"], "switch_p50": 5.2782, "stay_p50": 5.133}
+05:52:13 ## stage r1: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-stage serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19621 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 05:52:29] FOREIGN_GPU sample max=2% mean=1.3% n=6 (Xorg 1129143 2%)
+[axon-run 05:53:03] FOREIGN_GPU sample max=13% mean=6.8% n=6 (Xorg 1129143 7%)
+[axon-run 05:53:37] FOREIGN_GPU sample max=7% mean=4.7% n=6 (Xorg 1129143 7%)
+[axon-run 05:54:11] FOREIGN_GPU sample max=20% mean=8.3% n=6
+[axon-run 05:54:45] FOREIGN_GPU sample max=16% mean=8.5% n=6 (Xorg 1129143 9%)
+[axon-run 05:55:19] FOREIGN_GPU sample max=14% mean=5.3% n=6 (Xorg 1129143 9%)
+[axon-run 05:55:53] FOREIGN_GPU sample max=6% mean=3.3% n=6 (Xorg 1129143 4%)
+05:56:23 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 6.0535, "prompt": 26945, "cached": 25728, "restored": 19584}
+[axon-run 05:56:28] FOREIGN_GPU sample max=13% mean=6.2% n=6 (Xorg 1129143 13%)
+05:56:31 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 5.8149, "prompt": 26933, "cached": 25664, "restored": 19521}
+05:56:39 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 5.7806, "prompt": 26913, "cached": 25664, "restored": 19521}
+05:56:46 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 5.0363, "prompt": 28153, "cached": 27072, "restored": 20928}
+05:56:53 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 5.2132, "prompt": 28138, "cached": 27008, "restored": 20865}
+05:57:00 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 5.1451, "prompt": 28127, "cached": 27008, "restored": 20865}
+[axon-run 05:57:02] FOREIGN_GPU sample max=12% mean=3.3% n=6
+05:57:08 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 5.3644, "prompt": 29357, "cached": 28224, "restored": 22080}
+05:57:16 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 0, "ttft": 5.7398, "prompt": 30563, "cached": 29356, "restored": 0}
+05:57:23 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 5.3237, "prompt": 29344, "cached": 28224, "restored": 22081}
+05:57:30 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 1, "ttft": 5.1656, "prompt": 30552, "cached": 29471, "restored": 0}
+[axon-run 05:57:36] FOREIGN_GPU sample max=13% mean=4.8% n=6 (Xorg 1129143 2%)
+05:57:37 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 5.2495, "prompt": 29330, "cached": 28224, "restored": 22081}
+05:57:45 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 2, "ttft": 5.1639, "prompt": 30539, "cached": 29457, "restored": 0}
+05:57:45 RESULT {"bin": "stage", "round": 1, "turns": [{"kind": "switch", "session": 0, "ttft": 6.0535, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.8149, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.7806, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.0363, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.2132, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.1451, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.3644, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.7398, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.3237, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.1656, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.2495, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.1639, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 4.007, "prime_s": 230.619, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19621/v1"], "switch_p50": 5.3237, "stay_p50": 5.1656}
+05:57:45 ## m1 r1: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-m1 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19621 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 05:58:10] FOREIGN_GPU sample max=15% mean=5.5% n=6 (Xorg 1129143 3%)
+[axon-run 05:58:44] FOREIGN_GPU sample max=15% mean=6.2% n=6 (Xorg 1129143 7%)
+[axon-run 05:59:18] FOREIGN_GPU sample max=9% mean=5.5% n=6 (Xorg 1129143 9%)
+[axon-run 05:59:52] FOREIGN_GPU sample max=11% mean=4.5% n=6 (Xorg 1129143 2%)
+[axon-run 06:00:26] FOREIGN_GPU sample max=11% mean=7.2% n=6 (Xorg 1129143 1%)
+[axon-run 06:01:00] FOREIGN_GPU sample max=10% mean=6.0% n=6 (Xorg 1129143 2%)
+[axon-run 06:01:35] FOREIGN_GPU sample max=18% mean=6.5% n=6
+06:01:54 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 6.0595, "prompt": 26945, "cached": 25728, "restored": 19584}
+06:02:02 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 5.8652, "prompt": 26933, "cached": 25664, "restored": 19521}
+[axon-run 06:02:09] FOREIGN_GPU sample max=4% mean=1.2% n=6
+06:02:09 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 5.7011, "prompt": 26913, "cached": 25664, "restored": 19521}
+06:02:17 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 5.1273, "prompt": 28153, "cached": 27072, "restored": 20928}
+06:02:24 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 5.312, "prompt": 28138, "cached": 27008, "restored": 20865}
+06:02:31 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 5.1777, "prompt": 28127, "cached": 27008, "restored": 20865}
+06:02:39 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 5.3182, "prompt": 29357, "cached": 28224, "restored": 22080}
+[axon-run 06:02:44] FOREIGN_GPU sample max=16% mean=7.3% n=6 (Xorg 1129143 9%)
+06:02:47 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 0, "ttft": 5.7244, "prompt": 30563, "cached": 29356, "restored": 0}
+06:02:54 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 5.2328, "prompt": 29344, "cached": 28224, "restored": 22081}
+06:03:01 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 1, "ttft": 5.0974, "prompt": 30552, "cached": 29471, "restored": 0}
+06:03:08 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 5.2712, "prompt": 29330, "cached": 28224, "restored": 22081}
+06:03:16 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 2, "ttft": 5.1363, "prompt": 30539, "cached": 29457, "restored": 0}
+06:03:16 RESULT {"bin": "m1", "round": 1, "turns": [{"kind": "switch", "session": 0, "ttft": 6.0595, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.8652, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.7011, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.1273, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.312, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.1777, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.3182, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.7244, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.2328, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.0974, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.2712, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.1363, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 3.006, "prime_s": 230.324, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19621/v1"], "switch_p50": 5.312, "stay_p50": 5.1363}
+06:03:16 ## m1 r2: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-m1 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19622 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:03:19] FOREIGN_GPU sample max=14% mean=7.2% n=6
+[axon-run 06:03:49] FOREIGN_GPU sample max=8% mean=3.4% n=5 (Xorg 1129143 6%)
+[axon-run 06:04:24] FOREIGN_GPU sample max=12% mean=7.2% n=6
+[axon-run 06:04:59] FOREIGN_GPU sample max=8% mean=4.5% n=6 (Xorg 1129143 7%)
+[axon-run 06:05:34] FOREIGN_GPU sample max=15% mean=6.8% n=6 (Xorg 1129143 15%)
+[axon-run 06:06:09] FOREIGN_GPU sample max=18% mean=8.0% n=6 (Xorg 1129143 1%)
+[axon-run 06:06:44] FOREIGN_GPU sample max=9% mean=5.2% n=6
+[axon-run 06:07:19] FOREIGN_GPU sample max=13% mean=9.0% n=6 (Xorg 1129143 8%)
+06:07:24 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 0, "ttft": 6.1341, "prompt": 26945, "cached": 25728, "restored": 19584}
+06:07:32 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 1, "ttft": 5.7856, "prompt": 26933, "cached": 25664, "restored": 19521}
+06:07:40 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 2, "ttft": 5.8088, "prompt": 26913, "cached": 25664, "restored": 19521}
+06:07:47 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 0, "ttft": 5.1911, "prompt": 28153, "cached": 27072, "restored": 20928}
+[axon-run 06:07:54] FOREIGN_GPU sample max=4% mean=1.2% n=6
+06:07:54 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 1, "ttft": 5.261, "prompt": 28138, "cached": 27008, "restored": 20865}
+06:08:01 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 2, "ttft": 5.125, "prompt": 28127, "cached": 27008, "restored": 20865}
+06:08:09 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 0, "ttft": 5.3951, "prompt": 29357, "cached": 28224, "restored": 22080}
+06:08:17 TURN {"bin": "m1", "round": 2, "kind": "stay", "session": 0, "ttft": 5.6959, "prompt": 30563, "cached": 29356, "restored": 0}
+06:08:24 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 1, "ttft": 5.3762, "prompt": 29344, "cached": 28224, "restored": 22081}
+[axon-run 06:08:28] FOREIGN_GPU sample max=22% mean=12.5% n=6 (Xorg 1129143 14%)
+06:08:31 TURN {"bin": "m1", "round": 2, "kind": "stay", "session": 1, "ttft": 5.1063, "prompt": 30552, "cached": 29471, "restored": 0}
+06:08:39 TURN {"bin": "m1", "round": 2, "kind": "switch", "session": 2, "ttft": 5.2981, "prompt": 29330, "cached": 28224, "restored": 22081}
+06:08:46 TURN {"bin": "m1", "round": 2, "kind": "stay", "session": 2, "ttft": 5.1142, "prompt": 30539, "cached": 29457, "restored": 0}
+06:08:46 RESULT {"bin": "m1", "round": 2, "turns": [{"kind": "switch", "session": 0, "ttft": 6.1341, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.7856, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.8088, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.1911, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.261, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.125, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.3951, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.6959, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.3762, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.1063, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.2981, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.1142, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 4.008, "prime_s": 228.486, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19622/v1"], "switch_p50": 5.3762, "stay_p50": 5.1142}
+06:08:46 ## stage r2: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-stage serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19622 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:09:03] FOREIGN_GPU sample max=12% mean=4.0% n=6 (Xorg 1129143 12%)
+[axon-run 06:09:38] FOREIGN_GPU sample max=15% mean=6.3% n=6 (Xorg 1129143 6%)
+[axon-run 06:10:12] FOREIGN_GPU sample max=16% mean=8.3% n=6 (Xorg 1129143 15%)
+[axon-run 06:10:47] FOREIGN_GPU sample max=14% mean=8.3% n=6 (Xorg 1129143 5%)
+[axon-run 06:11:22] FOREIGN_GPU sample max=11% mean=6.8% n=6 (Xorg 1129143 9%)
+[axon-run 06:11:57] FOREIGN_GPU sample max=8% mean=4.3% n=6 (Xorg 1129143 3%)
+[axon-run 06:12:32] FOREIGN_GPU sample max=12% mean=8.2% n=6 (Xorg 1129143 11%)
+06:12:53 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 0, "ttft": 6.0446, "prompt": 26945, "cached": 25728, "restored": 19584}
+06:13:00 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 1, "ttft": 5.7984, "prompt": 26933, "cached": 25664, "restored": 19521}
+[axon-run 06:13:06] FOREIGN_GPU sample max=10% mean=4.2% n=6 (Xorg 1129143 8%)
+06:13:08 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 2, "ttft": 5.6719, "prompt": 26913, "cached": 25664, "restored": 19521}
+06:13:15 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 0, "ttft": 5.1689, "prompt": 28153, "cached": 27072, "restored": 20928}
+06:13:22 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 1, "ttft": 5.2397, "prompt": 28138, "cached": 27008, "restored": 20865}
+06:13:30 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 2, "ttft": 5.1618, "prompt": 28127, "cached": 27008, "restored": 20865}
+06:13:37 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 0, "ttft": 5.3077, "prompt": 29357, "cached": 28224, "restored": 22080}
+[axon-run 06:13:41] FOREIGN_GPU sample max=8% mean=4.5% n=6 (Xorg 1129143 8%)
+06:13:45 TURN {"bin": "stage", "round": 2, "kind": "stay", "session": 0, "ttft": 5.7049, "prompt": 30563, "cached": 29356, "restored": 0}
+06:13:52 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 1, "ttft": 5.3005, "prompt": 29344, "cached": 28224, "restored": 22081}
+06:13:59 TURN {"bin": "stage", "round": 2, "kind": "stay", "session": 1, "ttft": 5.0912, "prompt": 30552, "cached": 29471, "restored": 0}
+06:14:06 TURN {"bin": "stage", "round": 2, "kind": "switch", "session": 2, "ttft": 5.2335, "prompt": 29330, "cached": 28224, "restored": 22081}
+06:14:14 TURN {"bin": "stage", "round": 2, "kind": "stay", "session": 2, "ttft": 5.0733, "prompt": 30539, "cached": 29457, "restored": 0}
+06:14:14 RESULT {"bin": "stage", "round": 2, "turns": [{"kind": "switch", "session": 0, "ttft": 6.0446, "prompt": 26945, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 5.7984, "prompt": 26933, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 5.6719, "prompt": 26913, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 5.1689, "prompt": 28153, "cached": 27072, "restored": 20928}, {"kind": "switch", "session": 1, "ttft": 5.2397, "prompt": 28138, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 2, "ttft": 5.1618, "prompt": 28127, "cached": 27008, "restored": 20865}, {"kind": "switch", "session": 0, "ttft": 5.3077, "prompt": 29357, "cached": 28224, "restored": 22080}, {"kind": "stay", "session": 0, "ttft": 5.7049, "prompt": 30563, "cached": 29356, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 5.3005, "prompt": 29344, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 1, "ttft": 5.0912, "prompt": 30552, "cached": 29471, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 5.2335, "prompt": 29330, "cached": 28224, "restored": 22081}, {"kind": "stay", "session": 2, "ttft": 5.0733, "prompt": 30539, "cached": 29457, "restored": 0}], "startup_s": 2.003, "prime_s": 228.947, "prime_tokens": [25735, 25727, 25709], "md5": ["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"], "restored_total": 187527.0, "tier_pages": 1275.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19622/v1"], "switch_p50": 5.3005, "stay_p50": 5.0912}
+06:14:14 SUMMARY
+06:14:14 ROW {"bin": "m1", "rounds": 3, "switch_n": 27, "switch_p50": 5.3182, "switch_p90": 5.958, "switch_max": 6.1341, "switch_p50_med_of_rounds": 5.3527, "stay_n": 9, "stay_p50": 5.1142, "stay_p90": 5.726, "stay_max": 5.726, "stay_p50_med_of_rounds": 5.1142, "switch_cached_p50": 27008, "switch_restored_p50": 20865, "switch_prompt_p50": 28138, "prime_s": [227.975, 230.324, 228.486], "md5_stable": true}
+06:14:14 ROW {"bin": "stage", "rounds": 3, "switch_n": 27, "switch_p50": 5.2836, "switch_p90": 6.0446, "switch_max": 6.0879, "switch_p50_med_of_rounds": 5.3005, "stay_n": 9, "stay_p50": 5.1639, "stay_p90": 5.7398, "stay_max": 5.7398, "stay_p50_med_of_rounds": 5.133, "switch_cached_p50": 27008, "switch_restored_p50": 20865, "switch_prompt_p50": 28138, "prime_s": [229.509, 230.619, 228.947], "md5_stable": true}
+06:14:14 MD5 EQUAL across 2 binaries x 3 rounds: {"m1": [["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"]], "stage": [["2831a2277aaa01b55f755a175761ea17", "2e2159b9d7696447b36c8d94b05d609f", "3739f4960fddb32a7f83fbdfb01bb864"]]}
+== pairs at +1,110 (the bar's)
+PAIR m1 run1110.log r0 s0: switch 5.2387 stay 5.7260 diff -0.4873 s restored 22080 prompt 29357
+PAIR m1 run1110.log r0 s1: switch 5.3933 stay 5.0880 diff +0.3053 s restored 22081 prompt 29344
+PAIR m1 run1110.log r0 s2: switch 5.3051 stay 5.0953 diff +0.2098 s restored 22081 prompt 29330
+PAIR m1 run1110.log r1 s0: switch 5.3182 stay 5.7244 diff -0.4062 s restored 22080 prompt 29357
+PAIR m1 run1110.log r1 s1: switch 5.2328 stay 5.0974 diff +0.1354 s restored 22081 prompt 29344
+PAIR m1 run1110.log r1 s2: switch 5.2712 stay 5.1363 diff +0.1349 s restored 22081 prompt 29330
+PAIR m1 run1110.log r2 s0: switch 5.3951 stay 5.6959 diff -0.3008 s restored 22080 prompt 29357
+PAIR m1 run1110.log r2 s1: switch 5.3762 stay 5.1063 diff +0.2699 s restored 22081 prompt 29344
+PAIR m1 run1110.log r2 s2: switch 5.2981 stay 5.1142 diff +0.1839 s restored 22081 prompt 29330
+PAIRS m1: n 9 median(switch - stay) 0.1354 s  min -0.4873 max 0.3053  n >= 9
+PAIR stage run1110.log r0 s0: switch 5.2622 stay 5.6730 diff -0.4108 s restored 22080 prompt 29357
+PAIR stage run1110.log r0 s1: switch 5.2836 stay 5.0426 diff +0.2410 s restored 22081 prompt 29344
+PAIR stage run1110.log r0 s2: switch 5.2018 stay 5.1330 diff +0.0688 s restored 22081 prompt 29330
+PAIR stage run1110.log r1 s0: switch 5.3644 stay 5.7398 diff -0.3754 s restored 22080 prompt 29357
+PAIR stage run1110.log r1 s1: switch 5.3237 stay 5.1656 diff +0.1581 s restored 22081 prompt 29344
+PAIR stage run1110.log r1 s2: switch 5.2495 stay 5.1639 diff +0.0856 s restored 22081 prompt 29330
+PAIR stage run1110.log r2 s0: switch 5.3077 stay 5.7049 diff -0.3972 s restored 22080 prompt 29357
+PAIR stage run1110.log r2 s1: switch 5.3005 stay 5.0912 diff +0.2093 s restored 22081 prompt 29344
+PAIR stage run1110.log r2 s2: switch 5.2335 stay 5.0733 diff +0.1602 s restored 22081 prompt 29330
+PAIRS stage: n 9 median(switch - stay) 0.0856 s  min -0.4108 max 0.2410  n >= 9
+PAIRS VERDICT: OK (need 9 a binary): m1 n 9, stage n 9
+06:14:14 M host parabellum model /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf env {'AXON_GPU_EXPERTS': 'auto'}
+06:14:14 ## m1 r0: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-m1 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19640 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:14:15] FOREIGN_GPU sample max=10% mean=3.2% n=6 (Xorg 1129143 5%)
+[axon-run 06:14:49] FOREIGN_GPU sample max=10% mean=6.3% n=6 (Xorg 1129143 7%)
+[axon-run 06:15:23] FOREIGN_GPU sample max=20% mean=7.0% n=6 (Xorg 1129143 7%)
+[axon-run 06:15:57] FOREIGN_GPU sample max=5% mean=2.8% n=6 (Xorg 1129143 1%)
+[axon-run 06:16:31] FOREIGN_GPU sample max=5% mean=2.2% n=6 (Xorg 1129143 1%)
+[axon-run 06:17:05] FOREIGN_GPU sample max=13% mean=6.5% n=6 (Xorg 1129143 5%)
+[axon-run 06:17:39] FOREIGN_GPU sample max=10% mean=5.8% n=6 (Xorg 1129143 8%)
+06:18:10 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 1.5769, "prompt": 25921, "cached": 25728, "restored": 19584}
+06:18:12 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 1.2675, "prompt": 25914, "cached": 25664, "restored": 19521}
+[axon-run 06:18:12] FOREIGN_GPU sample max=16% mean=8.5% n=6 (Xorg 1129143 6%)
+06:18:14 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 1.1761, "prompt": 25897, "cached": 25664, "restored": 19521}
+06:18:15 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 1.0152, "prompt": 26107, "cached": 25920, "restored": 19776}
+06:18:17 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 1.0033, "prompt": 26106, "cached": 25920, "restored": 19777}
+06:18:18 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 0.9868, "prompt": 26084, "cached": 25920, "restored": 19777}
+06:18:20 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 0, "ttft": 0.9844, "prompt": 26292, "cached": 26112, "restored": 19968}
+06:18:21 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 0, "ttft": 0.7307, "prompt": 26478, "cached": 26323, "restored": 0}
+06:18:22 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 1, "ttft": 0.9796, "prompt": 26291, "cached": 26112, "restored": 19969}
+06:18:24 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 1, "ttft": 0.7306, "prompt": 26480, "cached": 26322, "restored": 0}
+06:18:25 TURN {"bin": "m1", "round": 0, "kind": "switch", "session": 2, "ttft": 0.8849, "prompt": 26272, "cached": 26112, "restored": 19969}
+06:18:26 TURN {"bin": "m1", "round": 0, "kind": "stay", "session": 2, "ttft": 0.7222, "prompt": 26458, "cached": 26303, "restored": 0}
+06:18:27 RESULT {"bin": "m1", "round": 0, "turns": [{"kind": "switch", "session": 0, "ttft": 1.5769, "prompt": 25921, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 1.2675, "prompt": 25914, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 1.1761, "prompt": 25897, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 1.0152, "prompt": 26107, "cached": 25920, "restored": 19776}, {"kind": "switch", "session": 1, "ttft": 1.0033, "prompt": 26106, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 2, "ttft": 0.9868, "prompt": 26084, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 0, "ttft": 0.9844, "prompt": 26292, "cached": 26112, "restored": 19968}, {"kind": "stay", "session": 0, "ttft": 0.7307, "prompt": 26478, "cached": 26323, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 0.9796, "prompt": 26291, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 1, "ttft": 0.7306, "prompt": 26480, "cached": 26322, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 0.8849, "prompt": 26272, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 2, "ttft": 0.7222, "prompt": 26458, "cached": 26303, "restored": 0}], "startup_s": 2.035, "prime_s": 224.503, "prime_tokens": [25735, 25727, 25709], "md5": ["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"], "restored_total": 177863.0, "tier_pages": 1089.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19640/v1"], "switch_p50": 1.0033, "stay_p50": 0.7306}
+06:18:27 ## stage r0: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-stage serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19640 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:18:47] FOREIGN_GPU sample max=5% mean=3.0% n=6 (Xorg 1129143 2%)
+[axon-run 06:19:19] FOREIGN_GPU sample max=9% mean=4.5% n=6 (Xorg 1129143 9%)
+[axon-run 06:19:53] FOREIGN_GPU sample max=16% mean=4.8% n=6
+[axon-run 06:20:27] FOREIGN_GPU sample max=13% mean=8.2% n=6 (Xorg 1129143 13%)
+[axon-run 06:21:01] FOREIGN_GPU sample max=12% mean=5.8% n=6 (Xorg 1129143 12%)
+[axon-run 06:21:35] FOREIGN_GPU sample max=10% mean=6.3% n=6 (Xorg 1129143 9%)
+[axon-run 06:22:09] FOREIGN_GPU sample max=21% mean=7.3% n=6
+06:22:25 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 1.541, "prompt": 25921, "cached": 25728, "restored": 19584}
+06:22:27 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 1.245, "prompt": 25914, "cached": 25664, "restored": 19521}
+06:22:28 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 1.1561, "prompt": 25897, "cached": 25664, "restored": 19521}
+06:22:30 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 0.9474, "prompt": 26107, "cached": 25920, "restored": 19776}
+06:22:31 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 0.9452, "prompt": 26106, "cached": 25920, "restored": 19777}
+06:22:33 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 0.8585, "prompt": 26084, "cached": 25920, "restored": 19777}
+06:22:34 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 0, "ttft": 0.9278, "prompt": 26292, "cached": 26112, "restored": 19968}
+06:22:35 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 0, "ttft": 0.7531, "prompt": 26478, "cached": 26323, "restored": 0}
+06:22:37 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 1, "ttft": 0.9562, "prompt": 26291, "cached": 26112, "restored": 19969}
+06:22:38 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 1, "ttft": 0.7602, "prompt": 26480, "cached": 26322, "restored": 0}
+06:22:40 TURN {"bin": "stage", "round": 0, "kind": "switch", "session": 2, "ttft": 0.8513, "prompt": 26272, "cached": 26112, "restored": 19969}
+06:22:41 TURN {"bin": "stage", "round": 0, "kind": "stay", "session": 2, "ttft": 0.7293, "prompt": 26458, "cached": 26303, "restored": 0}
+06:22:41 RESULT {"bin": "stage", "round": 0, "turns": [{"kind": "switch", "session": 0, "ttft": 1.541, "prompt": 25921, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 1.245, "prompt": 25914, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 1.1561, "prompt": 25897, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 0.9474, "prompt": 26107, "cached": 25920, "restored": 19776}, {"kind": "switch", "session": 1, "ttft": 0.9452, "prompt": 26106, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 2, "ttft": 0.8585, "prompt": 26084, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 0, "ttft": 0.9278, "prompt": 26292, "cached": 26112, "restored": 19968}, {"kind": "stay", "session": 0, "ttft": 0.7531, "prompt": 26478, "cached": 26323, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 0.9562, "prompt": 26291, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 1, "ttft": 0.7602, "prompt": 26480, "cached": 26322, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 0.8513, "prompt": 26272, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 2, "ttft": 0.7293, "prompt": 26458, "cached": 26303, "restored": 0}], "startup_s": 2.003, "prime_s": 226.835, "prime_tokens": [25735, 25727, 25709], "md5": ["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"], "restored_total": 177863.0, "tier_pages": 1089.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19640/v1"], "switch_p50": 0.9474, "stay_p50": 0.7531}
+06:22:41 ## stage r1: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-stage serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19641 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:22:42] FOREIGN_GPU sample max=12% mean=5.0% n=6 (Xorg 1129143 7%)
+[axon-run 06:23:17] FOREIGN_GPU sample max=4% mean=2.2% n=6 (Xorg 1129143 4%)
+[axon-run 06:23:51] FOREIGN_GPU sample max=17% mean=12.3% n=6 (Xorg 1129143 12%)
+[axon-run 06:24:24] FOREIGN_GPU sample max=14% mean=7.2% n=6
+[axon-run 06:24:59] FOREIGN_GPU sample max=9% mean=6.3% n=6 (Xorg 1129143 9%)
+[axon-run 06:25:33] FOREIGN_GPU sample max=25% mean=8.0% n=6 (Xorg 1129143 8%)
+[axon-run 06:26:07] FOREIGN_GPU sample max=17% mean=8.3% n=6 (zen-bin 3106163 1%)
+06:26:38 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 1.5654, "prompt": 25921, "cached": 25728, "restored": 19584}
+06:26:39 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 1.2109, "prompt": 25914, "cached": 25664, "restored": 19521}
+[axon-run 06:26:41] FOREIGN_GPU sample max=15% mean=9.2% n=6 (Xorg 1129143 5%, zen-bin 3106163 4%)
+06:26:41 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 1.1591, "prompt": 25897, "cached": 25664, "restored": 19521}
+06:26:42 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 0.9539, "prompt": 26107, "cached": 25920, "restored": 19776}
+06:26:44 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 0.927, "prompt": 26106, "cached": 25920, "restored": 19777}
+06:26:45 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 0.8366, "prompt": 26084, "cached": 25920, "restored": 19777}
+06:26:47 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 0, "ttft": 0.9192, "prompt": 26292, "cached": 26112, "restored": 19968}
+06:26:48 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 0, "ttft": 0.7339, "prompt": 26478, "cached": 26323, "restored": 0}
+06:26:49 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 1, "ttft": 0.9261, "prompt": 26291, "cached": 26112, "restored": 19969}
+06:26:51 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 1, "ttft": 0.7461, "prompt": 26480, "cached": 26322, "restored": 0}
+06:26:52 TURN {"bin": "stage", "round": 1, "kind": "switch", "session": 2, "ttft": 0.8396, "prompt": 26272, "cached": 26112, "restored": 19969}
+06:26:53 TURN {"bin": "stage", "round": 1, "kind": "stay", "session": 2, "ttft": 0.7202, "prompt": 26458, "cached": 26303, "restored": 0}
+06:26:54 RESULT {"bin": "stage", "round": 1, "turns": [{"kind": "switch", "session": 0, "ttft": 1.5654, "prompt": 25921, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 1.2109, "prompt": 25914, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 1.1591, "prompt": 25897, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 0.9539, "prompt": 26107, "cached": 25920, "restored": 19776}, {"kind": "switch", "session": 1, "ttft": 0.927, "prompt": 26106, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 2, "ttft": 0.8366, "prompt": 26084, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 0, "ttft": 0.9192, "prompt": 26292, "cached": 26112, "restored": 19968}, {"kind": "stay", "session": 0, "ttft": 0.7339, "prompt": 26478, "cached": 26323, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 0.9261, "prompt": 26291, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 1, "ttft": 0.7461, "prompt": 26480, "cached": 26322, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 0.8396, "prompt": 26272, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 2, "ttft": 0.7202, "prompt": 26458, "cached": 26303, "restored": 0}], "startup_s": 2.004, "prime_s": 224.999, "prime_tokens": [25735, 25727, 25709], "md5": ["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"], "restored_total": 177863.0, "tier_pages": 1089.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19641/v1"], "switch_p50": 0.927, "stay_p50": 0.7339}
+06:26:54 ## m1 r1: /home/haseeb/.cache/axon-podjob-runs/pairs-switch-hMcrf0PC/pairs-mscj/gate-m1 serve /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf --device cuda --ctx 32768 --port 19641 --cache-ram 6G {'AXON_GPU_EXPERTS': 'auto'}
+[axon-run 06:27:15] FOREIGN_GPU sample max=7% mean=3.0% n=6 (Xorg 1129143 2%)
+[axon-run 06:27:48] FOREIGN_GPU sample max=9% mean=4.5% n=6 (Xorg 1129143 7%)
+[axon-run 06:28:22] FOREIGN_GPU sample max=13% mean=7.8% n=6 (Xorg 1129143 6%)
+[axon-run 06:28:56] FOREIGN_GPU sample max=18% mean=9.8% n=6 (Xorg 1129143 18%)
+[axon-run 06:29:30] FOREIGN_GPU sample max=15% mean=5.8% n=6 (Xorg 1129143 15%)
+[axon-run 06:30:04] FOREIGN_GPU sample max=15% mean=7.8% n=6 (Xorg 1129143 6%, zen-bin 3106163 5%)
+[axon-run 06:30:38] FOREIGN_GPU sample max=16% mean=6.3% n=6 (Xorg 1129143 5%)
+06:30:49 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 1.5803, "prompt": 25921, "cached": 25728, "restored": 19584}
+06:30:51 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 1.2674, "prompt": 25914, "cached": 25664, "restored": 19521}
+06:30:53 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 1.2563, "prompt": 25897, "cached": 25664, "restored": 19521}
+06:30:54 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 1.0132, "prompt": 26107, "cached": 25920, "restored": 19776}
+06:30:56 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 0.9798, "prompt": 26106, "cached": 25920, "restored": 19777}
+06:30:57 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 0.91, "prompt": 26084, "cached": 25920, "restored": 19777}
+06:30:59 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 0, "ttft": 0.9765, "prompt": 26292, "cached": 26112, "restored": 19968}
+06:31:00 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 0, "ttft": 0.722, "prompt": 26478, "cached": 26323, "restored": 0}
+06:31:01 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 1, "ttft": 0.9885, "prompt": 26291, "cached": 26112, "restored": 19969}
+06:31:03 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 1, "ttft": 0.7698, "prompt": 26480, "cached": 26322, "restored": 0}
+06:31:04 TURN {"bin": "m1", "round": 1, "kind": "switch", "session": 2, "ttft": 0.9228, "prompt": 26272, "cached": 26112, "restored": 19969}
+06:31:05 TURN {"bin": "m1", "round": 1, "kind": "stay", "session": 2, "ttft": 0.721, "prompt": 26458, "cached": 26303, "restored": 0}
+06:31:06 RESULT {"bin": "m1", "round": 1, "turns": [{"kind": "switch", "session": 0, "ttft": 1.5803, "prompt": 25921, "cached": 25728, "restored": 19584}, {"kind": "switch", "session": 1, "ttft": 1.2674, "prompt": 25914, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 2, "ttft": 1.2563, "prompt": 25897, "cached": 25664, "restored": 19521}, {"kind": "switch", "session": 0, "ttft": 1.0132, "prompt": 26107, "cached": 25920, "restored": 19776}, {"kind": "switch", "session": 1, "ttft": 0.9798, "prompt": 26106, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 2, "ttft": 0.91, "prompt": 26084, "cached": 25920, "restored": 19777}, {"kind": "switch", "session": 0, "ttft": 0.9765, "prompt": 26292, "cached": 26112, "restored": 19968}, {"kind": "stay", "session": 0, "ttft": 0.722, "prompt": 26478, "cached": 26323, "restored": 0}, {"kind": "switch", "session": 1, "ttft": 0.9885, "prompt": 26291, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 1, "ttft": 0.7698, "prompt": 26480, "cached": 26322, "restored": 0}, {"kind": "switch", "session": 2, "ttft": 0.9228, "prompt": 26272, "cached": 26112, "restored": 19969}, {"kind": "stay", "session": 2, "ttft": 0.721, "prompt": 26458, "cached": 26303, "restored": 0}], "startup_s": 2.005, "prime_s": 223.989, "prime_tokens": [25735, 25727, 25709], "md5": ["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"], "restored_total": 177863.0, "tier_pages": 1089.0, "banner": ["moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16", "axon serve: gpt-oss-20b-MXFP4 (attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 10 layers on the CPU (top-4); 14 of 24 expert layers resident on the GPU (5.55 GiB), kv f16, ctx 32768, one request at a time, KV RAM tier 6.00 GiB (host memory)) on http://127.0.0.1:19641/v1"], "switch_p50": 0.9885, "stay_p50": 0.722}
+06:31:06 SUMMARY
+06:31:06 ROW {"bin": "m1", "rounds": 2, "switch_n": 18, "switch_p50": 1.0033, "switch_p90": 1.5769, "switch_max": 1.5803, "switch_p50_med_of_rounds": 0.9959, "stay_n": 6, "stay_p50": 0.7306, "stay_p90": 0.7698, "stay_max": 0.7698, "stay_p50_med_of_rounds": 0.7263, "switch_cached_p50": 25920, "switch_restored_p50": 19777, "switch_prompt_p50": 26106, "prime_s": [224.503, 223.989], "md5_stable": true}
+06:31:06 ROW {"bin": "stage", "rounds": 2, "switch_n": 18, "switch_p50": 0.9474, "switch_p90": 1.541, "switch_max": 1.5654, "switch_p50_med_of_rounds": 0.9372, "stay_n": 6, "stay_p50": 0.7461, "stay_p90": 0.7602, "stay_max": 0.7602, "stay_p50_med_of_rounds": 0.7435, "switch_cached_p50": 25920, "switch_restored_p50": 19777, "switch_prompt_p50": 26106, "prime_s": [226.835, 224.999], "md5_stable": true}
+06:31:06 MD5 EQUAL across 2 binaries x 2 rounds: {"m1": [["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"]], "stage": [["38b53a2706dd2304926e335775748789", "83664bb4e317049f614455634acdffab", "4dc5b10dd0a7676fa9d127b78c5ec825"]]}
+== pairs at +157 (not the bar)
+PAIR m1 run157.log r0 s0: switch 0.9844 stay 0.7307 diff +0.2537 s restored 19968 prompt 26292
+PAIR m1 run157.log r0 s1: switch 0.9796 stay 0.7306 diff +0.2490 s restored 19969 prompt 26291
+PAIR m1 run157.log r0 s2: switch 0.8849 stay 0.7222 diff +0.1627 s restored 19969 prompt 26272
+PAIR m1 run157.log r1 s0: switch 0.9765 stay 0.7220 diff +0.2545 s restored 19968 prompt 26292
+PAIR m1 run157.log r1 s1: switch 0.9885 stay 0.7698 diff +0.2187 s restored 19969 prompt 26291
+PAIR m1 run157.log r1 s2: switch 0.9228 stay 0.7210 diff +0.2018 s restored 19969 prompt 26272
+PAIRS m1: n 6 median(switch - stay) 0.2339 s  min 0.1627 max 0.2545  n < 9: not enough for the bar
+PAIR stage run157.log r0 s0: switch 0.9278 stay 0.7531 diff +0.1747 s restored 19968 prompt 26292
+PAIR stage run157.log r0 s1: switch 0.9562 stay 0.7602 diff +0.1960 s restored 19969 prompt 26291
+PAIR stage run157.log r0 s2: switch 0.8513 stay 0.7293 diff +0.1220 s restored 19969 prompt 26272
+PAIR stage run157.log r1 s0: switch 0.9192 stay 0.7339 diff +0.1853 s restored 19968 prompt 26292
+PAIR stage run157.log r1 s1: switch 0.9261 stay 0.7461 diff +0.1800 s restored 19969 prompt 26291
+PAIR stage run157.log r1 s2: switch 0.8396 stay 0.7202 diff +0.1194 s restored 19969 prompt 26272
+PAIRS stage: n 6 median(switch - stay) 0.1774 s  min 0.1194 max 0.1960  n < 9: not enough for the bar
+PAIRS VERDICT: OK (need 6 a binary): m1 n 6, stage n 6
+== memgate
+05:41:08 MEMGATE go axon-main-9aac868: 18.79 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+05:46:42 MEMGATE go axon-055cfdc: 17.86 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+05:52:13 MEMGATE go axon-055cfdc: 18.11 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+05:57:45 MEMGATE go axon-main-9aac868: 17.96 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:03:16 MEMGATE go axon-main-9aac868: 17.85 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:08:46 MEMGATE go axon-055cfdc: 17.88 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:14:14 MEMGATE go axon-main-9aac868: 17.88 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:18:27 MEMGATE go axon-055cfdc: 17.83 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:22:41 MEMGATE go axon-055cfdc: 17.96 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+06:26:54 MEMGATE go axon-main-9aac868: 18.03 GiB available (host MemAvailable), need 7.50 GiB, waited 0 s
+== foreign GPU (pmon samples over 25 % SM, not axon)
+   06:22:41       0    1129143     G     33     19      -      -      -      -    Xorg           
+  1 foreign samples over 25 % of 1318
+== copied to /home/haseeb/.cache/axon-kvstage/results/1202-063106-parabellum-pairs
+PAIRS-SWITCH OK at +1,110 (see PAIRS VERDICT above); +157: bench rc 0, pairs check rc 0
+[axon-run 06:31:06] LEFT BEHIND in the job's scope: pid 2666451 nvidia-smi pmon -s u -d 5 -o T: stopping them (SIGTERM, SIGKILL after 10 s)
+[axon-run 06:31:07] all gone after SIGTERM
+[axon-run 06:31:07] exit 0 after 2998.4s (host bella)
+[axon-run 06:31:12] EXPECT ok: output matches /PAIRS-SWITCH OK/
+[axon-run 06:31:12] FOREIGN_GPU max=25% mean=6.0% samples=526 top: zen-bin 3106163 16%, Xorg 1129143 9%  TAINTED (mean > 5% or max > 25%): timing numbers not trustworthy, rerun
+[axon-run 06:31:12] OWNER idle throughout: no X input since the start (idle 3h06m at the end; window 01:30-10:00)
