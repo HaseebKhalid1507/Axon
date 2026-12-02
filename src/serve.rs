@@ -1367,9 +1367,11 @@ fn engine(
         (true, false) => want.min(AGENT_CTX),
     };
     // Before the model is placed (resident experts upload GBs first).
-    if let Some(why) =
-        moe_parallel_refusal(crate::model::is_moe(&model), o.parallel, o.parallel_set)
-    {
+    if let Some(why) = moe_parallel_refusal(
+        crate::model::is_moe(&model).then_some(model.arch.as_str()),
+        o.parallel,
+        o.parallel_set,
+    ) {
         refuse!(why);
     }
     let tok: &'static Tokenizer = Box::leak(Box::new(Tokenizer::from_gguf(&model)));
@@ -1548,7 +1550,7 @@ fn engine(
         Inner::Cuda(n) if o.parallel > 1 => match n.free_bytes() {
             Ok(free) => {
                 let free = free as usize;
-                let fits = |kv, s, c| n.serve_bytes_kv(kv, s, c) + POOL_SPARE <= free;
+                let fits = |kv, s, c| n.serve_bytes_kv(kv, s, c).saturating_add(POOL_SPARE) <= free;
                 let mut p =
                     plan_slots(ctx, !fit, o.parallel, o.parallel_set, |s, c| fits(kv, s, c));
                 // The q8 cache's slots at this context, for the note.
@@ -1572,7 +1574,8 @@ fn engine(
     let vram = || match &net.0 {
         Inner::Cuda(n) => n.free_bytes().ok().map(|f| {
             (
-                n.serve_bytes_kv(kv, o.parallel, plan.ctx) + POOL_SPARE,
+                n.serve_bytes_kv(kv, o.parallel, plan.ctx)
+                    .saturating_add(POOL_SPARE),
                 f as usize,
             )
         }),
@@ -2150,17 +2153,25 @@ pub(crate) const PAGED_PARALLEL: usize = 16;
 /// Positions per KV page (cuda qwen2 pages.rs).
 const PAGE_TOKENS: usize = 64;
 
-/// A mixture-of-experts model serves one request at a time (no slot pool:
-/// its backend isn't `Inner::Cuda`), so its placement, `--gpu-experts auto`
-/// included, budgets one cache. An explicit --parallel N > 1 is refused
-/// before the placement rather than after it (#127 review); the default
-/// --parallel quietly serves one.
-fn moe_parallel_refusal(moe: bool, parallel: usize, parallel_set: bool) -> Option<String> {
-    (moe && parallel > 1 && parallel_set).then(|| {
-        format!(
+/// A mixture-of-experts model (`moe`: its architecture) serves one request
+/// at a time, so its placement, `--gpu-experts auto` included, budgets one
+/// cache. An explicit --parallel N > 1 is refused before the placement
+/// rather than after it (#127 review); the default --parallel quietly
+/// serves one. deepseek2 has no slot pool at all (its MLA layers have no
+/// paged or multi-sequence pass: M9b). qwen3moe and gpt-oss have one in the
+/// backend (`MoeQwen3`'s `BatchLm`, M3a) that serve doesn't plan or use yet:
+/// refused with the same words as before until it does (M3a PR B).
+fn moe_parallel_refusal(moe: Option<&str>, parallel: usize, parallel_set: bool) -> Option<String> {
+    let arch = moe.filter(|_| parallel > 1 && parallel_set)?;
+    Some(match arch {
+        "deepseek2" => format!(
+            "--parallel {parallel}: deepseek2 serves one request at a time (its MLA \
+             attention has no slot pool yet): --parallel 1"
+        ),
+        _ => format!(
             "--parallel {parallel}: a mixture-of-experts model serves one request at a time \
              (its experts' placement, --gpu-experts included, is for one cache): --parallel 1"
-        )
+        ),
     })
 }
 
@@ -2420,7 +2431,7 @@ fn paged_plan_with(
         return None;
     }
     let pages = |cap: usize| {
-        let budget = free.checked_sub(fixed(cap) + POOL_SPARE)?;
+        let budget = free.checked_sub(fixed(cap).saturating_add(POOL_SPARE))?;
         Some((budget / page).min(slots * cap.div_ceil(PAGE_TOKENS)))
     };
     // The longest cap the pages hold (a longer cap's scratch leaves fewer

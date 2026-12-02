@@ -25,7 +25,9 @@
 use super::batch::{BatchIn, Place};
 use super::experts::{CudaExperts, ResBufs};
 use super::mla::Res;
+use super::slots::CudaPool;
 use super::*;
+use crate::lm::{RowOut, SeqRow, StepError};
 
 /// moe.cu's kernels (`Kernels::moe_module`).
 pub(crate) struct MoeFns<'m> {
@@ -258,6 +260,13 @@ impl MoeBufs<'_> {
     #[cfg(test)]
     pub(crate) fn graphs_held(&self) -> (usize, u64) {
         (self.graphs.iter().flatten().count(), self.graph_gen)
+    }
+
+    /// Tests: AXON_MOE_PROFILE on for this scratch (as if it had been set
+    /// when the scratch was made), for `n_layers` layers.
+    #[cfg(test)]
+    pub(crate) fn profile_on(&mut self, n_layers: usize) {
+        self.prof = Some(vec![[0.0; 6]; n_layers]);
     }
 }
 
@@ -593,6 +602,120 @@ impl<'g> CudaQwen2<'g> {
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
+    /// A batched pass's MoE FFN (`pass_hooked`'s hook): per MoE layer li
+    /// over the pass's n rows at x, the router into `mb.r`, the experts
+    /// (resident in `res`: on the GPU, enqueued; else the host round trip
+    /// by `experts`), then x += y. Every op is per token (module docs), so
+    /// a row's bits don't depend on what else is in the pass: one
+    /// sequence's tokens (`moe_tokens`, `moe_pool_feed`) or rows of many
+    /// (`moe_pool_step`). `prof`: AXON_MOE_PROFILE's `Prof` per layer, one
+    /// step each (the GPU synced before each layer's experts). A pass whose
+    /// layers are all resident and unprofiled only enqueues: capturable.
+    fn moe_ffn<'s>(
+        &'s self,
+        kind: &'s MoeKind,
+        mb: &'s mut MoeBufs<'g>,
+        experts: &'s mut Experts,
+        res: Res<'s, 'g>,
+        mut prof: Option<&'s mut Vec<Prof>>,
+    ) -> impl FnMut(usize, Arg, usize) -> Result<(), String> + 's {
+        let n_layers = self.layers.len();
+        let mut mark = std::time::Instant::now();
+        move |li: usize, x: Arg, n: usize| -> Result<(), String> {
+            // SAFETY: x holds the pass's n <= mb.max rows (moe_route
+            // asserts n <= mb.max).
+            unsafe { self.moe_route(kind, mb, li, x, n)? };
+            // Profiled: the GPU's work since the last layer's round trip
+            // (its y up and x += y, this layer's attention and router; the
+            // embedding too in layer 0).
+            let gpu_s = match prof.is_some() {
+                true => {
+                    self.gpu.sync()?;
+                    mark.elapsed().as_secs_f64()
+                }
+                false => 0.0,
+            };
+            let cpu = match resident(res, self.first + li) {
+                // SAFETY: mb.r holds layer li's router output for n rows; rb
+                // is the scratch made with mb (its max is mb.max's).
+                Some((ex, rb)) => {
+                    unsafe { self.moe_resident(mb, ex, rb, n)? };
+                    None
+                }
+                None => Some(self.moe_round_trip(mb, li, n, experts)?),
+            };
+            if let Some(pp) = prof.as_deref_mut() {
+                prof_step(pp, li, n_layers, gpu_s, cpu);
+            }
+            // SAFETY: as above.
+            unsafe { self.moe_add(kind.fns(), mb, x, n)? };
+            mark = std::time::Instant::now();
+            Ok(())
+        }
+    }
+
+    /// Whether every MoE layer's experts are resident in `res` (then a
+    /// batched pass only enqueues: a pool step may run as a graph).
+    fn all_resident(&self, res: Res<'_, 'g>) -> bool {
+        (self.layers.iter().enumerate()).all(|(li, l)| {
+            !matches!(l.ffn, Ffn::Moe { .. }) || resident(res, self.first + li).is_some()
+        })
+    }
+
+    /// The MoE pool's `feed_slot` (`crate::moe::MoePool`): `tokens` at
+    /// start.. into slot `slot` of `p`, in passes of up to `p.pass_max()`
+    /// tokens (`feed_slot`'s checks and pages), each MoE layer's FFN by
+    /// `moe_ffn` on `mb`, the pool's scratch (made for `p.pass_max()`).
+    /// Kernel by kernel, as `moe_tokens`; waits for the passes.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn moe_pool_feed(
+        &self,
+        kind: &MoeKind,
+        p: &mut CudaPool<'g>,
+        mb: &mut MoeBufs<'g>,
+        slot: usize,
+        tokens: &[u32],
+        start: usize,
+        experts: &mut Experts,
+        res: Res<'_, 'g>,
+    ) -> Result<(), String> {
+        if mb.max < p.pass_max() {
+            return Err(format!(
+                "moe_pool_feed: scratch for {} tokens, passes of {}",
+                mb.max,
+                p.pass_max()
+            ));
+        }
+        let mut ffn = self.moe_ffn(kind, mb, experts, res, None);
+        self.feed_slot_hooked(p, slot, tokens, start, Some(&mut ffn))
+    }
+
+    /// The MoE pool's `step` (`crate::moe::MoePool`): `step_rows` with each
+    /// MoE layer's FFN by `moe_ffn` on `mb`, the pool's scratch. A step whose
+    /// MoE layers are all resident (and unprofiled) runs through the pool's
+    /// step graphs, as a dense pool's; any CPU layer (its round trip waits
+    /// on the stream), kernel by kernel. Neither changes a bit.
+    pub(crate) fn moe_pool_step(
+        &self,
+        kind: &MoeKind,
+        p: &mut CudaPool<'g>,
+        mb: &mut MoeBufs<'g>,
+        rows: &[SeqRow],
+        experts: &mut Experts,
+        res: Res<'_, 'g>,
+    ) -> Result<Vec<RowOut>, StepError> {
+        if mb.max < rows.len() {
+            return Err(StepError::Input(format!(
+                "{} rows: the MoE scratch takes {}",
+                rows.len(),
+                mb.max
+            )));
+        }
+        let capture = self.all_resident(res) && mb.prof.is_none();
+        let mut ffn = self.moe_ffn(kind, mb, experts, res, None);
+        self.step_rows_hooked(p, rows, Some(&mut ffn), capture)
+    }
+
     /// `feed_batch` (head None), `verify_argmax` (Argmax: the picks) or
     /// `prefill_logits` (Last: the logits) of `tokens` at start.., in
     /// passes of up to the cache's batch max; the layers resident in `res`
@@ -610,7 +733,12 @@ impl<'g> CudaQwen2<'g> {
         res: Res<'_, 'g>,
     ) -> Result<(Vec<u32>, Vec<f32>), String> {
         self.check_batch(tokens, start, c);
-        let max = c.b.as_ref().expect("batch scratch").max.min(mb.max);
+        // A pool's slot view runs its batched passes on the pool's scratch
+        // (`BatchLm::lend_scratch`): without it, an Err rather than a panic.
+        let Some(b) = c.b.as_ref() else {
+            return Err("a batched pass on a slot view: lend_scratch first".into());
+        };
+        let max = b.max.min(mb.max);
         let ps = match head {
             Head::No | Head::Last => self.prompt_passes(c, tokens.len(), start),
             _ => batch::passes(tokens.len(), max),
@@ -636,47 +764,16 @@ impl<'g> CudaQwen2<'g> {
             // each), the GPU segments synced (slower), told after the pass.
             let mut pp = vec![[0.0; 6]; if prof { n_layers } else { 0 }];
             let t_pass = std::time::Instant::now();
-            let mut mark = t_pass;
-            // The dense pass (embedding, attention, head), each MoE layer's
-            // FFN here: the router, the experts (resident on the GPU, or
-            // the host round trip), x += y.
-            let mut ffn = |li: usize, x: Arg, n: usize| -> Result<(), String> {
-                // SAFETY: x holds the pass's n <= mb.max rows.
-                unsafe { self.moe_route(kind, mb, li, x, n)? };
-                // Profiled: the GPU's work since the last layer's round
-                // trip (its y up and x += y, this layer's attention and
-                // router; the embedding too in layer 0).
-                let gpu_s = match prof {
-                    true => {
-                        self.gpu.sync()?;
-                        mark.elapsed().as_secs_f64()
-                    }
-                    false => 0.0,
+            {
+                let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
+                let input = BatchIn::Tokens(&tokens[r.clone()]);
+                let place = Place::Seq {
+                    start: start + r.start,
+                    base: 0,
                 };
-                let cpu = match resident(res, self.first + li) {
-                    // SAFETY: mb.r holds layer li's router output for n
-                    // rows; rb is the cache's scratch (its max is mb.max's).
-                    Some((ex, rb)) => {
-                        unsafe { self.moe_resident(mb, ex, rb, n)? };
-                        None
-                    }
-                    None => Some(self.moe_round_trip(mb, li, n, experts)?),
-                };
-                if prof {
-                    prof_step(&mut pp, li, n_layers, gpu_s, cpu);
-                }
-                // SAFETY: as above.
-                unsafe { self.moe_add(kind.fns(), mb, x, n)? };
-                mark = std::time::Instant::now();
-                Ok(())
-            };
-            let input = BatchIn::Tokens(&tokens[r.clone()]);
-            let place = Place::Seq {
-                start: start + r.start,
-                base: 0,
-            };
-            let on = &mut |_: &'static str| Ok(());
-            self.pass_hooked(c, input, place, h, None, 0, on, Some(&mut ffn))?;
+                let on = &mut |_: &'static str| Ok(());
+                self.pass_hooked(c, input, place, h, None, 0, on, Some(&mut ffn))?;
+            }
             if prof {
                 self.gpu.sync()?;
                 pass_report(&pp, nb, t_pass.elapsed().as_secs_f64());

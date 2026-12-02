@@ -1132,3 +1132,254 @@ fn paged_cache_matches_plain(name: &str, m: Option<Model>) {
         }
     }
 }
+
+/// gpt-oss's batched attention at `Place::Rows` (a MoE pool's step, M3a):
+/// oss.cu's `attn_split_bws_64` and `attn_combine_bws` over one row of each
+/// of 8 sequences in one launch, each at its own position (1, 127, 128,
+/// 129, 191, 192, 193, 300: windows inside, on and across 64-position page
+/// boundaries) on its own rows: plain (the sequence's row base) and paged
+/// (its own table over shuffled pages of a pool with spares), every row a
+/// query must not read NaN (the sequence's rows past its position, spare
+/// and unheld pages). Against the decode kernels (`attn_split_ws_64` +
+/// `attn_combine_ws`) per query on its own sequence's rows: the splits'
+/// partials and the combined, quantized activation bit for bit, and the
+/// decode's float output finite (no NaN row read). Windows 128 (the 20B's),
+/// 64, 4 and 0 (a global layer); the 20B's heads (64 / 8) and 16 / 2.
+#[test]
+fn gpu_oss_rows_window_bits() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    let fx = crate::model::gptoss_tests::oss_fixture_dims(
+        (3, 256, 16, 2, 64, 64, 4, 2, 64, 4),
+        |_| {},
+        |_| {},
+    );
+    let km = Kernels::module_for(&g, &fx).unwrap();
+    let f = |n: &str| km.function(n).unwrap();
+    let (fb, fcb, fd, fcd) = (
+        f("attn_split_bws_64"),
+        f("attn_combine_bws"),
+        f("attn_split_ws_64"),
+        f("attn_combine_ws"),
+    );
+    let hd = 64;
+    let poss = [1usize, 127, 128, 129, 191, 192, 193, 300];
+    let nz = poss.len();
+    let cap = (poss.iter().max().unwrap() + 1).div_ceil(PAGE);
+    let ms = 23;
+    let mut rng = Rng(0x0551);
+    for (nh, nkv) in [(64usize, 8usize), (16, 2)] {
+        let (qd, kvd) = (nh * hd, nkv * hd);
+        let rb = kvd * 2;
+        let ast = batch::act_stride(qd);
+        let scale = Arg::F32(1.0 / (hd as f32).sqrt());
+        let want_k = Arg::I32(qd.is_multiple_of(256) as i32);
+        let q = rng.vec(nz * qd, 1.0);
+        let sinks = rng.vec(nh, 2.0);
+        // Sequence z's rows 0..=poss[z] (data), NaN after: K, V by position.
+        let seqs: Vec<[Vec<u16>; 2]> = poss
+            .iter()
+            .map(|&p| {
+                [4.0f32, 1.0].map(|s| {
+                    let mut h: Vec<u16> = (rng.vec((p + 1) * kvd, s).into_iter())
+                        .map(quant::f32_to_f16)
+                        .collect();
+                    h.resize(cap * PAGE * kvd, 0xffff);
+                    h
+                })
+            })
+            .collect();
+        let (qb, sb) = (g.upload(&q).unwrap(), g.upload(&sinks).unwrap());
+        for paged in [false, true] {
+            // Paged: sequence z's page b at tab[z * cap + b], a shuffle of a
+            // pool with spares; plain: its rows at z * cap * PAGE.
+            let phys = if paged { nz * cap + 5 } else { nz * cap };
+            let mut order: Vec<u32> = (0..phys as u32).collect();
+            if paged {
+                for i in (1..phys).rev() {
+                    order.swap(i, (rng.next() % (i as u64 + 1)) as usize);
+                }
+            }
+            let tab: Vec<u32> = order[..nz * cap].to_vec();
+            let arrs: Vec<DevBuf> = (0..2)
+                .map(|a| {
+                    let mut out = vec![0xffu8; phys * PAGE * rb];
+                    for (z, s) in seqs.iter().enumerate() {
+                        let b = bytes(&s[a]);
+                        for pg in 0..cap {
+                            let at = tab[z * cap + pg] as usize * PAGE * rb;
+                            out[at..at + PAGE * rb]
+                                .copy_from_slice(&b[pg * PAGE * rb..(pg + 1) * PAGE * rb]);
+                        }
+                    }
+                    g.upload(&out).unwrap()
+                })
+                .collect();
+            let tb = g.upload(&tab).unwrap();
+            let ta = if paged { tb.arg() } else { Arg::Ptr(0) };
+            for win in [128usize, 64, 4, 0] {
+                let what = format!("oss {nh}/{nkv} paged {paged} win {win}");
+                // One launch over the 8 rows: rp = (pos, the sequence's first
+                // table entry), plain (pos, its row).
+                let rp: Vec<u32> = (0..nz)
+                    .flat_map(|z| {
+                        let p = poss[z] as u32;
+                        let base = (z * cap) as u32;
+                        [p, if paged { base } else { base * PAGE as u32 + p }]
+                    })
+                    .collect();
+                let rpb = g.upload(&rp).unwrap();
+                let po = g.alloc(nz * nh * ms * hd * 4).unwrap();
+                let pm = g.alloc(nz * nh * ms * 2 * 4).unwrap();
+                let act = g.alloc(nz * ast).unwrap();
+                po.zero().unwrap();
+                pm.zero().unwrap();
+                act.zero().unwrap();
+                let w = Arg::I32(win as i32);
+                // SAFETY: oss.cu's signatures; q nz rows of qd floats, part_*
+                // of nz queries, act nz rows of ast bytes, rp nz pairs.
+                unsafe {
+                    g.launch(
+                        &fb,
+                        (nkv as u32, ms as u32, nz as u32),
+                        (ATT_TILE as u32, 1, 1),
+                        0,
+                        &[
+                            qb.arg(),
+                            arrs[0].arg(),
+                            arrs[1].arg(),
+                            Arg::I32(0),
+                            Arg::I32(0),
+                            Arg::I32(nh as i32),
+                            Arg::I32(nkv as i32),
+                            scale,
+                            Arg::I32(ms as i32),
+                            po.arg(),
+                            pm.arg(),
+                            rpb.arg(),
+                            w,
+                            ta,
+                        ],
+                    )
+                    .unwrap();
+                    g.launch(
+                        &fcb,
+                        (qd.div_ceil(256) as u32, nz as u32, 1),
+                        (256, 1, 1),
+                        0,
+                        &[
+                            po.arg(),
+                            pm.arg(),
+                            Arg::I32(0),
+                            Arg::I32(0),
+                            Arg::I32(qd as i32),
+                            Arg::I32(hd as i32),
+                            Arg::I32(ms as i32),
+                            want_k,
+                            act.arg(),
+                            Arg::U64(ast as u64),
+                            rpb.arg(),
+                            w,
+                            sb.arg(),
+                        ],
+                    )
+                    .unwrap();
+                }
+                let (pob, pmb, actb) = (
+                    po.read::<u8>().unwrap(),
+                    pm.read::<u8>().unwrap(),
+                    act.read::<u8>().unwrap(),
+                );
+                // Each query alone through the decode kernels.
+                for (z, &p) in poss.iter().enumerate() {
+                    let params = g.upload(&[0u32, p as u32, 0, 0]).unwrap();
+                    let qz = g.upload(&q[z * qd..(z + 1) * qd]).unwrap();
+                    let (kc, vc, tz) = match paged {
+                        true => (arrs[0].arg(), arrs[1].arg(), tb.arg_at(z * cap * 4)),
+                        false => {
+                            let at = z * cap * PAGE * rb;
+                            (arrs[0].arg_at(at), arrs[1].arg_at(at), Arg::Ptr(0))
+                        }
+                    };
+                    let dpo = g.alloc(nh * ms * hd * 4).unwrap();
+                    let dpm = g.alloc(nh * ms * 2 * 4).unwrap();
+                    let dact = g.alloc(ast).unwrap();
+                    let y = g.alloc(qd * 4).unwrap();
+                    dpo.zero().unwrap();
+                    dpm.zero().unwrap();
+                    dact.zero().unwrap();
+                    let null = Arg::Ptr(0);
+                    // SAFETY: oss.cu's signatures; one query: no norms, no
+                    // store (kraw, qn, kn, kc_out null), part_* ms splits.
+                    unsafe {
+                        g.launch(
+                            &fd,
+                            (nkv as u32, ms as u32, 1),
+                            (ATT_TILE as u32, 1, 1),
+                            0,
+                            &[
+                                qz.arg(),
+                                kc,
+                                vc,
+                                params.arg(),
+                                Arg::I32(nh as i32),
+                                Arg::I32(nkv as i32),
+                                scale,
+                                Arg::I32(ms as i32),
+                                dpo.arg(),
+                                dpm.arg(),
+                                null,
+                                null,
+                                null,
+                                Arg::F32(1e-6),
+                                null,
+                                null,
+                                w,
+                                tz,
+                            ],
+                        )
+                        .unwrap();
+                        g.launch(
+                            &fcd,
+                            (qd.div_ceil(256) as u32, 1, 1),
+                            (256, 1, 1),
+                            0,
+                            &[
+                                dpo.arg(),
+                                dpm.arg(),
+                                params.arg(),
+                                Arg::I32(qd as i32),
+                                Arg::I32(hd as i32),
+                                Arg::I32(ms as i32),
+                                want_k,
+                                dact.arg(),
+                                y.arg(),
+                                w,
+                                sb.arg(),
+                            ],
+                        )
+                        .unwrap();
+                    }
+                    let (o, ml) = (nh * ms * hd * 4, nh * ms * 2 * 4);
+                    let at = format!("{what}: row {z} at {p}");
+                    assert!(
+                        pob[z * o..(z + 1) * o] == dpo.read::<u8>().unwrap()[..],
+                        "{at}: part_o"
+                    );
+                    assert!(
+                        pmb[z * ml..(z + 1) * ml] == dpm.read::<u8>().unwrap()[..],
+                        "{at}: part_ml"
+                    );
+                    assert!(
+                        actb[z * ast..(z + 1) * ast] == dact.read::<u8>().unwrap()[..],
+                        "{at}: the combined activation"
+                    );
+                    let yv: Vec<f32> = y.read().unwrap();
+                    assert!(yv.iter().all(|v| v.is_finite()), "{at}: a NaN row was read");
+                    assert!(yv.iter().any(|&v| v != 0.0), "{at}: no output");
+                }
+            }
+        }
+    }
+}

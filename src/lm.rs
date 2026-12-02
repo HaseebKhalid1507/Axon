@@ -16,7 +16,7 @@ use crate::gguf::Model;
 use crate::hybrid::{HybridCache, HybridQwen2, Placement};
 use crate::kv::KvType;
 use crate::model::{KvCache, Qwen2};
-use crate::moe::{MoeCache, MoeQwen3};
+use crate::moe::{MoeCache, MoePool, MoeQwen3};
 use crate::numerics::Numerics;
 use crate::sample::{self, Cand, CandSpec};
 
@@ -1483,12 +1483,47 @@ impl Lm for Backend<'_> {
 
 /// Continuous batching runs on the GPU model only: the CPU and a split
 /// serve one request at a time (`new_pool` says so).
+/// A `Backend`'s slot pool (`BatchLm::new_pool`): the whole-GPU model's,
+/// or a MoE model's (qwen3moe, gpt-oss: the GPU half's pool and the
+/// experts' scratch). Opaque, as `Backend`.
+pub enum BackendPool {
+    Cuda(Box<CudaPool<'static>>),
+    Moe(Box<MoePool<'static>>),
+}
+
+/// `BatchLm::$f(net, pool, args..)` on the backend's net and its pool (each
+/// arm its own types: `CudaQwen2` / `CudaPool`, `MoeQwen3` / `MoePool`, both
+/// `BatchLm`); a pool is only ever its own backend's. `pool_call_mut!`: the
+/// pool by `&mut`.
+macro_rules! pool_call {
+    ($b:expr, $pool:expr, $f:ident($($a:expr),*)) => {
+        match (&$b.0, $pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => BatchLm::$f(&**n, &**p $(, $a)*),
+            (Inner::Moe(n), BackendPool::Moe(p)) => BatchLm::$f(&**n, &**p $(, $a)*),
+            _ => unreachable!("a pool of another backend"),
+        }
+    };
+}
+
+macro_rules! pool_call_mut {
+    ($b:expr, $pool:expr, $f:ident($($a:expr),*)) => {
+        match (&$b.0, $pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => BatchLm::$f(&**n, &mut **p $(, $a)*),
+            (Inner::Moe(n), BackendPool::Moe(p)) => BatchLm::$f(&**n, &mut **p $(, $a)*),
+            _ => unreachable!("a pool of another backend"),
+        }
+    };
+}
+
 impl BatchLm for Backend<'_> {
-    type Pool = Box<CudaPool<'static>>;
+    type Pool = BackendPool;
 
     fn new_pool(&self, slots: usize, ctx: usize) -> Result<Self::Pool, String> {
         match &self.0 {
-            Inner::Cuda(n) => n.pool(slots, ctx).map(Box::new),
+            Inner::Cuda(n) => n.pool(slots, ctx).map(|p| BackendPool::Cuda(Box::new(p))),
+            Inner::Moe(n) => n
+                .new_pool(slots, ctx)
+                .map(|p| BackendPool::Moe(Box::new(p))),
             _ => Err("batching many requests is GPU-only (--device cuda, every layer)".into()),
         }
     }
@@ -1502,7 +1537,10 @@ impl BatchLm for Backend<'_> {
                     Some(pages),
                     crate::cuda::qwen2::pages::shuffle_env(),
                 )
-                .map(Box::new),
+                .map(|p| BackendPool::Cuda(Box::new(p))),
+            Inner::Moe(n) => n
+                .new_pool_paged(slots, ctx, pages)
+                .map(|p| BackendPool::Moe(Box::new(p))),
             _ => Err("batching many requests is GPU-only (--device cuda, every layer)".into()),
         }
     }
@@ -1514,25 +1552,22 @@ impl BatchLm for Backend<'_> {
         tokens: &[u32],
         start: usize,
     ) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.feed_slot(pool, slot, tokens, start),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, feed_slot(slot, tokens, start))
     }
 
     fn step(&self, pool: &mut Self::Pool, rows: &[SeqRow]) -> Result<Vec<RowOut>, StepError> {
-        match &self.0 {
-            Inner::Cuda(n) => n.step_rows(pool, rows),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, step(rows))
     }
 
     fn slot_cache(&self, pool: &Self::Pool, slot: usize) -> Result<BackendCache, String> {
-        match &self.0 {
-            Inner::Cuda(n) => n
-                .slot_view_bare(pool, slot)
+        match (&self.0, pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => n
+                .slot_view_bare(p, slot)
                 .map(|c| BackendCache(CacheInner::Cuda(Box::new(c)))),
-            _ => unreachable!("a pool is the GPU model's"),
+            (Inner::Moe(n), BackendPool::Moe(p)) => n
+                .slot_cache(p, slot)
+                .map(|c| BackendCache(CacheInner::Moe(Box::new(c)))),
+            _ => unreachable!("a pool of another backend"),
         }
     }
 
@@ -1542,8 +1577,13 @@ impl BatchLm for Backend<'_> {
         cache: &mut BackendCache,
         slot: usize,
     ) -> Result<(), String> {
-        match (&self.0, &mut cache.0) {
-            (Inner::Cuda(n), CacheInner::Cuda(c)) => n.retarget_view(pool, c, slot),
+        match (&self.0, pool, &mut cache.0) {
+            (Inner::Cuda(n), BackendPool::Cuda(p), CacheInner::Cuda(c)) => {
+                n.retarget_view(p, c, slot)
+            }
+            (Inner::Moe(n), BackendPool::Moe(p), CacheInner::Moe(c)) => {
+                n.move_slot_cache(p, c, slot)
+            }
             _ => Err("move_slot_cache: a cache of another backend".into()),
         }
     }
@@ -1555,43 +1595,39 @@ impl BatchLm for Backend<'_> {
         cache: &BackendCache,
         n: usize,
     ) -> Result<(), String> {
-        match (&self.0, &cache.0) {
-            (Inner::Cuda(m), CacheInner::Cuda(c)) => m.adopt_cache(pool, slot, c, n).map(|_| ()),
+        match (&self.0, pool, &cache.0) {
+            (Inner::Cuda(m), BackendPool::Cuda(p), CacheInner::Cuda(c)) => {
+                m.adopt_cache(p, slot, c, n).map(|_| ())
+            }
+            (Inner::Moe(m), BackendPool::Moe(p), CacheInner::Moe(c)) => {
+                BatchLm::adopt(&**m, p, slot, c, n)
+            }
             _ => Err("adopt: a cache of another backend".into()),
         }
     }
 
     fn pass_max(&self, pool: &Self::Pool) -> usize {
-        pool.pass_max()
+        pool_call!(self, pool, pass_max())
     }
 
     fn reserve(&self, pool: &mut Self::Pool, slot: usize, hi: usize) -> Result<usize, String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.reserve(pool, slot, hi),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, reserve(slot, hi))
     }
 
     fn release(&self, pool: &mut Self::Pool, slot: usize, lo: usize) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.release(pool, slot, lo),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, release(slot, lo))
     }
 
     fn pages(&self, pool: &Self::Pool) -> Option<PoolPages> {
-        pool.page_info()
+        pool_call!(self, pool, pages())
     }
 
     fn slot_pages(&self, pool: &Self::Pool, slot: usize) -> Vec<u32> {
-        pool.slot_pages(slot)
+        pool_call!(self, pool, slot_pages(slot))
     }
 
     fn map_pages(&self, pool: &mut Self::Pool, slot: usize, pages: &[u32]) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.map_pages(pool, slot, pages),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, map_pages(slot, pages))
     }
 
     fn replace_pages(
@@ -1600,60 +1636,51 @@ impl BatchLm for Backend<'_> {
         slot: usize,
         swaps: &[(usize, u32)],
     ) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.replace_pages(pool, slot, swaps),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, replace_pages(slot, swaps))
     }
 
     fn pin_page(&self, pool: &mut Self::Pool, page: u32) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.pin_page(pool, page),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, pin_page(page))
     }
 
     fn unpin_page(&self, pool: &mut Self::Pool, page: u32) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.unpin_page(pool, page),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call_mut!(self, pool, unpin_page(page))
     }
 
     #[cfg(debug_assertions)]
     fn same_page_bytes(&self, pool: &Self::Pool, a: u32, b: u32) -> Result<bool, String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.same_page_bytes(pool, a, b),
-            _ => unreachable!("a pool is the GPU model's"),
-        }
+        pool_call!(self, pool, same_page_bytes(a, b))
     }
 
     #[cfg(any(test, debug_assertions))]
     fn page_state(&self, pool: &Self::Pool, page: u32) -> Option<(u32, bool)> {
-        pool.page_state(page)
+        pool_call!(self, pool, page_state(page))
     }
 
     fn busy_pages(&self, pool: &Self::Pool, busy: &[bool], mine: &[u32]) -> Option<usize> {
-        pool.busy_pages(busy, mine)
+        pool_call!(self, pool, busy_pages(busy, mine))
     }
 
     fn excl_pages(&self, pool: &Self::Pool, slot: usize) -> Option<usize> {
-        pool.excl_pages(slot)
+        pool_call!(self, pool, excl_pages(slot))
     }
 
     #[cfg(debug_assertions)]
     fn assert_writable(&self, pool: &Self::Pool, slot: usize, lo: usize, hi: usize) {
-        pool.assert_writable(slot, lo, hi)
+        pool_call!(self, pool, assert_writable(slot, lo, hi))
     }
 
     #[cfg(debug_assertions)]
     fn check_pages(&self, pool: &Self::Pool) {
-        pool.check_pages()
+        pool_call!(self, pool, check_pages())
     }
 
     fn lend_scratch(&self, pool: &mut Self::Pool, cache: &mut BackendCache) -> Result<(), String> {
-        match (&self.0, &mut cache.0) {
-            (Inner::Cuda(n), CacheInner::Cuda(c)) => n.lend_scratch(pool, c),
+        match (&self.0, pool, &mut cache.0) {
+            (Inner::Cuda(n), BackendPool::Cuda(p), CacheInner::Cuda(c)) => n.lend_scratch(p, c),
+            (Inner::Moe(n), BackendPool::Moe(p), CacheInner::Moe(c)) => {
+                BatchLm::lend_scratch(&**n, p, c)
+            }
             _ => Err("lend_scratch: a cache of another backend".into()),
         }
     }
@@ -1663,15 +1690,22 @@ impl BatchLm for Backend<'_> {
         pool: &mut Self::Pool,
         cache: &mut BackendCache,
     ) -> Result<(), String> {
-        match (&self.0, &mut cache.0) {
-            (Inner::Cuda(n), CacheInner::Cuda(c)) => n.return_scratch(pool, c),
+        match (&self.0, pool, &mut cache.0) {
+            (Inner::Cuda(n), BackendPool::Cuda(p), CacheInner::Cuda(c)) => n.return_scratch(p, c),
+            (Inner::Moe(n), BackendPool::Moe(p), CacheInner::Moe(c)) => {
+                BatchLm::return_scratch(&**n, p, c)
+            }
             _ => Err("return_scratch: a cache of another backend".into()),
         }
     }
 
+    // The RAM tier's page image: byte copies of the GPU half's pool rows
+    // (`pool_page_io`: nothing numeric runs), a MoE pool's as a dense one's.
+
     fn page_bytes(&self, pool: &Self::Pool) -> Option<usize> {
-        match &self.0 {
-            Inner::Cuda(n) => n.pool_page_bytes(pool),
+        match (&self.0, pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => n.pool_page_bytes(p),
+            (Inner::Moe(n), BackendPool::Moe(p)) => n.gpu_net().pool_page_bytes(&p.p),
             _ => None,
         }
     }
@@ -1681,6 +1715,8 @@ impl BatchLm for Backend<'_> {
             // SAFETY: page memory: the tier copies into a slot before it
             // copies out of it (the trait's contract).
             Inner::Cuda(n) => unsafe { n.gpu().host_alloc_uninit(bytes) },
+            // SAFETY: as above.
+            Inner::Moe(n) => unsafe { n.gpu_net().gpu().host_alloc_uninit(bytes) },
             _ => Err("no host pages on this backend".into()),
         }
     }
@@ -1688,6 +1724,7 @@ impl BatchLm for Backend<'_> {
     fn host_allocator(&self) -> Option<crate::cuda::HostAllocator> {
         match &self.0 {
             Inner::Cuda(n) => Some(n.gpu().host_allocator()),
+            Inner::Moe(n) => Some(n.gpu_net().gpu().host_allocator()),
             _ => None,
         }
     }
@@ -1696,6 +1733,8 @@ impl BatchLm for Backend<'_> {
         match &self.0 {
             // SAFETY: the caller's (the trait's contract).
             Inner::Cuda(n) => unsafe { n.gpu().adopt_host(addr, bytes) },
+            // SAFETY: as above.
+            Inner::Moe(n) => unsafe { n.gpu_net().gpu().adopt_host(addr, bytes) },
             _ => unreachable!("no host pages on this backend"),
         }
     }
@@ -1708,9 +1747,14 @@ impl BatchLm for Backend<'_> {
         host: &mut crate::cuda::HostBuf<'static>,
         at: usize,
     ) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.pool_page_io(pool, slot, page, host, at, false),
-            _ => unreachable!("a pool is the GPU model's"),
+        match (&self.0, pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => {
+                n.pool_page_io(p, slot, page, host, at, false)
+            }
+            (Inner::Moe(n), BackendPool::Moe(p)) => {
+                (n.gpu_net()).pool_page_io(&p.p, slot, page, host, at, false)
+            }
+            _ => unreachable!("a pool of another backend"),
         }
     }
 
@@ -1721,9 +1765,12 @@ impl BatchLm for Backend<'_> {
         host: &mut crate::cuda::HostBuf<'static>,
         at: usize,
     ) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.pool_page_id_io(pool, page, host, at, false),
-            _ => unreachable!("a pool is the GPU model's"),
+        match (&self.0, pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => n.pool_page_id_io(p, page, host, at, false),
+            (Inner::Moe(n), BackendPool::Moe(p)) => {
+                (n.gpu_net()).pool_page_id_io(&p.p, page, host, at, false)
+            }
+            _ => unreachable!("a pool of another backend"),
         }
     }
 
@@ -1735,9 +1782,12 @@ impl BatchLm for Backend<'_> {
         host: &mut crate::cuda::HostBuf<'static>,
         at: usize,
     ) -> Result<(), String> {
-        match &self.0 {
-            Inner::Cuda(n) => n.pool_page_io(pool, slot, page, host, at, true),
-            _ => unreachable!("a pool is the GPU model's"),
+        match (&self.0, pool) {
+            (Inner::Cuda(n), BackendPool::Cuda(p)) => n.pool_page_io(p, slot, page, host, at, true),
+            (Inner::Moe(n), BackendPool::Moe(p)) => {
+                (n.gpu_net()).pool_page_io(&p.p, slot, page, host, at, true)
+            }
+            _ => unreachable!("a pool of another backend"),
         }
     }
 }

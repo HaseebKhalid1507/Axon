@@ -7185,18 +7185,31 @@ fn mix_cell(
 
 /// A MoE model's serve is one request at a time, so `--gpu-experts auto`
 /// budgets one cache: the predicate that refuses an explicit --parallel
-/// N > 1 (the default --parallel and dense models pass). That it runs
-/// before the placement is the call site in `serve::run`, not tested here.
+/// N > 1 (the default --parallel and dense models pass). qwen3moe and
+/// gpt-oss keep main's words (their backend pool isn't served yet: M3a PR
+/// B), deepseek2 says why it has none. That it runs before the placement is
+/// the call site in `serve::run`, not tested here.
 #[test]
 fn moe_parallel_refusal_predicate() {
-    let e = super::moe_parallel_refusal(true, 4, true).expect("refused");
+    for arch in ["qwen3moe", "gpt-oss"] {
+        let e = super::moe_parallel_refusal(Some(arch), 4, true).expect("refused");
+        assert_eq!(
+            e,
+            "--parallel 4: a mixture-of-experts model serves one request at a time (its \
+             experts' placement, --gpu-experts included, is for one cache): --parallel 1",
+            "{arch}: main's words"
+        );
+    }
+    let e = super::moe_parallel_refusal(Some("deepseek2"), 4, true).expect("refused");
     assert!(
-        e.contains("--parallel 4") && e.contains("one request at a time"),
+        e.contains("--parallel 4") && e.contains("one request at a time") && e.contains("MLA"),
         "{e}"
     );
-    assert!(super::moe_parallel_refusal(true, super::PARALLEL, false).is_none());
-    assert!(super::moe_parallel_refusal(true, 1, true).is_none());
-    assert!(super::moe_parallel_refusal(false, 4, true).is_none());
+    for arch in [None, Some("qwen3moe"), Some("deepseek2")] {
+        assert!(super::moe_parallel_refusal(arch, super::PARALLEL, false).is_none());
+        assert!(super::moe_parallel_refusal(arch, 1, true).is_none());
+    }
+    assert!(super::moe_parallel_refusal(None, 4, true).is_none());
 }
 
 /// #137: an explicit --parallel N that doesn't fit is refused, with what was
