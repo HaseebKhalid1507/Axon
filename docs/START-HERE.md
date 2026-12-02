@@ -56,7 +56,8 @@ Axon is level with the fastest int4 engines at one stream (+1–3 %, inside one 
 **Not on main yet:** tensor parallel, block-scaled FP8 / NVFP4 weights, saving and restoring `serve` slots, shared
 prefix pages by default and prefilling a shared prefix once for requests that arrive together (#188), streaming MoE
 experts through the GPU for long prompts (stage 3), keeping gpt-oss's experts on the GPU (`deepseek2`'s and
-`qwen3moe`'s can be: `--gpu-experts`), batched serving of MoE models (they serve one request at a time), batched
+`qwen3moe`'s can be: `--gpu-experts`), batched serving of MoE models by default (qwen3moe and gpt-oss batch with an
+explicit `--parallel N` since M3a; deepseek2 serves one request at a time), batched
 speculative decoding in `serve` (the first attempt, #90, was closed by its kill rule), and fast batched decode on
 Hopper (a decode-shaped Hopper GEMM; see [results.md](results.md#serving-runpod-h100-sxm-main-c15c90e-2026-10-19)). The legacy
 `functions` field is still a 400. What's in flight and why: [roadmap.md](roadmap.md). How Axon is built and measured,

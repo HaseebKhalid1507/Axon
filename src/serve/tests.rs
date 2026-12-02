@@ -72,6 +72,7 @@ fn test_opts(path: &str, device: Device) -> Opts {
         port: 0,
         device,
         gpu_layers: None,
+        gpu_experts: None,
         kv: crate::kv::KvType::F16,
         ctx: Some(2048),
         max_draft: 0,
@@ -2156,19 +2157,24 @@ fn batch_bodies(max_tokens: bool) -> Vec<Value> {
     .collect()
 }
 
+/// A chat reply's content, reasoning and completion tokens (status 200).
+type ChatReply = (String, String, Value);
+
+fn chat_reply(r: &Resp) -> ChatReply {
+    assert_eq!(r.status, 200, "{}", r.body);
+    let v = r.json();
+    let m = &v["choices"][0]["message"];
+    (
+        m["content"].to_string(),
+        m["reasoning_content"].to_string(),
+        v["usage"]["completion_tokens"].clone(),
+    )
+}
+
 /// Each of `bodies` alone, then all at once and staggered (the first one
-/// alone for 60 ms first): the same replies.
-fn batched_vs_solo(a: SocketAddr, bodies: &[Value], what: &str) {
-    let reply = |r: &Resp| -> (String, String, Value) {
-        assert_eq!(r.status, 200, "{}", r.body);
-        let v = r.json();
-        let m = &v["choices"][0]["message"];
-        (
-            m["content"].to_string(),
-            m["reasoning_content"].to_string(),
-            v["usage"]["completion_tokens"].clone(),
-        )
-    };
+/// alone for 60 ms first): the same replies. Returns the replies alone.
+fn batched_vs_solo(a: SocketAddr, bodies: &[Value], what: &str) -> Vec<ChatReply> {
+    let reply = chat_reply;
     let solo: Vec<_> = bodies
         .iter()
         .map(|b| reply(&post(a, "/v1/chat/completions", b.clone())))
@@ -2193,6 +2199,7 @@ fn batched_vs_solo(a: SocketAddr, bodies: &[Value], what: &str) {
             assert_eq!(t, s1, "{what} stagger {stagger} ms: request {i}");
         }
     }
+    solo
 }
 
 /// Constrained tool calls (`Opts::constrain`, on by default) end to end,
@@ -2833,6 +2840,46 @@ fn paged_plan_honours_ctx() {
     assert!(p.pages >= 3 * 512, "{}", p.pages);
 }
 
+/// A MoE pool's plan (`moe_paged_plan`'s arithmetic, M3a): `paged_plan_with`
+/// over the memory, then its pages capped at the ask (`cap_pages`). With
+/// room for many more, one context's pages and the whole context (not the
+/// rest of the memory: the placement's headroom stays free); fewer pages
+/// asked (AXON_KV_PAGES) shorten the cap to what they hold; less memory
+/// than the ask leaves the plan's pages; with --ctx, pages short of one
+/// context are no plan (serve refuses: a MoE pool has no reserved slots).
+#[test]
+fn moe_plan_capped_at_the_ask() {
+    use super::{POOL_SPARE, cap_pages, paged_plan_with};
+    use crate::lm::PoolAsk;
+    const MIB: usize = 1 << 20;
+    // gpt-oss-shaped: 3 MiB a page, 64 MiB of scratch and a bit per position.
+    let (page, fixed) = (3 * MIB, |cap: usize| 64 * MIB + cap * 64);
+    let (slots, ctx) = (4, 8192);
+    let ask = PoolAsk { slots, pages: None };
+    let p = paged_plan_with(ctx, slots, 8 << 30, true, fixed, page).unwrap();
+    assert!(p.pages > 2 * 128, "{}", p.pages);
+    let c = cap_pages(p, ask.pages_at(ctx));
+    assert_eq!((c.slots, c.cap, c.pages), (slots, ctx, 128));
+    let k40 = PoolAsk {
+        pages: Some(40),
+        ..ask
+    };
+    let c = cap_pages(p, k40.pages_at(ctx));
+    assert_eq!((c.cap, c.pages), (40 * 64, 40));
+    // Room for 100 pages after the scratch: the plan's (the cap they hold).
+    let free = fixed(6400) + POOL_SPARE + 100 * page;
+    let p = paged_plan_with(ctx, slots, free, false, fixed, page).unwrap();
+    let c = cap_pages(p, ask.pages_at(ctx));
+    assert_eq!((c.cap, c.pages), (p.cap, p.pages));
+    assert!(
+        c.pages < 128 && c.cap <= c.pages * 64 && c.cap >= 1024,
+        "{} {}",
+        c.cap,
+        c.pages
+    );
+    assert!(paged_plan_with(ctx, slots, free, true, fixed, page).is_none());
+}
+
 /// A paged pool whose pages hold less than the context (`kv_pages`: 16
 /// pages = 1024 tokens of a 2048 context): the context served is what the
 /// pages hold, and a longer prompt's 400 says why and what to do.
@@ -2883,11 +2930,18 @@ fn serve_paged_pressure() {
     let Some(p) = crate::testutil::model_path() else {
         return;
     };
+    paged_pressure_case(&p, "paged pool", |_| {});
+}
+
+/// `serve_paged_pressure` on the model at `p`, the server's settings
+/// changed by `f` after the pressure's (`what`: the messages' name).
+fn paged_pressure_case(p: &std::path::Path, what: &str, f: impl FnOnce(&mut Opts)) {
     let s = server_with(p.to_str().unwrap(), Device::Cuda, |o| {
         o.parallel = 6;
         o.parallel_set = true;
         o.kv_pages = Some(40);
         o.kv_grow = Some(0);
+        f(o);
     });
     let a = s.addr;
     let sl = call(a, "GET", "/slots", "").json();
@@ -2915,7 +2969,10 @@ fn serve_paged_pressure() {
         .map(|b| reply(&post(a, "/v1/completions", b.clone())))
         .collect();
     let generated: u64 = solo.iter().map(|r| r.1).sum();
-    assert!(generated >= 6 * 300, "the replies grow: {generated} tokens");
+    assert!(
+        generated >= 6 * 300,
+        "{what}: the replies grow: {generated} tokens"
+    );
     let start = std::sync::Barrier::new(bodies.len());
     let together: Vec<_> = std::thread::scope(|sc| {
         let hs: Vec<_> = bodies
@@ -2931,7 +2988,7 @@ fn serve_paged_pressure() {
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     for (i, (t, s1)) in together.iter().zip(&solo).enumerate() {
-        assert_eq!(t, s1, "paged pool under pressure: request {i}");
+        assert_eq!(t, s1, "{what} under pressure: request {i}");
     }
     wait_for("the pool idle", || {
         call(a, "GET", "/slots", "").json()["slots"]
@@ -2957,8 +3014,15 @@ fn serve_paged_pressure() {
         0,
         "{sl}"
     );
-    assert_eq!(held + sl["pages_free"].as_u64().unwrap() + warm, 40, "{sl}");
-    assert!(sl["preempted"].as_u64().unwrap() > 0, "no preemption: {sl}");
+    assert_eq!(
+        held + sl["pages_free"].as_u64().unwrap() + warm,
+        40,
+        "{what}: {sl}"
+    );
+    assert!(
+        sl["preempted"].as_u64().unwrap() > 0,
+        "{what}: no preemption: {sl}"
+    );
 }
 
 /// `plan_slots` over a model of the memory: s slots of c positions fit
@@ -7183,39 +7247,102 @@ fn mix_cell(
     (row, outs.into_iter().map(|o| o.1.2).collect())
 }
 
-/// A MoE model's serve is one request at a time, so `--gpu-experts auto`
-/// budgets one cache: the predicate that refuses an explicit --parallel
-/// N > 1 (the default --parallel and dense models pass). qwen3moe and
-/// gpt-oss keep main's words (their backend pool isn't served yet: M3a PR
-/// B), deepseek2 says why it has none. That it runs before the placement is
-/// the call site in `serve::run`, not tested here.
+/// A MoE model's slot pool (M3a) is asked for by an explicit
+/// --parallel N (N > 1) only, and refused before the placement where there is none:
+/// deepseek2 (MLA), the CPU, AXON_PAGED_KV=0. qwen3moe and gpt-oss on the
+/// GPU, paged, pass; the default --parallel and dense models never ask.
+/// That it runs before the placement is the call site in `serve::engine`.
 #[test]
-fn moe_parallel_refusal_predicate() {
+fn pool_refusal_predicate() {
+    use crate::lm::Device::{Cpu, Cuda};
     for arch in ["qwen3moe", "gpt-oss"] {
-        let e = super::moe_parallel_refusal(Some(arch), 4, true).expect("refused");
-        assert_eq!(
-            e,
-            "--parallel 4: a mixture-of-experts model serves one request at a time (its \
-             experts' placement, --gpu-experts included, is for one cache): --parallel 1",
-            "{arch}: main's words"
+        assert_eq!(super::pool_refusal(Some(arch), 4, true, Cuda, true), None);
+        let e = super::pool_refusal(Some(arch), 4, true, Cuda, false).expect("unpaged");
+        assert!(
+            e.starts_with("--parallel 4: ") && e.contains("AXON_PAGED_KV=0"),
+            "{e}"
+        );
+        let e = super::pool_refusal(Some(arch), 4, true, Cpu, true).expect("the CPU");
+        assert!(
+            e.starts_with("--parallel 4: ") && e.contains("--device cuda"),
+            "{e}"
         );
     }
-    let e = super::moe_parallel_refusal(Some("deepseek2"), 4, true).expect("refused");
-    assert!(
-        e.contains("--parallel 4") && e.contains("one request at a time") && e.contains("MLA"),
-        "{e}"
-    );
-    for arch in [None, Some("qwen3moe"), Some("deepseek2")] {
-        assert!(super::moe_parallel_refusal(arch, super::PARALLEL, false).is_none());
-        assert!(super::moe_parallel_refusal(arch, 1, true).is_none());
+    for (dev, paged) in [(Cuda, true), (Cuda, false), (Cpu, true)] {
+        let e = super::pool_refusal(Some("deepseek2"), 4, true, dev, paged).expect("refused");
+        assert!(
+            e.contains("--parallel 4") && e.contains("one request at a time") && e.contains("MLA"),
+            "{e}"
+        );
     }
-    assert!(super::moe_parallel_refusal(None, 4, true).is_none());
+    for arch in [None, Some("qwen3moe"), Some("gpt-oss"), Some("deepseek2")] {
+        for (dev, paged) in [(Cuda, true), (Cuda, false), (Cpu, true)] {
+            assert!(super::pool_refusal(arch, super::PARALLEL, false, dev, paged).is_none());
+            assert!(super::pool_refusal(arch, 1, true, dev, paged).is_none());
+        }
+    }
+    assert!(super::pool_refusal(None, 4, true, Cuda, true).is_none());
+    assert!(super::pool_refusal(None, 4, true, Cpu, false).is_none());
+}
+
+/// `pool_ask`: the pool a MoE placement budgets, exactly where
+/// `pool_refusal` lets an explicit --parallel N > 1 through; its pages are
+/// `kv_pages` (AXON_KV_PAGES), else one context's (`PoolAsk::pages_at`),
+/// at most a page per position of every slot.
+#[test]
+fn pool_ask_only_when_asked() {
+    use crate::lm::Device::{Cpu, Cuda};
+    use crate::lm::PoolAsk;
+    let ask = |arch, par, set, dev, paged, kv| super::pool_ask(arch, par, set, dev, paged, kv);
+    for arch in ["qwen3moe", "gpt-oss"] {
+        assert_eq!(
+            ask(Some(arch), 4, true, Cuda, true, None),
+            Some(PoolAsk {
+                slots: 4,
+                pages: None
+            })
+        );
+        assert_eq!(
+            ask(Some(arch), 2, true, Cuda, true, Some(12)),
+            Some(PoolAsk {
+                slots: 2,
+                pages: Some(12)
+            })
+        );
+        for (par, set, dev, paged) in [
+            (4, false, Cuda, true),
+            (super::PARALLEL, false, Cuda, true),
+            (1, true, Cuda, true),
+            (4, true, Cpu, true),
+            (4, true, Cuda, false),
+        ] {
+            assert_eq!(ask(Some(arch), par, set, dev, paged, None), None);
+        }
+        // Exactly the requests `pool_refusal` lets through with a pool.
+        for (par, set, dev, paged) in [(4, true, Cuda, true), (4, true, Cpu, true)] {
+            let refused = super::pool_refusal(Some(arch), par, set, dev, paged).is_some();
+            assert_eq!(
+                ask(Some(arch), par, set, dev, paged, None).is_some(),
+                !refused
+            );
+        }
+    }
+    assert_eq!(ask(Some("deepseek2"), 4, true, Cuda, true, None), None);
+    assert_eq!(ask(None, 4, true, Cuda, true, None), None);
+    // One context's pages by default (rounded up), at most every slot's.
+    let a = |slots, pages| PoolAsk { slots, pages };
+    assert_eq!(a(4, None).pages_at(8192), 128);
+    assert_eq!(a(4, None).pages_at(8193), 129);
+    assert_eq!(a(4, Some(40)).pages_at(8192), 40);
+    assert_eq!(a(2, Some(1000)).pages_at(2048), 64);
+    assert_eq!(a(usize::MAX, None).pages_at(1 << 20), 1 << 14);
+    assert_eq!(a(3, None).pages_at(0), 0);
 }
 
 /// #137: an explicit --parallel N that doesn't fit is refused, with what was
 /// asked, what fits, the bytes needed and free, and why a paged pool didn't
 /// fit when one was tried; the automatic sizing (--parallel left out) never
-/// is, like `moe_parallel_refusal`; a paged pool asked for (`kv_pages`) and
+/// is, like `pool_refusal`; a paged pool asked for (`kv_pages`) and
 /// not planned is refused too.
 #[test]
 fn parallel_refusal_explicit_only() {
@@ -7479,8 +7606,10 @@ fn serve_cuda_cache_ram() {
 /// a time on one cache, which the tier keeps through the cache image
 /// (`MoeQwen3`'s `KvIo`). Conversations A, B, C alternating on the one
 /// cache: each reply == the server's without the tier, and only with it are
-/// A's earlier pages copied back. qwen3moe (the 30B-A3B's shapes, pruned)
-/// and gpt-oss-20b, where they are.
+/// A's earlier pages copied back. Then the same on a slot pool (M3a,
+/// `--parallel 2` over 12 pages: the GPU half's page copies, `PoolTier`),
+/// A's third turn beside another request decoding. qwen3moe (the
+/// 30B-A3B's shapes, pruned) and gpt-oss-20b, where they are.
 #[test]
 fn serve_moe_cache_ram() {
     if crate::testutil::gpu().is_none() {
@@ -7500,6 +7629,235 @@ fn serve_moe_cache_ram() {
         cache_ram_case_on(&p, 256 << 20, Device::Cuda, what, |o| {
             o.parallel = 1;
         });
+        cache_ram_case_on(&p, 256 << 20, Device::Cuda, &format!("{what} pool"), |o| {
+            o.parallel = 2;
+            o.parallel_set = true;
+            o.kv_pages = Some(12);
+        });
+    }
+}
+
+/// The MoE models of the pool's serve tests (M3a), where present: the
+/// 4x0.6B (coherent text), the pruned 30B-A3B (the 30B's shapes) and
+/// gpt-oss-20b (windowed layers, MXFP4 experts, harmony).
+fn moe_paths() -> Vec<(std::path::PathBuf, &'static str)> {
+    [
+        (crate::testutil::moe_model_path(true), "qwen3moe 4x0.6B"),
+        (
+            crate::testutil::moe_model_path(false),
+            "qwen3moe 30B-A3B pruned",
+        ),
+        (crate::testutil::gptoss_model_path(), "gpt-oss-20b"),
+    ]
+    .into_iter()
+    .filter_map(|(p, w)| Some((p?, w)))
+    .collect()
+}
+
+/// The placements the MoE pool's serve tests run at: every expert on the
+/// CPU, two layers resident (mixed), as many as fit beside the pool.
+const MOE_PLACEMENTS: [crate::cuda::qwen2::experts::GpuExperts; 3] = [
+    crate::cuda::qwen2::experts::GpuExperts::N(0),
+    crate::cuda::qwen2::experts::GpuExperts::N(2),
+    crate::cuda::qwen2::experts::GpuExperts::Auto,
+];
+
+/// A server's /slots: whether it has a slot pool (and its slots and pages).
+fn pool_of(a: SocketAddr) -> Option<(usize, u64)> {
+    let sl = call(a, "GET", "/slots", "").json();
+    let n = sl["slots"].as_array().unwrap().len();
+    let pages = sl.get("pages_total").map(|p| p.as_u64().unwrap());
+    match (n, pages) {
+        (1, None) => None,
+        (n, Some(p)) => Some((n, p)),
+        _ => panic!("slots without pages: {sl}"),
+    }
+}
+
+/// Continuous batching on a mixture-of-experts model (M3a): a slot pool
+/// (an explicit `--parallel 4`) at three expert placements (all on the
+/// CPU, two layers resident, `auto` beside the pool) gives each of
+/// `batch_bodies` (greedy and seeded sampling, penalties, top_k 0 / 20 /
+/// 256, drafting) alone, all at once and staggered (the first handing over
+/// to the batch mid-reply) exactly the reply the default server gives it:
+/// one request at a time on one cache, main's path (no pool, its experts
+/// on the CPU). The pool's pages are one context's by default (2048 / 64).
+/// The 4x0.6B, the pruned 30B-A3B and gpt-oss-20b, where present.
+#[test]
+fn serve_moe_batched_matches_solo() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let bodies = batch_bodies(true);
+    for (p, what) in moe_paths() {
+        let p = p.to_str().unwrap();
+        let reference: Vec<ChatReply> = {
+            let one = server_with(p, Device::Cuda, |o| o.max_draft = 3);
+            assert_eq!(pool_of(one.addr), None, "{what}: the default has no pool");
+            (bodies.iter())
+                .map(|b| chat_reply(&post(one.addr, "/v1/chat/completions", b.clone())))
+                .collect()
+        };
+        for want in MOE_PLACEMENTS {
+            let s = server_with(p, Device::Cuda, |o| {
+                o.parallel = 4;
+                o.parallel_set = true;
+                o.max_draft = 3;
+                o.gpu_experts = Some(want);
+            });
+            assert_eq!(pool_of(s.addr), Some((4, 2048 / 64)), "{what} {want:?}");
+            let w = format!("{what} {want:?} parallel 4");
+            let solo = batched_vs_solo(s.addr, &bodies, &w);
+            for (i, (x, r)) in solo.iter().zip(&reference).enumerate() {
+                assert_eq!(x, r, "{w}: request {i} alone vs the one-request server");
+            }
+        }
+    }
+}
+
+/// The pool's pages are placed before the experts (M3a): gpt-oss-20b at
+/// `--gpu-experts auto` with a pool of about half the free GPU memory
+/// (`kv_pages`; 48 KiB a position, 3 MiB a page) starts with every page
+/// asked for and serves: its placement left them room (without the ask
+/// reaching the placement, auto takes that memory for experts where they
+/// don't all fit, and the pool is refused).
+#[test]
+fn serve_moe_pool_before_experts() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    let Some(p) = crate::testutil::gptoss_model_path() else {
+        return;
+    };
+    let (slots, ctx) = (4, 32768);
+    let free = g.info().unwrap().free_bytes as usize;
+    let pages = (free / 2 / (3 << 20)).min(slots * ctx / 64);
+    let s = server_with(p.to_str().unwrap(), Device::Cuda, |o| {
+        o.ctx = Some(ctx);
+        o.parallel = slots;
+        o.parallel_set = true;
+        o.kv_pages = Some(pages);
+        o.gpu_experts = Some(crate::cuda::qwen2::experts::GpuExperts::Auto);
+    });
+    assert_eq!(
+        pool_of(s.addr),
+        Some((slots, pages as u64)),
+        "{free} B free"
+    );
+    let r = completion_usage(s.addr, "The capital of France is", 8);
+    assert_eq!(r.3, 8, "{r:?}");
+}
+
+/// `serve_paged_pressure` on a MoE pool (M3a): 40 pages, no generated
+/// tokens reserved, six counting completions growing past the pool side by
+/// side with two expert layers resident (the rest on the CPU): requests
+/// are preempted (released, fed again) and every reply == the request
+/// alone, no page leaks. The 4x0.6B (it keeps counting).
+#[test]
+fn serve_moe_paged_pressure() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let Some(p) = crate::testutil::moe_model_path(true) else {
+        return;
+    };
+    paged_pressure_case(&p, "MoE pool (2 layers resident)", |o| {
+        o.gpu_experts = Some(crate::cuda::qwen2::experts::GpuExperts::N(2));
+    });
+}
+
+/// Tool calls in a MoE pool's batch (M3a). qwen3moe (the 4x0.6B, a Qwen3
+/// template: Hermes calls): a named tool_choice opens each reply inside
+/// a call, so every argument token is drawn under the grammar's mask
+/// (`RowHead::Sample.mask` on MoE rows), greedy and sampled, sent together
+/// with plain requests; gpt-oss (harmony, its calls read from its special
+/// tokens, unmasked): the weather call beside a plain request. Each reply
+/// == the one-request server's (main's path), and the calls were made.
+#[test]
+fn serve_moe_tool_calls_batched() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let tools = json!([{"type": "function", "function": {"name": "get_weather",
+        "description": "Get the current weather in a city",
+        "parameters": {"type": "object", "properties": {"city": {"type": "string",
+            "description": "City name"}}, "required": ["city"]}}}]);
+    let ask = json!({"role": "user", "content": "What's the weather in Paris right now?"});
+    let plain = |n: usize| {
+        json!({"messages": [{"role": "user", "content": "Describe the moon."}],
+               "max_tokens": n, "temperature": 0})
+    };
+    let mut cases: Vec<(std::path::PathBuf, &str, Vec<Value>)> = Vec::new();
+    if let Some(p) = crate::testutil::moe_model_path(true) {
+        let named = |extra: Value| {
+            let mut r = json!({"messages": [ask.clone()], "tools": tools, "max_tokens": 64,
+                "tool_choice": {"type": "function", "function": {"name": "get_weather"}}});
+            for (k, v) in extra.as_object().unwrap() {
+                r[k] = v.clone();
+            }
+            r
+        };
+        let bodies = vec![
+            named(json!({"temperature": 0})),
+            named(json!({"temperature": 0.8, "seed": 1})),
+            named(json!({"temperature": 1.2, "seed": 2, "top_k": 0})),
+            plain(48),
+        ];
+        cases.push((p, "qwen3moe 4x0.6B", bodies));
+    }
+    if let Some(p) = crate::testutil::gptoss_model_path() {
+        let call = json!({"messages": [ask.clone()], "tools": tools, "temperature": 0,
+            "max_tokens": 1024});
+        cases.push((p, "gpt-oss-20b", vec![call, plain(200)]));
+    }
+    // The choices; a call's id is fresh per call (`tools::call_id`), the
+    // rest of it is the reply.
+    let reply = |r: &Resp| -> Value {
+        assert_eq!(r.status, 200, "{}", r.body);
+        let mut c = r.json()["choices"].clone();
+        let calls = c[0]["message"]["tool_calls"].as_array_mut();
+        for tc in calls.into_iter().flatten() {
+            tc.as_object_mut().unwrap().remove("id");
+        }
+        c
+    };
+    for (p, what, bodies) in cases {
+        let p = p.to_str().unwrap();
+        let ctx = |o: &mut Opts| o.ctx = Some(4096);
+        let reference: Vec<Value> = {
+            let one = server_with(p, Device::Cuda, ctx);
+            (bodies.iter())
+                .map(|b| reply(&post(one.addr, "/v1/chat/completions", b.clone())))
+                .collect()
+        };
+        let calls = reference
+            .iter()
+            .filter(|c| c[0]["finish_reason"] == "tool_calls")
+            .count();
+        assert!(calls >= 1, "{what}: no tool call made: {reference:?}");
+        eprintln!("{what}: {calls} of {} replies are tool calls", bodies.len());
+        let s = server_with(p, Device::Cuda, |o| {
+            ctx(o);
+            o.parallel = bodies.len();
+            o.parallel_set = true;
+            o.gpu_experts = Some(crate::cuda::qwen2::experts::GpuExperts::N(2));
+        });
+        let start = std::sync::Barrier::new(bodies.len());
+        let together: Vec<Value> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (bodies.iter())
+                .map(|b| {
+                    let start = &start;
+                    sc.spawn(move || {
+                        start.wait();
+                        reply(&post(s.addr, "/v1/chat/completions", b.clone()))
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for (i, (t, r)) in together.iter().zip(&reference).enumerate() {
+            assert_eq!(t, r, "{what}: request {i} in the batch vs alone");
+        }
     }
 }
 

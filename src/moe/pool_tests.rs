@@ -1609,3 +1609,119 @@ fn moe_pool_backend() {
         eprintln!("{what}: Backend's MoE pool == alone");
     }
 }
+
+/// `m`'s MoE net on `g` with a `ctx` cache's (f16) context, `want` layers'
+/// experts placed after `pool` (`MoeQwen3::new_placed`).
+fn placed<'m, 'g>(
+    g: &'g Gpu,
+    km: &'g Module<'g>,
+    mm: &'g Module<'g>,
+    m: &'m Model,
+    ctx: usize,
+    want: GpuExperts,
+    pool: Option<PoolAsk>,
+) -> MoeQwen3<'m, 'g> {
+    MoeQwen3::new_placed(g, km, mm, m, ctx, CacheKv::F16, false, true, want, pool).unwrap()
+}
+
+/// `place_resident` with a serving pool's ask (M3a PR B: `axon serve
+/// --parallel N`): the pool's pages first, then the experts.
+/// - An ask of about half the free memory: `auto` places at most what it
+///   places without one, and the pool asked for, made as serve makes it
+///   (`new_pool_with`, a slot view: both scratches), fits beside the
+///   experts placed; where that pool doesn't fit after the experts placed
+///   without the ask, fewer layers are resident with it.
+/// - The default ask (one context's pages, `PoolAsk::pages_at`): within
+///   two layers of what one cache of the context leaves room for (main's
+///   rule), and its pool fits.
+///
+/// Real models (a fixture's experts are a few KiB): gpt-oss-20b, and the
+/// pruned 30B-A3B where its twins run (sm_80+).
+#[test]
+fn moe_place_reserves_the_pool() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    let (slots, ctx) = (4usize, 32768usize);
+    for src in [MODELS[2], MODELS[0]] {
+        if !twins(&g, &src) {
+            eprintln!("{}: no resident experts on this GPU", src.name);
+            continue;
+        }
+        let Some(m0) = (src.load)() else {
+            continue;
+        };
+        let km = Kernels::module_for(&g, &m0).unwrap();
+        let mm = Kernels::moe_module_for(&g, &m0).unwrap();
+        // Whether serve's pool of `pages` and its view fit beside `net`.
+        let fits = |net: &MoeQwen3, pages: usize| {
+            let p = net.new_pool_with(slots, ctx, pages, None);
+            p.and_then(|p| net.slot_cache(&p, 0).map(|_| ())).is_ok()
+        };
+        let (free0, page) = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::N(0), None);
+            let free = g.info().unwrap().free_bytes as usize;
+            (free, net.gpu_net().page_bytes(CacheKv::F16))
+        };
+        let big = PoolAsk {
+            slots,
+            pages: Some(free0 / 2 / page),
+        };
+        let pages = big.pages_at(ctx);
+        assert_eq!(
+            Some(pages),
+            big.pages,
+            "{}: the ask under the cap",
+            src.name
+        );
+        let (r_a, fits_a) = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, None);
+            (net.resident_layers(), fits(&net, pages))
+        };
+        let r_b = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, Some(big));
+            assert!(fits(&net, pages), "{}: the pool asked for", src.name);
+            net.resident_layers()
+        };
+        let def = PoolAsk { slots, pages: None };
+        let r_d = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, Some(def));
+            assert!(
+                fits(&net, def.pages_at(ctx)),
+                "{}: one context's pool",
+                src.name
+            );
+            net.resident_layers()
+        };
+        eprintln!(
+            "{}: {pages} pages ({:.2} GiB of {:.2} free): {} layers resident beside them, {} \
+             without the ask (its pool fits after them: {fits_a}); one context's pages: {}",
+            src.name,
+            (pages * page) as f64 / (1u64 << 30) as f64,
+            free0 as f64 / (1u64 << 30) as f64,
+            r_b.len(),
+            r_a.len(),
+            r_d.len()
+        );
+        assert!(!r_a.is_empty(), "{}: auto placed nothing", src.name);
+        assert!(r_b.len() <= r_a.len(), "{}", src.name);
+        if !fits_a {
+            assert!(
+                r_b.len() < r_a.len(),
+                "{}: the ask moved no layer",
+                src.name
+            );
+        }
+        assert!(
+            r_d.len() <= r_a.len() + 1 && r_d.len() + 2 >= r_a.len(),
+            "{}: one context's pages: {} layers, one cache: {}",
+            src.name,
+            r_d.len(),
+            r_a.len()
+        );
+    }
+}

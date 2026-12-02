@@ -155,6 +155,7 @@ fn oss_resident_repack_and_fused() {
             false,
             true,
             GpuExperts::Auto,
+            None,
             env,
         )
         .unwrap();

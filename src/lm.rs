@@ -814,9 +814,36 @@ pub struct Placing {
     /// A MoE model's experts resident on the GPU (`--gpu-experts`; None:
     /// $AXON_GPU_EXPERTS, else 0).
     pub gpu_experts: Option<crate::cuda::qwen2::experts::GpuExperts>,
+    /// A qwen3moe / gpt-oss model's slot pool, budgeted before its
+    /// resident experts (`axon serve --parallel N`, M3a): pages first, then
+    /// as many expert layers as `gpu_experts` asks that fit beside them.
+    /// None: one cache of the context, then the experts (main's rule).
+    pub pool: Option<PoolAsk>,
     /// The numerics mode (`--numerics`; `crate::numerics`): fast mode's
     /// kernel modules compile with `cuda::FAST_DEFINE`.
     pub numerics: Numerics,
+}
+
+/// The slot pool a MoE model's placement makes room for (`Placing::pool`):
+/// `slots` sequences over `pages` KV pages (None: one context's worth,
+/// `pages_at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolAsk {
+    pub slots: usize,
+    pub pages: Option<usize>,
+}
+
+impl PoolAsk {
+    /// The pages asked for with slots of `ctx` positions: `pages`, else
+    /// one context's (`ctx` / 64, rounded up: the pages of one cache of
+    /// the context, so a pool takes the VRAM main's one cache takes), at
+    /// most a page for every position of every slot.
+    pub fn pages_at(&self, ctx: usize) -> usize {
+        let per = ctx.div_ceil(crate::kvsave::PAGE);
+        self.pages
+            .unwrap_or(per)
+            .min(self.slots.saturating_mul(per))
+    }
 }
 
 /// The shortest cache a paged serve keeps the whole model on the GPU for
@@ -863,6 +890,7 @@ impl Placing {
             defer_q6k8: false,
             paged: false,
             gpu_experts: None,
+            pool: None,
             numerics: Numerics::Exact,
         }
     }
@@ -1166,6 +1194,7 @@ impl<'a> Backend<'a> {
                 fit,
                 !p.defer_q6k8,
                 p.gpu_experts,
+                p.pool,
                 num,
             );
         }
@@ -1259,6 +1288,7 @@ impl<'a> Backend<'a> {
         fit: bool,
         q6k8: bool,
         gpu_experts: Option<crate::cuda::qwen2::experts::GpuExperts>,
+        pool: Option<PoolAsk>,
         num: Numerics,
     ) -> Result<Backend<'a>, String> {
         let n = crate::hybrid::block_count(m)?;
@@ -1278,7 +1308,7 @@ impl<'a> Backend<'a> {
             Some(w) => w,
             None => crate::cuda::qwen2::experts::GpuExperts::from_env()?,
         };
-        let n = MoeQwen3::new_with(gpu, module, router, m, max_ctx, kv, fit, q6k8, want)?;
+        let n = MoeQwen3::new_placed(gpu, module, router, m, max_ctx, kv, fit, q6k8, want, pool)?;
         eprintln!("moe:         {}, kv {}", n.describe(n.ctx), n.kv_name());
         Ok(Backend::of(Inner::Moe(Box::new(n)), num))
     }

@@ -225,6 +225,7 @@ fn q3_resident_fallbacks() {
             false,
             true,
             GpuExperts::Auto,
+            None,
             env,
         )
         .unwrap();
