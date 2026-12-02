@@ -1256,7 +1256,7 @@ fn wide_solo(
     (outs, hist, kv)
 }
 
-/// One pool of `slots` slots of a page each, every request in slot
+/// One pool of `slots` slots, every request in slot
 /// `slot_of[i]`, each step's rows in `order`: fed, `steps` steps of every
 /// row at once; every result, token and KV byte == `refs`; steps captured
 /// iff `capture` (graphs on, every MoE layer resident). Each step's results
@@ -1274,8 +1274,11 @@ fn wide_run(
     steps: usize,
     what: &str,
 ) -> Vec<Vec<Vec<(u32, u32)>>> {
+    // A pass's batch is the slot's context at most: a slot of at least
+    // `slots` positions (each holds one page here, `slots` pages in all).
+    let ctx = slots.max(PAGE).next_multiple_of(PAGE);
     let mut p = net
-        .new_pool_with(slots, PAGE, slots, Some(slots as u64))
+        .new_pool_with(slots, ctx, slots, Some(slots as u64))
         .unwrap();
     for (i, pr) in prompts.iter().enumerate() {
         net.feed_slot(&mut p, slot_of[i], &pr[..pr.len() - 1], 0)
@@ -1318,7 +1321,7 @@ fn wide_run(
 
 /// A wide step: `slots` requests (1 to 3 prompt tokens, every head of
 /// `wide_head`) stepping all at once, 3 steps, at every placement; alone on
-/// a cache of the net's context (1024, not a slot's 64). A pool with every
+/// a cache of the net's context (1024, not a slot's 64 / 192). A pool with every
 /// request in slot i, rows in request order, graphs on (all resident:
 /// captured) == alone; a second with the slots and the row order reversed,
 /// graphs off == alone (so == the first).
