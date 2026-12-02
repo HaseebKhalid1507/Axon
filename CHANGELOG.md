@@ -12,9 +12,10 @@ measurements behind them.
   next PR (opt-in `--parallel` for MoE).
 - The library side: `MoeQwen3` implements the batched-serving trait (`BatchLm`) for qwen3moe and gpt-oss. A pool
   step is the dense pool's batched pass with each MoE layer's experts hooked in (resident on the GPU, on the CPU,
-  or mixed), on paged KV (gpt-oss's windowed layers keep full-length rows). Every row's bits equal its run alone, in
-  any batch, order, slot, pages and expert placement (tested on synthetic models and on the real Qwen3-30B-A3B
-  (pruned), Qwen3-MOE-4x0.6B and gpt-oss-20b files). When every expert layer is resident a step replays a CUDA
+  or mixed), on paged KV (gpt-oss's windowed layers keep full-length rows). No op reduces across rows, so every
+  row's bits equal its run alone whatever shares its step; the tests check it in shuffled orders, slots and pages,
+  at three expert placements and with up to 160 rows a step (synthetic models, top-2 and top-3, and the real
+  Qwen3-30B-A3B (pruned), Qwen3-MOE-4x0.6B and gpt-oss-20b files). When every expert layer is resident a step replays a CUDA
   graph; with any layer on the CPU it runs kernel by kernel. deepseek2 has no pool (its MLA attention has no paged
   or multi-sequence pass), and `--parallel` on it now says so. Details in `docs/log/2026-12-02-moe-pool.md`.
 
