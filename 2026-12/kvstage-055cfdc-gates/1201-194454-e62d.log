@@ -1,0 +1,66 @@
+[axon-run 19:44:54] submitted 1201-194454-e62d by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash fence.sh ./axon-test-055cfdc ./axon-test-dbg-055cfdc ./axon-test-mutant4-055cfdc
+[axon-run 19:58:24] scope axon-job-1201-194454-e62d-1796173104.scope in app-axonjobs.slice: MemoryMax 20000 MB, MemoryHigh 18000 MB, no swap, oomd pressure kill 80% (claim 12651 MB): an OOM here kills only this job
+[axon-run 19:58:24] job 1201-194454-e62d -> bella: systemd-run --user --scope --quiet --unit=axon-job-1201-194454-e62d-1796173104 --slice=app-axonjobs.slice -p MemoryMax=20000M -p MemoryHigh=18000M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash fence.sh ./axon-test-055cfdc ./axon-test-dbg-055cfdc ./axon-test-mutant4-055cfdc
+axon-q 19:58:24 start slot 16-23: /usr/bin/bash fence.sh ./axon-test-055cfdc ./axon-test-dbg-055cfdc ./axon-test-mutant4-055cfdc
+== 19:58:24 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, P8
+== 5045744e5cd6efb7 ./axon-test-055cfdc
+
+running 3 tests
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+test cuda::qwen2::kvio::tests::staging_kept_across_calls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1028 filtered out; finished in 2.34s
+
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1030 filtered out; finished in 0.57s
+
+the new test passed alone on ./axon-test-055cfdc
+== ac426f3c6a49333b ./axon-test-dbg-055cfdc
+
+running 3 tests
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+test cuda::qwen2::kvio::tests::staging_kept_across_calls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1028 filtered out; finished in 2.45s
+
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1030 filtered out; finished in 0.59s
+
+the new test passed alone on ./axon-test-dbg-055cfdc
+== mutant4 cd830a4257081ab6 ./axon-test-mutant4-055cfdc; MUTANT lines: 0 (comment only, 0 expected)
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+
+thread 'cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence' (1012858) panicked at src/cuda/qwen2/kvio.rs:979:17:
+no fence succeeded: the half is leaked, not freed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1030 filtered out; finished in 0.39s
+
+mutant4 fails as it must (rc 101)
+FENCE OK
+[axon-run 19:58:30] exit 0 after 6.9s (host bella)
+[axon-run 19:58:34] EXPECT ok: output matches /FENCE OK/
