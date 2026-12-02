@@ -1248,7 +1248,10 @@ fn moe_pool_refuses_absurd_sizes() {
         got.push((out, slot_image(&net, p, 1, 70)));
     }
     assert!(got[0] == got[1], "after the refused calls");
-    eprintln!("{}: absurd sizes refused, then a fresh pool's bits", src.name);
+    eprintln!(
+        "{}: absurd sizes refused, then a fresh pool's bits",
+        src.name
+    );
 }
 
 /// The wide step's heads (request `i`'s is `i % 4`): greedy; sampled on the

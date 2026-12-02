@@ -1574,7 +1574,8 @@ fn engine(
     let vram = || match &net.0 {
         Inner::Cuda(n) => n.free_bytes().ok().map(|f| {
             (
-                n.serve_bytes_kv(kv, o.parallel, plan.ctx).saturating_add(POOL_SPARE),
+                n.serve_bytes_kv(kv, o.parallel, plan.ctx)
+                    .saturating_add(POOL_SPARE),
                 f as usize,
             )
         }),

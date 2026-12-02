@@ -97,9 +97,7 @@ fn pool_shape(slots: usize, ctx: usize, pages: Option<usize>) -> Result<(usize, 
         .filter(|&n| n <= u32::MAX as usize)
         .ok_or_else(|| format!("{slots} slots of {ctx} positions: too many"))?;
     if ctx > POS_MAX {
-        return Err(format!(
-            "slots of {ctx} positions: more than {POS_MAX}"
-        ));
+        return Err(format!("slots of {ctx} positions: more than {POS_MAX}"));
     }
     let entries = match pages {
         None => 0,
@@ -258,7 +256,11 @@ impl<'g> CudaQwen2<'g> {
         (self.cache_bytes_kv(kv, ctx) - self.kv_cache_bytes(kv, ctx)
             + self.kv_cache_bytes(kv, slots * ctx)
             + self.batch_for(ctx) * 8)
-            .saturating_add(slots.saturating_sub(HEAD_SUB).saturating_mul(self.vocab * 4))
+            .saturating_add(
+                slots
+                    .saturating_sub(HEAD_SUB)
+                    .saturating_mul(self.vocab * 4),
+            )
     }
 
     /// `serve_bytes_kv` of a paged pool (`pool_paged_bytes`).
@@ -307,7 +309,11 @@ impl<'g> CudaQwen2<'g> {
             + self.kv_cache_bytes(kv, (pages + 1) * PAGE)
             + slots * ctx.div_ceil(PAGE) * 4
             + self.batch_for(ctx) * 8)
-            .saturating_add(slots.saturating_sub(HEAD_SUB).saturating_mul(self.vocab * 4))
+            .saturating_add(
+                slots
+                    .saturating_sub(HEAD_SUB)
+                    .saturating_mul(self.vocab * 4),
+            )
     }
 
     /// A pool of `slots` sequences of up to `ctx` positions, in the model's
@@ -375,7 +381,10 @@ impl<'g> CudaQwen2<'g> {
         };
         let b = c.b.as_mut().expect("batch scratch");
         if rows_max > b.max {
-            return Err(format!("{slots} slots: more than a pass's {} tokens", b.max));
+            return Err(format!(
+                "{slots} slots: more than a pass's {} tokens",
+                b.max
+            ));
         }
         b.rp = Some((g.alloc(b.max * 8)?, g.host_alloc(b.max * 8)?));
         if rows_max > HEAD_SUB {
@@ -2483,7 +2492,10 @@ mod tests {
         }
         assert_eq!(pool_shape(3, 256, Some(12)), Ok((13 * PAGE, 12)));
         assert_eq!(pool_shape(3, 256, None), Ok((768, 0)));
-        assert_eq!(pool_shape(1, POS_MAX, Some(1)), Ok((2 * PAGE, POS_MAX.div_ceil(PAGE))));
+        assert_eq!(
+            pool_shape(1, POS_MAX, Some(1)),
+            Ok((2 * PAGE, POS_MAX.div_ceil(PAGE)))
+        );
         let Some(g) = crate::testutil::gpu() else {
             return;
         };
@@ -2516,7 +2528,13 @@ mod tests {
         let mut p = net.pool_with(3, ctx, Some(12), Some(0xbad)).unwrap();
         let before = p.page_info().unwrap();
         let t = ids(2, 9, net.vocab);
-        for (start, n) in [(usize::MAX, 1), (usize::MAX - 1, 2), (usize::MAX, 2), (ctx, 1), (ctx - 1, 2)] {
+        for (start, n) in [
+            (usize::MAX, 1),
+            (usize::MAX - 1, 2),
+            (usize::MAX, 2),
+            (ctx, 1),
+            (ctx - 1, 2),
+        ] {
             let e = net.feed_slot(&mut p, 1, &t[..n], start);
             assert!(e.is_err(), "feed {n} tokens at {start}");
         }
