@@ -14,12 +14,14 @@ measurements behind them.
 - **Pages first, then the experts.** The pool's KV pages default to one context's worth (the memory one cache of
   the context takes), shared by the slots, so `--gpu-experts auto` keeps about the layers it keeps without the pool;
   `AXON_KV_PAGES=P` trades pages for resident layers. The placement measures the pool it budgets, as it measured the
-  one cache. A pool that doesn't fit beside the model is refused at start (a MoE pool has no reserved-slot fallback).
+  one cache. A pool that doesn't fit beside the model is refused at start (a MoE pool has no reserved-slot fallback);
+  a short `--ctx` (under 1024) that fits is served.
 - `serve --gpu-experts N|auto` (it took only `AXON_GPU_EXPERTS` before). `--cache-ram` works on a MoE pool (its pages
   are copied as a dense pool's). Shared prefix pages are off on a MoE pool for now, whatever `AXON_SHARE_KV` says;
   the start line says so.
 - `--parallel N` is refused before the experts are placed where a MoE model can't batch: deepseek2 (its MLA attention
-  has no slot pool), `--device cpu` and `AXON_PAGED_KV=0`. Details in `docs/log/2026-12-02-moe-pool-serve.md`.
+  has no slot pool), `--device cpu`, `AXON_PAGED_KV=0` and several `--gpus`. Details in
+  `docs/log/2026-12-02-moe-pool-serve.md`.
 
 ### A slot pool for qwen3moe and gpt-oss, the backend half (M3a PR A)
 - **No user-facing change by itself**: with PR A alone `axon serve` still ran a mixture-of-experts model one

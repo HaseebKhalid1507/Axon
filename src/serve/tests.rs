@@ -2821,55 +2821,61 @@ fn serve_shrunk_pool() {
 /// a 7B-shaped one holds the full 32k several times over.
 #[test]
 fn paged_plan_honours_ctx() {
+    use super::PAGED_MIN_CAP as MIN;
     const MIB: usize = 1 << 20;
     let scratch = |cap: usize| 300 * MIB + cap * 9 * 1024;
     let (page14, free14) = (6 * MIB + MIB / 5, 2560 * MIB);
-    assert!(super::paged_plan_with(32768, 16, free14, true, scratch, page14).is_none());
-    let p = super::paged_plan_with(32768, 16, free14, false, scratch, page14).unwrap();
+    assert!(super::paged_plan_with(32768, 16, free14, true, scratch, page14, MIN).is_none());
+    let p = super::paged_plan_with(32768, 16, free14, false, scratch, page14, MIN).unwrap();
     assert!(
         p.cap < 32768 && p.pages * 64 >= p.cap && p.cap % 64 == 0,
         "{} {}",
         p.cap,
         p.pages
     );
-    let p = super::paged_plan_with(p.cap, 16, free14, true, scratch, page14).unwrap();
+    let p = super::paged_plan_with(p.cap, 16, free14, true, scratch, page14, MIN).unwrap();
     assert!(p.pages * 64 >= p.cap);
     let (page7, free7) = (7 * MIB / 2, 6400 * MIB);
-    let p = super::paged_plan_with(32768, 16, free7, true, scratch, page7).unwrap();
+    let p = super::paged_plan_with(32768, 16, free7, true, scratch, page7, MIN).unwrap();
     assert_eq!(p.cap, 32768);
     assert!(p.pages >= 3 * 512, "{}", p.pages);
 }
 
-/// A MoE pool's plan (`moe_paged_plan`'s arithmetic, M3a): `paged_plan_with`
-/// over the memory, then its pages capped at the ask (`cap_pages`). With
-/// room for many more, one context's pages and the whole context (not the
-/// rest of the memory: the placement's headroom stays free); fewer pages
-/// asked (AXON_KV_PAGES) shorten the cap to what they hold; less memory
-/// than the ask leaves the plan's pages; with --ctx, pages short of one
-/// context are no plan (serve refuses: a MoE pool has no reserved slots).
+/// A MoE pool's plan (`moe_plan_with`, `moe_paged_plan`'s arithmetic,
+/// M3a): `paged_plan_with` over the memory, then its pages capped at the
+/// ask (`cap_pages`). With room for many more, one context's pages and the
+/// whole context (not the rest of the memory: the placement's headroom
+/// stays free); fewer pages asked (AXON_KV_PAGES) shorten the cap to what
+/// they hold; less memory than the ask leaves the plan's pages; with
+/// --ctx, pages short of one context are no plan (serve refuses: a MoE
+/// pool has no reserved slots). A --ctx under 1024 (512, and 100: not a
+/// whole page) that fits is planned whole, where a dense pool's floor
+/// (`PAGED_MIN_CAP`) makes no plan (#291 review: it was refused as not
+/// fitting); a cap shrunk below 1024 (no --ctx, less memory) is none.
 #[test]
 fn moe_plan_capped_at_the_ask() {
-    use super::{POOL_SPARE, cap_pages, paged_plan_with};
+    use super::{PAGED_MIN_CAP, POOL_SPARE, moe_plan_with, paged_plan_with};
     use crate::lm::PoolAsk;
     const MIB: usize = 1 << 20;
     // gpt-oss-shaped: 3 MiB a page, 64 MiB of scratch and a bit per position.
     let (page, fixed) = (3 * MIB, |cap: usize| 64 * MIB + cap * 64);
     let (slots, ctx) = (4, 8192);
     let ask = PoolAsk { slots, pages: None };
-    let p = paged_plan_with(ctx, slots, 8 << 30, true, fixed, page).unwrap();
+    let plan = |ctx, ask, free, exact| moe_plan_with(ctx, ask, free, exact, fixed, page);
+    let p = paged_plan_with(ctx, slots, 8 << 30, true, fixed, page, 1).unwrap();
     assert!(p.pages > 2 * 128, "{}", p.pages);
-    let c = cap_pages(p, ask.pages_at(ctx));
+    let c = plan(ctx, ask, 8 << 30, true).unwrap();
     assert_eq!((c.slots, c.cap, c.pages), (slots, ctx, 128));
     let k40 = PoolAsk {
         pages: Some(40),
         ..ask
     };
-    let c = cap_pages(p, k40.pages_at(ctx));
+    let c = plan(ctx, k40, 8 << 30, true).unwrap();
     assert_eq!((c.cap, c.pages), (40 * 64, 40));
     // Room for 100 pages after the scratch: the plan's (the cap they hold).
     let free = fixed(6400) + POOL_SPARE + 100 * page;
-    let p = paged_plan_with(ctx, slots, free, false, fixed, page).unwrap();
-    let c = cap_pages(p, ask.pages_at(ctx));
+    let p = paged_plan_with(ctx, slots, free, false, fixed, page, 1).unwrap();
+    let c = plan(ctx, ask, free, false).unwrap();
     assert_eq!((c.cap, c.pages), (p.cap, p.pages));
     assert!(
         c.pages < 128 && c.cap <= c.pages * 64 && c.cap >= 1024,
@@ -2877,7 +2883,33 @@ fn moe_plan_capped_at_the_ask() {
         c.cap,
         c.pages
     );
-    assert!(paged_plan_with(ctx, slots, free, true, fixed, page).is_none());
+    assert!(plan(ctx, ask, free, true).is_none());
+    // A short --ctx: the whole of it, one context's pages; a dense pool's
+    // floor would have made no plan of the same memory.
+    let two = PoolAsk {
+        slots: 2,
+        pages: None,
+    };
+    for (short, pages) in [(512, 8), (100, 2)] {
+        let c = plan(short, two, 8 << 30, true).unwrap();
+        assert_eq!(
+            (c.slots, c.cap, c.pages),
+            (2, short, pages),
+            "--ctx {short}"
+        );
+        let dense = paged_plan_with(short, 2, 8 << 30, true, fixed, page, PAGED_MIN_CAP);
+        assert!(dense.is_none(), "--ctx {short}");
+    }
+    // ...but not where its pages don't fit (a shorter --ctx would).
+    let tight = fixed(512) + POOL_SPARE + 7 * page;
+    assert!(plan(512, two, tight, true).is_none());
+    assert_eq!(plan(448, two, tight, true).unwrap().cap, 448);
+    // No --ctx, memory for 10 pages of an 8192 context: the cap they hold
+    // (640) is under the floor, no plan; for 16 pages, 1024 is a plan.
+    for (n, cap) in [(10, None), (16, Some(1024))] {
+        let free = fixed(1024) + POOL_SPARE + n * page;
+        assert_eq!(plan(ctx, ask, free, false).map(|c| c.cap), cap, "{n} pages");
+    }
 }
 
 /// A paged pool whose pages hold less than the context (`kv_pages`: 16
@@ -7249,40 +7281,58 @@ fn mix_cell(
 
 /// A MoE model's slot pool (M3a) is asked for by an explicit
 /// --parallel N (N > 1) only, and refused before the placement where there is none:
-/// deepseek2 (MLA), the CPU, AXON_PAGED_KV=0. qwen3moe and gpt-oss on the
-/// GPU, paged, pass; the default --parallel and dense models never ask.
-/// That it runs before the placement is the call site in `serve::engine`.
+/// deepseek2 (MLA), the CPU, AXON_PAGED_KV=0, several GPUs (--gpus /
+/// AXON_GPUS: a pipeline; main refused them there too, #291 review).
+/// qwen3moe and gpt-oss on one GPU, paged, pass; the default --parallel
+/// and dense models never ask. That it runs before the placement is the
+/// call site in `serve::engine`.
 #[test]
 fn pool_refusal_predicate() {
     use crate::lm::Device::{Cpu, Cuda};
+    let refusal =
+        |arch, par, set, dev, paged| super::pool_refusal(arch, par, set, dev, paged, true);
     for arch in ["qwen3moe", "gpt-oss"] {
-        assert_eq!(super::pool_refusal(Some(arch), 4, true, Cuda, true), None);
-        let e = super::pool_refusal(Some(arch), 4, true, Cuda, false).expect("unpaged");
+        assert_eq!(refusal(Some(arch), 4, true, Cuda, true), None);
+        let e = refusal(Some(arch), 4, true, Cuda, false).expect("unpaged");
         assert!(
             e.starts_with("--parallel 4: ") && e.contains("AXON_PAGED_KV=0"),
             "{e}"
         );
-        let e = super::pool_refusal(Some(arch), 4, true, Cpu, true).expect("the CPU");
+        let e = refusal(Some(arch), 4, true, Cpu, true).expect("the CPU");
         assert!(
             e.starts_with("--parallel 4: ") && e.contains("--device cuda"),
             "{e}"
         );
+        for paged in [true, false] {
+            let e = super::pool_refusal(Some(arch), 4, true, Cuda, paged, false).expect("2 GPUs");
+            assert!(
+                e.starts_with("--parallel 4: ") && e.contains("AXON_GPUS"),
+                "{e}"
+            );
+        }
     }
     for (dev, paged) in [(Cuda, true), (Cuda, false), (Cpu, true)] {
-        let e = super::pool_refusal(Some("deepseek2"), 4, true, dev, paged).expect("refused");
+        let e = refusal(Some("deepseek2"), 4, true, dev, paged).expect("refused");
         assert!(
             e.contains("--parallel 4") && e.contains("one request at a time") && e.contains("MLA"),
             "{e}"
         );
     }
     for arch in [None, Some("qwen3moe"), Some("gpt-oss"), Some("deepseek2")] {
-        for (dev, paged) in [(Cuda, true), (Cuda, false), (Cpu, true)] {
-            assert!(super::pool_refusal(arch, super::PARALLEL, false, dev, paged).is_none());
-            assert!(super::pool_refusal(arch, 1, true, dev, paged).is_none());
+        for (dev, paged, one) in [
+            (Cuda, true, true),
+            (Cuda, false, true),
+            (Cpu, true, true),
+            (Cuda, true, false),
+        ] {
+            let r = |par, set| super::pool_refusal(arch, par, set, dev, paged, one);
+            assert!(r(super::PARALLEL, false).is_none());
+            assert!(r(1, true).is_none());
         }
     }
-    assert!(super::pool_refusal(None, 4, true, Cuda, true).is_none());
-    assert!(super::pool_refusal(None, 4, true, Cpu, false).is_none());
+    assert!(refusal(None, 4, true, Cuda, true).is_none());
+    assert!(refusal(None, 4, true, Cpu, false).is_none());
+    assert!(super::pool_refusal(None, 4, true, Cuda, true, false).is_none());
 }
 
 /// `pool_ask`: the pool a MoE placement budgets, exactly where
@@ -7293,7 +7343,8 @@ fn pool_refusal_predicate() {
 fn pool_ask_only_when_asked() {
     use crate::lm::Device::{Cpu, Cuda};
     use crate::lm::PoolAsk;
-    let ask = |arch, par, set, dev, paged, kv| super::pool_ask(arch, par, set, dev, paged, kv);
+    let ask =
+        |arch, par, set, dev, paged, kv| super::pool_ask(arch, par, set, dev, paged, true, kv);
     for arch in ["qwen3moe", "gpt-oss"] {
         assert_eq!(
             ask(Some(arch), 4, true, Cuda, true, None),
@@ -7318,13 +7369,21 @@ fn pool_ask_only_when_asked() {
         ] {
             assert_eq!(ask(Some(arch), par, set, dev, paged, None), None);
         }
+        assert_eq!(
+            super::pool_ask(Some(arch), 4, true, Cuda, true, false, None),
+            None,
+            "2 GPUs"
+        );
         // Exactly the requests `pool_refusal` lets through with a pool.
-        for (par, set, dev, paged) in [(4, true, Cuda, true), (4, true, Cpu, true)] {
-            let refused = super::pool_refusal(Some(arch), par, set, dev, paged).is_some();
-            assert_eq!(
-                ask(Some(arch), par, set, dev, paged, None).is_some(),
-                !refused
-            );
+        for (par, set, dev, paged, one) in [
+            (4, true, Cuda, true, true),
+            (4, true, Cpu, true, true),
+            (4, true, Cuda, true, false),
+            (4, true, Cuda, false, true),
+        ] {
+            let refused = super::pool_refusal(Some(arch), par, set, dev, paged, one).is_some();
+            let asked = super::pool_ask(Some(arch), par, set, dev, paged, one, None);
+            assert_eq!(asked.is_some(), !refused);
         }
     }
     assert_eq!(ask(Some("deepseek2"), 4, true, Cuda, true, None), None);
@@ -7720,7 +7779,10 @@ fn serve_moe_batched_matches_solo() {
 /// (`kv_pages`; 48 KiB a position, 3 MiB a page) starts with every page
 /// asked for and serves: its placement left them room (without the ask
 /// reaching the placement, auto takes that memory for experts where they
-/// don't all fit, and the pool is refused).
+/// don't all fit, and the pool is refused). That experts were placed
+/// beside the pool at all isn't visible over HTTP: `moe_place_reserves_the_pool`
+/// (backend) holds the layers resident beside the default pool to within
+/// two of those beside one cache (a probe that always failed: none).
 #[test]
 fn serve_moe_pool_before_experts() {
     let Some(g) = crate::testutil::gpu() else {
@@ -7764,6 +7826,47 @@ fn serve_moe_paged_pressure() {
     paged_pressure_case(&p, "MoE pool (2 layers resident)", |o| {
         o.gpu_experts = Some(crate::cuda::qwen2::experts::GpuExperts::N(2));
     });
+}
+
+/// A MoE pool doesn't share prefix KV pages yet (M3a, design §6.4: they
+/// are M3b's), whatever asks for them (`Opts::share`, as AXON_SHARE_KV=1
+/// does): the 4x0.6B's `--parallel 2` pool, two requests with a common
+/// prefix of 3+ pages one after the other, then idle. /slots has the
+/// pool's pages and no `pages_warm` (the index's count, there only with
+/// sharing on: `serve_share_off_under_fast_kernels`, the dense twin), and
+/// /metrics no shared prompt tokens (#291 review: without this, deleting
+/// the MoE arm of the server's sharing switch passed every test).
+#[test]
+fn serve_moe_pool_shares_nothing() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let Some(p) = crate::testutil::moe_model_path(true) else {
+        return;
+    };
+    let s = server_with(p.to_str().unwrap(), Device::Cuda, |o| {
+        o.parallel = 2;
+        o.parallel_set = true;
+        o.share = Some(true);
+        o.gpu_experts = Some(crate::cuda::qwen2::experts::GpuExperts::N(0));
+    });
+    let prefix =
+        "The surveyors mapped each valley, ridge and stream of the northern range. ".repeat(16);
+    assert!(prompt_tokens(s.addr, &prefix) >= 3 * 64);
+    for q in ["What did they map?", "Where did they walk?"] {
+        let body = json!({"prompt": format!("{prefix}{q}"), "max_tokens": 4, "temperature": 0});
+        let r = call(s.addr, "POST", "/v1/completions", &body.to_string());
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+    wait_idle(s.addr);
+    let sl = call(s.addr, "GET", "/slots", "").json();
+    assert!(sl.get("pages_total").is_some(), "no slot pool: {sl}");
+    assert_eq!(sl.get("pages_warm"), None, "sharing on: {sl}");
+    let m = call(s.addr, "GET", "/metrics", "").body;
+    assert!(
+        !m.contains("axon_prompt_shared_tokens_total"),
+        "sharing on: {m}"
+    );
 }
 
 /// Tool calls in a MoE pool's batch (M3a). qwen3moe (the 4x0.6B, a Qwen3

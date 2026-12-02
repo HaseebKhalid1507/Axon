@@ -1377,10 +1377,22 @@ fn engine(
     // MoE model's slot pool, asked for by an explicit --parallel N > 1 and
     // budgeted by its placement (pages first, then the resident experts).
     let moe = crate::model::is_moe(&model).then_some(model.arch.as_str());
-    if let Some(why) = pool_refusal(moe, o.parallel, o.parallel_set, device, paged_env) {
+    // Several --gpus / AXON_GPUS: a pipeline (an unreadable list is the
+    // load's refusal, below).
+    let one_gpu = !matches!(crate::lm::gpus_setting(), Ok(Some(l)) if l.len() > 1);
+    let refusal = pool_refusal(moe, o.parallel, o.parallel_set, device, paged_env, one_gpu);
+    if let Some(why) = refusal {
         refuse!(why);
     }
-    let ask = pool_ask(moe, o.parallel, o.parallel_set, device, paged_env, kv_pages);
+    let ask = pool_ask(
+        moe,
+        o.parallel,
+        o.parallel_set,
+        device,
+        paged_env,
+        one_gpu,
+        kv_pages,
+    );
     let tok: &'static Tokenizer = Box::leak(Box::new(Tokenizer::from_gguf(&model)));
     let dm = match o.draft_model.as_ref().filter(|_| o.max_draft > 0) {
         None => None,
@@ -1551,7 +1563,7 @@ fn engine(
                          fewer --parallel or --gpu-experts, or --parallel 1",
                         o.parallel,
                         a.pages_at(ctx),
-                        a.pages_at(ctx) * PAGE_TOKENS,
+                        a.pages_at(ctx).saturating_mul(PAGE_TOKENS),
                         a.slots,
                         free.map_or(String::new(), |f| format!(
                             " ({:.2} GiB of GPU memory free)",
@@ -1569,22 +1581,36 @@ fn engine(
         // A MoE pool's pages are its ask (one context's by default), not
         // what fits: said when they hold less than the context it was
         // placed for (AXON_KV_PAGES, or less memory than the placement
-        // measured); a context shorter than the model's is said as without
-        // a pool (`why`, above).
+        // measured), or are fewer than asked (an AXON_KV_PAGES past what
+        // fits: the placement's probe of those pages then failed too, so
+        // no experts are resident, as the banner says); a context shorter
+        // than the model's is said as without a pool (`why`, above).
         Inner::Moe(_) if paged.is_some() => {
             let p = paged.as_ref().expect("paged");
+            let asked = ask.map_or(p.pages, |a| a.pages_at(ctx));
+            let fewer = match p.pages < asked {
+                true => format!("; {asked} were asked, {} fit", p.pages),
+                false => String::new(),
+            };
+            let note = match (p.cap < ctx, p.pages < asked) {
+                (true, _) => Some(format!(
+                    "context {} tokens: the slot pool's {} KV pages hold {} tokens, of the \
+                     {ctx} the model was placed for (AXON_KV_PAGES sets the pages){fewer}",
+                    p.cap,
+                    p.pages,
+                    p.pages * PAGE_TOKENS
+                )),
+                (false, true) => Some(format!(
+                    "the slot pool has {} KV pages, fewer than the {asked} asked \
+                     (AXON_KV_PAGES): what fits beside the model",
+                    p.pages
+                )),
+                (false, false) => None,
+            };
             SlotPlan {
                 slots: p.slots,
                 ctx: p.cap,
-                note: (p.cap < ctx).then(|| {
-                    format!(
-                        "context {} tokens: the slot pool's {} KV pages hold {} tokens, of the \
-                         {ctx} the model was placed for (AXON_KV_PAGES sets the pages)",
-                        p.cap,
-                        p.pages,
-                        p.pages * PAGE_TOKENS
-                    )
-                }),
+                note,
             }
         }
         _ if paged.is_some() => {
@@ -2243,23 +2269,29 @@ const PAGE_TOKENS: usize = 64;
 /// Why a mixture-of-experts model (`moe`: its architecture) can't have the
 /// slot pool an explicit --parallel N > 1 asks for (M3a): deepseek2 has
 /// none (its MLA layers have no paged or multi-sequence pass: M9b), and
-/// qwen3moe's and gpt-oss's is on the GPU (`device`) and paged only
-/// (`paged`: AXON_PAGED_KV). Asked before the placement (resident experts
-/// upload GBs first, #127 review). The default --parallel never asks: a MoE
-/// model then serves one request at a time on main's path (one cache, its
-/// experts placed after it); M3b makes the pool its default.
+/// qwen3moe's and gpt-oss's is on one GPU (`device`; `one_gpu`: not
+/// several --gpus / AXON_GPUS) and paged only (`paged`: AXON_PAGED_KV).
+/// Asked before the placement (resident experts upload GBs first, #127
+/// review). The default --parallel never asks: a MoE model then serves one
+/// request at a time on main's path (one cache, its experts placed after
+/// it); M3b makes the pool its default.
 fn pool_refusal(
     moe: Option<&str>,
     parallel: usize,
     parallel_set: bool,
     device: Device,
     paged: bool,
+    one_gpu: bool,
 ) -> Option<String> {
     let arch = moe.filter(|_| parallel > 1 && parallel_set)?;
     match (arch, device, paged) {
         ("deepseek2", _, _) => Some(format!(
             "--parallel {parallel}: deepseek2 serves one request at a time (its MLA \
              attention has no slot pool yet): --parallel 1"
+        )),
+        (_, Device::Cuda, _) if !one_gpu => Some(format!(
+            "--parallel {parallel}: a mixture-of-experts model batches requests on one GPU \
+             only (--gpus / AXON_GPUS lists several): one GPU, or --parallel 1"
         )),
         (_, Device::Cuda, true) => None,
         (_, Device::Cuda, false) => Some(format!(
@@ -2275,20 +2307,23 @@ fn pool_refusal(
 
 /// The slot pool a MoE model's placement budgets (`lm::Placing::pool`):
 /// `parallel` slots over `kv_pages` pages (None: one context's,
-/// `PoolAsk::pages_at`) when `pool_refusal` lets an explicit
-/// --parallel N (N > 1) through on qwen3moe or gpt-oss. None otherwise: a dense model's
-/// pool is planned after its placement (`paged_plan`), and a MoE model
-/// without --parallel N serves one request at a time.
+/// `PoolAsk::pages_at`) when `pool_refusal` lets an explicit --parallel N
+/// (N > 1) through on a MoE model (qwen3moe or gpt-oss: it refuses
+/// deepseek2). None otherwise: a dense model's pool is planned after its
+/// placement (`paged_plan`), and a MoE model without --parallel N serves
+/// one request at a time.
 fn pool_ask(
     moe: Option<&str>,
     parallel: usize,
     parallel_set: bool,
     device: Device,
     paged: bool,
+    one_gpu: bool,
     kv_pages: Option<usize>,
 ) -> Option<crate::lm::PoolAsk> {
-    let arch = moe.filter(|_| parallel > 1 && parallel_set)?;
-    (arch != "deepseek2" && device == Device::Cuda && paged).then_some(crate::lm::PoolAsk {
+    moe.filter(|_| parallel > 1 && parallel_set)?;
+    let refused = pool_refusal(moe, parallel, parallel_set, device, paged, one_gpu);
+    refused.is_none().then_some(crate::lm::PoolAsk {
         slots: parallel,
         pages: kv_pages,
     })
@@ -2534,7 +2569,7 @@ struct PagedPlan {
 /// smaller pool leaves room for the Q6_K prefill copy). The cap is the
 /// context `want`, at most the pages' tokens (a request alone always has
 /// its pages: idle prefixes give theirs up), a whole number of pages;
-/// under 1024, or 2 slots, no pool.
+/// under 1024 (`PAGED_MIN_CAP`), or 2 slots, no pool.
 fn paged_plan(
     n: &crate::cuda::qwen2::CudaQwen2,
     kv: CacheKv,
@@ -2544,8 +2579,20 @@ fn paged_plan(
     exact: bool,
 ) -> Option<PagedPlan> {
     let fixed = |cap: usize| n.serve_paged_bytes(kv, slots, cap, 0);
-    paged_plan_with(want, slots, free, exact, fixed, n.page_bytes(kv))
+    paged_plan_with(
+        want,
+        slots,
+        free,
+        exact,
+        fixed,
+        n.page_bytes(kv),
+        PAGED_MIN_CAP,
+    )
 }
+
+/// The shortest cap a dense model's paged pool is planned at: under it,
+/// reserved slots (the fallback) serve better than a pool of tiny caps.
+const PAGED_MIN_CAP: usize = 1024;
 
 /// A MoE model's paged pool (M3a) for `free` bytes of GPU memory, the
 /// slots of `ask` (`pool_ask`): `paged_plan_with` over the GPU half's
@@ -2555,6 +2602,7 @@ fn paged_plan(
 /// the pool would take the memory the placement left free for the
 /// driver, `moe::RESIDENT_HEADROOM`). The ask's default, one context's
 /// pages, is the memory the placement budgeted (`moe::place_resident`).
+/// The arithmetic is `moe_plan_with`'s.
 fn moe_paged_plan(
     n: &crate::moe::MoeQwen3,
     kv: CacheKv,
@@ -2568,7 +2616,27 @@ fn moe_paged_plan(
         g.serve_paged_bytes(kv, ask.slots, cap, 0)
             .saturating_add(n.pool_scratch_bytes(cap))
     };
-    paged_plan_with(ctx, ask.slots, free, exact, fixed, g.page_bytes(kv))
+    moe_plan_with(ctx, ask, free, exact, fixed, g.page_bytes(kv))
+}
+
+/// `moe_paged_plan` over a model of the memory (`paged_plan_with`'s
+/// `fixed` and `page`). The whole context is planned however short (the
+/// dense pool's floor, `PAGED_MIN_CAP`, is for its fallback to reserved
+/// slots, which a MoE pool hasn't): `--ctx 512 --parallel 2` serves where
+/// it fits (#291 review: it was refused as not fitting, told to shorten
+/// --ctx). Only a cap shrunk to what the pages hold (no --ctx) is held to
+/// the floor, so no plan always means a shorter --ctx (or fewer slots)
+/// would be one.
+fn moe_plan_with(
+    ctx: usize,
+    ask: crate::lm::PoolAsk,
+    free: usize,
+    exact: bool,
+    fixed: impl Fn(usize) -> usize,
+    page: usize,
+) -> Option<PagedPlan> {
+    let floor = ctx.min(PAGED_MIN_CAP);
+    paged_plan_with(ctx, ask.slots, free, exact, fixed, page, floor)
         .map(|p| cap_pages(p, ask.pages_at(ctx)))
 }
 
@@ -2587,7 +2655,8 @@ fn cap_pages(p: PagedPlan, most: usize) -> PagedPlan {
 /// the view's bytes besides the pages at a cap, `page` a page's bytes.
 /// `exact` (--ctx given): the cap is `want` or there's no paged plan (the
 /// caller falls back to reserved slots, one request at a time at worst):
-/// at least one full sequence of --ctx always fits.
+/// at least one full sequence of --ctx always fits. A cap under `floor`
+/// is no plan (`PAGED_MIN_CAP` for a dense pool, `moe_plan_with`'s).
 fn paged_plan_with(
     want: usize,
     slots: usize,
@@ -2595,6 +2664,7 @@ fn paged_plan_with(
     exact: bool,
     fixed: impl Fn(usize) -> usize,
     page: usize,
+    floor: usize,
 ) -> Option<PagedPlan> {
     if slots < 2 {
         return None;
@@ -2621,7 +2691,7 @@ fn paged_plan_with(
             lo * PAGE_TOKENS
         }
     };
-    (cap >= 1024).then(|| PagedPlan {
+    (cap >= floor.max(1)).then(|| PagedPlan {
         slots,
         cap,
         pages: pages(cap).expect("holds"),

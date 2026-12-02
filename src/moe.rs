@@ -372,18 +372,21 @@ fn place_resident<'g>(
         if let GpuExperts::N(n) = want
             && pick.len() < n
         {
+            // What was placed first: the serving pool's pages, or one cache.
+            let after = match pool {
+                Some(a) => format!("the slot pool's {} KV pages", a.pages_at(net.ctx)),
+                None => format!("a ctx-{} cache", net.ctx),
+            };
             match n > all.len() {
                 true => eprintln!(
                     "moe:         --gpu-experts {n}: the model has {} MoE layers; {} fit after \
-                     a ctx-{} cache",
+                     {after}",
                     all.len(),
                     pick.len(),
-                    net.ctx
                 ),
                 false => eprintln!(
-                    "moe:         --gpu-experts {n}: {} fit after a ctx-{} cache",
+                    "moe:         --gpu-experts {n}: {} fit after {after}",
                     pick.len(),
-                    net.ctx
                 ),
             }
         }

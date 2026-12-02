@@ -23,20 +23,26 @@
   already reserved), named so the placement can set it aside. Nothing else there (#289's items are another PR's).
 - `src/cuda/qwen2/moe.rs`: `moe_pool_scratch_bytes` (`moe_bufs`' sizes, plus `ResBufs` when experts are resident).
 - `src/serve.rs`:
-  - `moe_parallel_refusal` is `pool_refusal(arch, parallel, parallel_set, device, paged)`. It refuses an explicit
-    `--parallel N` (N > 1) before the placement where a MoE model has no pool: deepseek2 (MLA, M9b), `--device
-    cpu`, `AXON_PAGED_KV=0`. qwen3moe and gpt-oss on the GPU, paged, pass. (Deviation: the design's took only the
+  - `moe_parallel_refusal` is `pool_refusal(arch, parallel, parallel_set, device, paged, one_gpu)`. It refuses an
+    explicit `--parallel N` (N > 1) before the placement where a MoE model has no pool: deepseek2 (MLA, M9b),
+    `--device cpu`, `AXON_PAGED_KV=0`, several `--gpus` / `AXON_GPUS` (a pipeline; added in review, as main refused
+    it there). qwen3moe and gpt-oss on one GPU, paged, pass. (Deviation: the design's took only the
     architecture and refused only deepseek2; the CPU and the unpaged case would then have been refused only after
     the model loaded, by the generic check, with words about one GPU; main refused them before loading.)
   - `pool_ask(..)`: `Some(PoolAsk { slots: N, pages: kv_pages })` exactly where `pool_refusal` lets an explicit
-    `--parallel N` through; `kv_pages` is `Opts::kv_pages`, else `AXON_KV_PAGES`. Into `Placing.pool`.
+    `--parallel N` through (it calls it); `kv_pages` is `Opts::kv_pages`, else `AXON_KV_PAGES`. Into `Placing.pool`.
   - `Opts::gpu_experts` and `--gpu-experts N|auto` (None: `AXON_GPU_EXPERTS`, as before), into `Placing`.
   - The after-load check admits `Inner::Moe` with an ask. The plan's MoE arm: `moe_paged_plan` is
     `paged_plan_with(ctx, ..)` over `serve_paged_bytes` of the GPU half plus `pool_scratch_bytes`, then `cap_pages`
     at `ask.pages_at(ctx)` (without the cap the pool would take the headroom the placement left for the driver).
     The cap is at most the context the model was placed for. No plan: refused at start with the pool's size and
     the free memory (a MoE pool is paged only, so there are no reserved slots to fall back to). `cap_pages` is
-    also what the dense `kv_pages` arm did inline (the same arithmetic).
+    also what the dense `kv_pages` arm did inline (the same arithmetic). The dense planner's 1024-token floor
+    (`PAGED_MIN_CAP`: under it reserved slots serve better) is a `paged_plan_with` argument now; a MoE plan
+    (`moe_plan_with`) takes `min(ctx, 1024)`, so a short `--ctx` (512) that fits is planned whole, and only a cap
+    shrunk below 1024 (no `--ctx`, little memory) is no plan (review: `--ctx 512 --parallel 2` was refused as not
+    fitting, told to shorten `--ctx`). A plan with fewer pages than asked (an `AXON_KV_PAGES` past what fits) says
+    so at start.
   - Shared prefix pages are off on a MoE pool whatever asked (`set_share(false)`), with a start line
     (`moe_share_line`; under `--quiet` too when `AXON_SHARE_KV=1` asked).
   - The banner: the placement (`describe`: attention on the GPU, how many expert layers resident) and `N slots over
@@ -59,21 +65,28 @@ MXFP4, harmony), where present (bella has all three). Placements: all experts on
    layers resident: 40 pages, `kv_grow` 0, 6 counting completions growing past the pool side by side: preempted
    > 0, every reply == alone, no page leak.
 3. `serve_moe_cache_ram` gains the pool arm (`--parallel 2`, 12 pages) on the pruned 30B and gpt-oss-20b.
-4. `pool_refusal_predicate` (replaces `moe_parallel_refusal_predicate`), `pool_ask_only_when_asked`,
-   `moe_plan_capped_at_the_ask` (unit); `moe_place_reserves_the_pool` (GPU, real models at ctx 32768: an ask of
+4. `pool_refusal_predicate` (replaces `moe_parallel_refusal_predicate`; several GPUs too), `pool_ask_only_when_asked`,
+   `moe_plan_capped_at_the_ask` (unit; through `moe_plan_with`: `--ctx` 512 and 100 planned whole where the dense
+   floor makes none, a shrunk cap under 1024 none); `moe_place_reserves_the_pool` (GPU, real models at ctx 32768: an ask of
    half the free memory places at most auto's layers and its pool fits beside them, fewer layers where the pool
    wouldn't fit after auto's; one context's pages within two layers of one cache's, its pool fits);
-   `serve_moe_pool_before_experts` (gpt-oss at auto with a pool of half the free memory starts with every page).
+   `serve_moe_pool_before_experts` (gpt-oss at auto with a pool of half the free memory starts with every page;
+   that experts are resident beside it is `moe_place_reserves_the_pool`'s check, not visible over HTTP).
 5. `serve_moe_tool_calls_batched`: on the 4x0.6B a named tool_choice opens each reply inside a Hermes call, so
    every argument token is drawn under the grammar's mask (`RowHead::Sample.mask` on MoE rows), greedy and sampled,
    sent together with a plain request; on gpt-oss (harmony: its calls aren't masked, the design's wording assumed
    they were) the weather call beside a plain request. Each reply == the one-request server's; calls were made.
    (Deviation: the design named `serve_gptoss_tool_calls` at `--parallel 2`; that test's requests run one at a
    time, so a pool would serve each alone on the view path and test no batch.)
+6. `serve_moe_pool_shares_nothing` (review): a 4x0.6B `--parallel 2` pool asked to share (`Opts::share`, as
+   `AXON_SHARE_KV=1`), two requests with a 3+-page common prefix: /slots has no `pages_warm` (the index's count,
+   there only with sharing on) and /metrics no shared prompt tokens. Without it, deleting the MoE arm of the
+   sharing switch passed every test (the bits are the same either way).
 
 Mutants (release harness of the code sha with one change each; each must make its test fail):
 - `row`: `BatchLm::step for MoeQwen3` gives a batched step's row 1 row 0's token -> `serve_moe_batched_matches_solo`.
 - `ask`: serve places the experts without the pool's ask (`pool: None`) -> `serve_moe_pool_before_experts`.
+- `share`: the MoE arm of the sharing switch deleted (a MoE pool shares when asked) -> `serve_moe_pool_shares_nothing`.
 
 ## How it was verified
 All jobs on bella (RTX 5070 Ti Laptop, sm_120), normal (non-timing) jobs; no pods. The table is in the PR body
@@ -85,3 +98,10 @@ All jobs on bella (RTX 5070 Ti Laptop, sm_120), normal (non-timing) jobs; no pod
 - `GRAPH_BYTES` was measured on dense step graphs; a resident MoE step has about twice the nodes. The placement
   reserves `SERVE_GRAPH_BYTES` as measured for dense; a capture that runs out falls back to kernels (same bits).
   PR C should read `pool_graph_bytes` on a MoE pool.
+- Deviation (design §3.3): the placement doesn't subtract the slot view's own MoE decode graphs (`(n_layers + 1)
+  x 4`). They come out of `RESIDENT_HEADROOM`, as on main's one-cache path, and the pool never takes that headroom
+  (its pages are capped at the ask), so a capture that doesn't fit falls back to kernels at worst (same bits).
+- Serve-level gaps (review), for PR C or a follow-up: no MoE pool test with `--kv q8`; preemption at serve level
+  only on the 4x0.6B (gpt-oss's windowed rows under refeed are covered at the backend); the tier and preemption
+  never together on a MoE pool. `--cache-ram auto` pins a quarter of `MemAvailable`, which counts the page cache
+  holding mapped CPU experts: a throughput question for PR C.
