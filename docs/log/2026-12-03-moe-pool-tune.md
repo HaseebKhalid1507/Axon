@@ -71,7 +71,74 @@ round trip, CPU experts and distinct experts, summed by rows). It decides:
   1 / 4 / 8 in the remaining minutes: informational.
 
 ## What changed
-(filled in with the PR)
+- `AXON_MOE_PROFILE` covers a pool's steps and feeds (`src/cuda/qwen2/moe.rs`): steps summed by their rows, a report
+  every 64 steps of that many rows, with the `launch` (host issue time) and `used` (distinct experts a CPU layer ran)
+  columns. A profiled step is never captured and gives the same bits (`moe_pool_graphs`).
+- `AXON_MOE_DECODE_NB` (the anatomy's switch, f7c1325) is gone again (943e149): the rule below dropped `Kind::Decode`.
+  `src/model/moe.rs` is main's.
+- No floor constant: the provisional MoE default is 256, main's (below). The bella timing run confirms or replaces it.
+- `serve_moe_short_ctx` (#291 review), `scripts/m3a_bench.py` (the bench client).
 
 ## Results
-(filled in after the runs)
+
+### The anatomy: 1202-220724-fa5d (normal bella job, RTX 5070 Ti Laptop, co-tenants allowed)
+f7c1325 vs main c0aeb44. Every server's banner: `14 of 24 expert layers resident on the GPU (5.55 GiB)`, ctx 32768;
+the pool's `4 slots over 512 KV pages x 64 = 32768 tokens (1.50 GiB)`. Job peak VRAM 9,756 MB, RAM 9,801 MB: the pinned
+placement plus a 4-slot pool fits at `--ctx 32768`. (The first anatomy, 1202-213502-819f, is void: its scripts didn't
+pass `--device cuda`, so serve ran on the CPU and the pool arms refused to start. Fixed, and a server that dies now
+fails the job.) Exactness: every request's md5 equal across the 6 servers (main, pool at floors 64/128/256, the two
+profiled ones): 31 of 31 keys, 124 replies.
+
+Profiled pool steps (`AXON_MOE_PROFILE`, medians of the 64-step reports; experts = the 10 CPU layers' sum a step):
+
+| rows | arm | n | wall ms | CPU experts ms | launch ms | launch % of wall |
+|---|---|---|---|---|---|---|
+| 2 | Wide (prof) | 8 | 38.41 | 22.66 | 0.396 | 1.02 |
+| 2 | Decode, NB=8 (profd) | 8 | 40.00 | 24.13 | 0.448 | 1.13 |
+| 4 | Wide (prof) | 7 | 48.47 | 31.80 | 0.414 | 0.86 (max 0.93) |
+| 4 | Decode, NB=8 (profd) | 7 | 51.37 | 31.62 | 0.395 | 0.75 |
+
+- **`Kind::Decode`: dropped.** The rule asks for >= 5 % less CPU-expert time at both 2 and 4 rows. Measured: +6.5 %
+  (slower) at 2 rows, -0.6 % at 4. The timing run's `pool-256-d8` arm is informational now.
+- **PR D (segment graphs): closed.** Launch is 0.86 % of a mixed 4-row step's wall (max 0.93 %), far under the 8 %
+  threshold. The steps are CPU-expert bound: experts are 65 % of a 4-row step's wall, GPU segments 30 %.
+- **The floor (provisional): 256, main's.** The turn in flight (one pair a size; diff = in-flight TTFT - alone TTFT,
+  bg = the 3 decoding streams' ITL during the turn's prefill):
+
+| floor | 64 diff | 256 diff | 1,110 diff | 64 in-flight TTFT | bg ITL p99 (64 / 256 / 1,110) |
+|---|---|---|---|---|---|
+| 64 | 161 ms | 99 ms | 1,824 ms | 694 ms | 539 / 1,777 / 856 ms |
+| 128 | 28 ms | -6 ms | 1,057 ms | 636 ms | 583 / 1,832 / 997 ms |
+| 256 | 109 ms | 173 ms | -85 ms | 682 ms | 625 / 2,030 / 2,486 ms |
+| main | 11,713 ms | 12,345 ms | 12,812 ms | 12,367 ms | 25 / 23 / 24 ms |
+
+  No floor meets bar 1: the 64-token turn's in-flight TTFT is 636-694 ms against the 0.5 s bar. At this placement
+  the same turn alone already takes 533-654 ms (main 654 ms): 71 new tokens through 10 CPU expert layers. So the rule
+  falls back to the lowest 1,110-token difference, which is floor 256. One pair a size is noisy (floor 256's alone
+  TTFT was 8.30 s vs 7.34-7.83 s on the others), but the ordering fits the mechanism: a 1,110-token prompt waits for
+  one decode step a chunk (5 chunks at 256, 9 at 128, 18 at 64). Reported, not changed after the fact: bar 1's
+  absolute 0.5 s part can't be met at `--gpu-experts 14` on this laptop at any floor. The paired-difference part
+  (<= 0.5 s) passes at 256 for every size here.
+
+### RTX 4090 pod: 1202-221105-d8b7 (`--timing 4090`, secure, FOREIGN_GPU 0 % over 13 samples)
+f7c1325 (pool, `--parallel 8`) vs main c0aeb44 (one at a time), Qwen3-30B-A3B-Instruct-2507 Q4_K_M at
+`--gpu-experts auto`. The banner says `48 of 48 expert layers resident on the GPU (16.35 GiB)` at `--ctx 8192` (the
+first probe). 2 rounds, rotated. Exactness: 84 of 84 requests have the same md5 on main and the pool, round by round.
+
+| cell | main r0 / r1 | pool r0 / r1 | pool TTFT p50 | main TTFT p50 |
+|---|---|---|---|---|
+| C = 1 agg tok/s | 228.8 / 226.7 | 227.7 / 226.6 | 52 ms | 48 ms |
+| C = 4 agg tok/s | 229.0 / 227.7 | 477.5 / 500.0 | 100-151 ms | 3.40 s |
+| C = 8 agg tok/s | 229.0 / 227.2 | 820.4 / 820.4 | 203-206 ms | 7.87-7.91 s |
+
+- **Bars: all met.** C = 8 / the pool's C = 1 = 820.4 / 227.1 = **3.61x** (bar 2.5x). Pool C = 1 / main's C = 1 =
+  227.1 / 227.7 = 0.997 (bar 0.95). TTFT p50 at C = 8: 0.20 s (bar < 1 s). C = 4: 2.15x.
+- The pool's ITL p99 at C = 8 is 56 ms (main 4.6 ms). That's decoding streams stalled behind newly admitted prompts'
+  prefill chunks. Recorded, not a bar.
+- gpt-oss-20b at 24 of 24 resident, `--ctx 8192`, one round (informational): pool C = 1 / 4 / 8 = 147.7 / 317.0 /
+  549.5 tok/s (C = 8: 3.72x its C = 1) vs main 148.4 / 148.7 / 148.7. TTFT p50 at C = 8: 0.18 s vs 12.13 s. ITL p99
+  at C = 8: 90 ms.
+
+### bella, `--timing bella`: 1202-213922-594d
+Queued for the owner window (01:30-10:00), on f7c1325, the measured binary. Its floor cells confirm or replace the
+provisional 256.
