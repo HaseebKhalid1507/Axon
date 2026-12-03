@@ -1,0 +1,44 @@
+[axon-run 21:35:02] submitted 1202-213502-819f by /home/haseeb/.cache/axon-wt-moetune: /home/haseeb/.cache/axon-moetune/anat.sh /home/haseeb/.cache/axon-moetune/bin/axon-f7c1325 /home/haseeb/.cache/axon-moetune/bin/axon-base-c0aeb44 /home/haseeb/.cache/axon-moetune/anat-f7c1325
+[axon-run 21:48:35] scope axon-job-1202-213502-819f-1796266115.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 20000 MB): an OOM here kills only this job
+[axon-run 21:48:35] job 1202-213502-819f -> bella: systemd-run --user --scope --quiet --unit=axon-job-1202-213502-819f-1796266115 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /home/haseeb/.cache/axon-moetune/anat.sh /home/haseeb/.cache/axon-moetune/bin/axon-f7c1325 /home/haseeb/.cache/axon-moetune/bin/axon-base-c0aeb44 /home/haseeb/.cache/axon-moetune/anat-f7c1325
+axon-q 21:48:35 waiting: stagger
+axon-q 21:48:52 start slot 16-23: /home/haseeb/.cache/axon-moetune/anat.sh /home/haseeb/.cache/axon-moetune/bin/axon-f7c1325 /home/haseeb/.cache/axon-moetune/bin/axon-base-c0aeb44 /home/haseeb/.cache/axon-moetune/anat-f7c1325
+M host parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06
+M cand b488d25a1b0e7be5 base e801abc043faaf80
+=== t256: env [] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G --parallel 4] cells [c1 c2 c4 inflight] 21:48:52
+DIED t256
+axon: --parallel 4: a mixture-of-experts model batches requests on the GPU only (--device cuda); on the CPU it serves one request at a time (--parallel 1)
+try 'axon --help'
+PROFILE-LINES t256 0
+=== prof: env [AXON_MOE_PROFILE=1] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G --parallel 4] cells [c1 c2 c4] 21:48:52
+DIED prof
+axon: --parallel 4: a mixture-of-experts model batches requests on the GPU only (--device cuda); on the CPU it serves one request at a time (--parallel 1)
+try 'axon --help'
+PROFILE-LINES prof 0
+=== profd: env [AXON_MOE_PROFILE=1 AXON_MOE_DECODE_NB=8] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G --parallel 4] cells [c1 c2 c4] 21:48:53
+DIED profd
+axon: --parallel 4: a mixture-of-experts model batches requests on the GPU only (--device cuda); on the CPU it serves one request at a time (--parallel 1)
+try 'axon --help'
+PROFILE-LINES profd 0
+=== t64: env [] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G --parallel 4 --prefill-chunk 64] cells [inflight] 21:48:53
+DIED t64
+axon: --parallel 4: a mixture-of-experts model batches requests on the GPU only (--device cuda); on the CPU it serves one request at a time (--parallel 1)
+try 'axon --help'
+PROFILE-LINES t64 0
+=== t128: env [] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G --parallel 4 --prefill-chunk 128] cells [inflight] 21:48:54
+DIED t128
+axon: --parallel 4: a mixture-of-experts model batches requests on the GPU only (--device cuda); on the CPU it serves one request at a time (--parallel 1)
+try 'axon --help'
+PROFILE-LINES t128 0
+=== main: env [] args [--gpu-experts 14 --ctx 32768 --cache-ram 3G] cells [c1 c2 c4 inflight] 21:48:54
+UP main after 3x0.5s: 
+RATIO 1.0000
+{"cell": "classic", "tag": "main", "round": 0, "c": 1, "n": 4, "wall_s": 80.718, "agg_tok_s": 12.69, "completion_tokens": 1024, "ttft_p50_ms": 7458.576417993754, "ttft_p99_ms": 7546.9146450050175, "itl_p50_ms": 48.613418941386044, "itl_p99_ms": 58.66698699537665, "md5": "ad5c136a3264", "t_start": 846972.370509973}
+{"cell": "classic", "tag": "main", "round": 0, "c": 2, "n": 4, "wall_s": 82.626, "agg_tok_s": 12.39, "completion_tokens": 1024, "ttft_p50_ms": 27914.584144949913, "ttft_p99_ms": 28924.296787008643, "itl_p50_ms": 48.777015996165574, "itl_p99_ms": 79.48855601716787, "md5": "e9c3b86bc022", "t_start": 847053.149804977}
+{"cell": "classic", "tag": "main", "round": 0, "c": 4, "n": 8, "wall_s": 167.929, "agg_tok_s": 12.2, "completion_tokens": 2048, "ttft_p50_ms": 70612.5363940373, "ttft_p99_ms": 71495.74426794425, "itl_p50_ms": 49.19823899399489, "itl_p99_ms": 71.47593796253204, "md5": "6f770e41ca74", "t_start": 847135.858683517}
+{"cell": "inflight", "tag": "main", "round": 0, "turn": 64, "pairs": 1, "diffs_ms": [53735.22904398851], "diff_p50_ms": 53735.22904398851, "alone_ttft_ms": [3384.8290200112388], "inflight_ttft_ms": [57120.05806399975], "cached_alone": [6005], "cached_inflight": [5952], "new_tokens": [71], "bg_itl_during_p50_ms": 63.079782063141465, "bg_itl_during_p99_ms": 100.48904397990555, "bg_itl_other_p50_ms": 73.9103730302304, "bg_itl_other_p99_ms": 101.21307999361306}
+{"cell": "inflight", "tag": "main", "round": 0, "turn": 256, "pairs": 1, "diffs_ms": [54020.25748905726], "diff_p50_ms": 54020.25748905726, "alone_ttft_ms": [5746.619852958247], "inflight_ttft_ms": [59766.877342015505], "cached_alone": [6006], "cached_inflight": [5952], "new_tokens": [262], "bg_itl_during_p50_ms": 62.025877996347845, "bg_itl_during_p99_ms": 109.95100997388363, "bg_itl_other_p50_ms": 61.5710950223729, "bg_itl_other_p99_ms": 75.42827795259655}
+{"cell": "inflight", "tag": "main", "round": 0, "turn": 1110, "pairs": 1, "diffs_ms": [58987.6865480328], "diff_p50_ms": 58987.6865480328, "alone_ttft_ms": [21785.483308020048], "inflight_ttft_ms": [80773.16985605285], "cached_alone": [6006], "cached_inflight": [5952], "new_tokens": [1117], "bg_itl_during_p50_ms": 63.182575977407396, "bg_itl_during_p99_ms": 131.78493699524552, "bg_itl_other_p50_ms": 110.69527303334326, "bg_itl_other_p99_ms": 215.50156793091446}
+PROFILE-LINES main 0
+ANAT-DONE 22:06:16
+[axon-run 22:06:16] exit 0 after 1060.4s (host bella)

@@ -1,0 +1,49 @@
+{
+ "label": "moetune-anat",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1202-213403-1426",
+   "name": "moetune-f7c1325-units",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "f7c1325",
+   "binary": "axon-test-f7c1325",
+   "started": 1796266109.975046,
+   "ended": 1796266115.7847183,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "83fb2d98794c826b3f898cd6b245f88cd1334b03460f916e03e9ae96e09b4494",
+   "log_bytes": 1680
+  },
+  {
+   "job": "1202-213502-819f",
+   "name": "moetune-f7c1325-anat",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "f7c1325",
+   "binary": "anat.sh",
+   "started": 1796266115.7847183,
+   "ended": 1796267175.4659622,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "e5e37c5f6baff11b556d46306117a865261d2fe11f46eac03356c79e93582962",
+   "log_bytes": 5614
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-02 22:06:19 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
