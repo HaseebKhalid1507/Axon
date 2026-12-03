@@ -1609,3 +1609,176 @@ fn moe_pool_backend() {
         eprintln!("{what}: Backend's MoE pool == alone");
     }
 }
+
+/// `m`'s MoE net on `g` with a `ctx` cache's (f16) context, `want` layers'
+/// experts placed after `pool` (`MoeQwen3::new_placed`).
+fn placed<'m, 'g>(
+    g: &'g Gpu,
+    km: &'g Module<'g>,
+    mm: &'g Module<'g>,
+    m: &'m Model,
+    ctx: usize,
+    want: GpuExperts,
+    pool: Option<PoolAsk>,
+) -> MoeQwen3<'m, 'g> {
+    MoeQwen3::new_placed(g, km, mm, m, ctx, CacheKv::F16, false, true, want, pool).unwrap()
+}
+
+/// The pool `moe_place_reserves_the_pool` asks for: about half of `free`
+/// in pages of `page` bytes, over slots of `ctx` positions, at least 4 and
+/// as many as hold every page asked for (`PoolAsk::pages_at` caps the ask
+/// at a page per position per slot). A fixed 4 didn't (#291's new-rel
+/// gate): the pruned 30B-A3B's pages are 384 KiB (3 layers), half of ~9.7
+/// GiB is 13221 of them, 4 slots of 32768 hold 2048, and the test asserted
+/// its own setup instead of the placement.
+fn half_free_ask(free: usize, page: usize, ctx: usize) -> PoolAsk {
+    let pages = free / 2 / page.max(1);
+    let per = ctx.div_ceil(crate::kvsave::PAGE);
+    PoolAsk {
+        slots: pages.div_ceil(per).max(4),
+        pages: Some(pages),
+    }
+}
+
+/// `half_free_ask` is what the pool gets (`pages_at` takes every page
+/// asked for) whatever the memory and the model's page: the real models'
+/// F16 pages (the pruned 30B-A3B's 384 KiB, Qwen3-MOE-4x0.6B's 7 MiB,
+/// gpt-oss-20b's 3 MiB), a fixture-sized one, from 1 to 80 GiB free. CPU
+/// only: it catches the setup `moe_place_reserves_the_pool` runs on a GPU
+/// where its models are (a fixed 4 slots fails here at the pruned page).
+#[test]
+fn half_free_ask_under_the_cap() {
+    const GIB: usize = 1 << 30;
+    let page = |layers: usize, kv_dim: usize| 2 * layers * crate::kvsave::PAGE * kv_dim * 2;
+    let pages = [
+        page(3, 4 * 128),
+        page(28, 8 * 128),
+        page(24, 8 * 64),
+        page(3, 64),
+    ];
+    assert_eq!(pages[..3], [384 << 10, 7 << 20, 3 << 20]);
+    for ctx in [1024, 32768, 40960] {
+        for free in [GIB, 8 * GIB, 9 * GIB + 700 * (1 << 20), 22 * GIB, 80 * GIB] {
+            for page in pages {
+                let a = half_free_ask(free, page, ctx);
+                let want = free / 2 / page;
+                assert_eq!(a.pages, Some(want));
+                assert_eq!(
+                    a.pages_at(ctx),
+                    want,
+                    "{free} free, {page} B pages, ctx {ctx}"
+                );
+                assert!(a.slots >= 4);
+                // No more slots than the pages need (or 4).
+                let per = ctx.div_ceil(crate::kvsave::PAGE);
+                assert!(a.slots == 4 || (a.slots - 1) * per < want, "{a:?}");
+            }
+        }
+    }
+}
+
+/// `place_resident` with a serving pool's ask (M3a PR B: `axon serve
+/// --parallel N`): the pool's pages first, then the experts.
+/// - An ask of about half the free memory (`half_free_ask`: over as many
+///   slots as hold it, 4 at least): `auto` places at most what it
+///   places without one, and the pool asked for, made as serve makes it
+///   (`new_pool_with`, a slot view: both scratches), fits beside the
+///   experts placed; where that pool doesn't fit after the experts placed
+///   without the ask, fewer layers are resident with it.
+/// - The default ask (one context's pages, `PoolAsk::pages_at`): within
+///   two layers of what one cache of the context leaves room for (main's
+///   rule), and its pool fits.
+///
+/// Real models (a fixture's experts are a few KiB): gpt-oss-20b, and the
+/// pruned 30B-A3B where its twins run (sm_80+).
+#[test]
+fn moe_place_reserves_the_pool() {
+    let Some(g) = crate::testutil::gpu() else {
+        return;
+    };
+    let (slots, ctx) = (4usize, 32768usize);
+    for src in [MODELS[2], MODELS[0]] {
+        if !twins(&g, &src) {
+            eprintln!("{}: no resident experts on this GPU", src.name);
+            continue;
+        }
+        let Some(m0) = (src.load)() else {
+            continue;
+        };
+        let km = Kernels::module_for(&g, &m0).unwrap();
+        let mm = Kernels::moe_module_for(&g, &m0).unwrap();
+        // Whether serve's pool of `slots` slots and `pages` pages and its
+        // view fit beside `net`.
+        let fits = |net: &MoeQwen3, slots: usize, pages: usize| {
+            let p = net.new_pool_with(slots, ctx, pages, None);
+            p.and_then(|p| net.slot_cache(&p, 0).map(|_| ())).is_ok()
+        };
+        let (free0, page) = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::N(0), None);
+            let free = g.info().unwrap().free_bytes as usize;
+            (free, net.gpu_net().page_bytes(CacheKv::F16))
+        };
+        let big = half_free_ask(free0, page, ctx);
+        let pages = big.pages_at(ctx);
+        assert_eq!(
+            Some(pages),
+            big.pages,
+            "{}: the ask under the cap",
+            src.name
+        );
+        let (r_a, fits_a) = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, None);
+            (net.resident_layers(), fits(&net, big.slots, pages))
+        };
+        let r_b = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, Some(big));
+            assert!(
+                fits(&net, big.slots, pages),
+                "{}: the pool asked for",
+                src.name
+            );
+            net.resident_layers()
+        };
+        let def = PoolAsk { slots, pages: None };
+        let r_d = {
+            let m = (src.load)().unwrap();
+            let net = placed(&g, &km, &mm, &m, ctx, GpuExperts::Auto, Some(def));
+            assert!(
+                fits(&net, slots, def.pages_at(ctx)),
+                "{}: one context's pool",
+                src.name
+            );
+            net.resident_layers()
+        };
+        eprintln!(
+            "{}: {pages} pages ({:.2} GiB of {:.2} free, {} slots): {} layers resident beside \
+             them, {} without the ask (its pool fits after them: {fits_a}); one context's pages: {}",
+            src.name,
+            (pages * page) as f64 / (1u64 << 30) as f64,
+            free0 as f64 / (1u64 << 30) as f64,
+            big.slots,
+            r_b.len(),
+            r_a.len(),
+            r_d.len()
+        );
+        assert!(!r_a.is_empty(), "{}: auto placed nothing", src.name);
+        assert!(r_b.len() <= r_a.len(), "{}", src.name);
+        if !fits_a {
+            assert!(
+                r_b.len() < r_a.len(),
+                "{}: the ask moved no layer",
+                src.name
+            );
+        }
+        assert!(
+            r_d.len() <= r_a.len() + 1 && r_d.len() + 2 >= r_a.len(),
+            "{}: one context's pages: {} layers, one cache: {}",
+            src.name,
+            r_d.len(),
+            r_a.len()
+        );
+    }
+}

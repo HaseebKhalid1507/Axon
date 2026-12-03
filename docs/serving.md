@@ -134,9 +134,19 @@ budget of before #131 (`--step-ms` less the last decode step) add `AXON_STEP_COS
   is copied). Every request's output is exactly what it
   gets alone, whatever else runs with it (greedy, and sampled with a `seed`): the batched
   kernels are bit-identical per row to the one-sequence ones. On the CPU, with
-  `--gpu-layers` (a CPU/GPU split), with a multi-GPU pipeline (several `AXON_GPUS`) and with
-  a mixture-of-experts model the server runs one request at a time; an explicit
-  `--parallel N` (N > 1) there is an error (for a MoE model, before its experts are placed).
+  `--gpu-layers` (a CPU/GPU split) and with a multi-GPU pipeline (several `AXON_GPUS`)
+  the server runs one request at a time; an explicit `--parallel N` (N > 1) there is an
+  error.
+- A mixture-of-experts model (qwen3moe, gpt-oss) batches only with an explicit
+  `--parallel N` (N > 1); without it, it serves one request at a time on one cache, as
+  before. Its slot pool is paged: N slots over one context's KV pages by default (the
+  memory one cache of the context takes; `AXON_KV_PAGES=P` sets the pages), placed before
+  its resident experts (`--gpu-experts N|auto`), so `auto` keeps about the layers it keeps
+  without the pool. A step is the dense pool's batched pass with each MoE layer's experts
+  on the GPU or the CPU, and every request's reply is still exactly what it gets alone, at
+  any placement. Shared prefix pages are off on a MoE pool (for now); `--cache-ram` keeps
+  its pages as for a dense pool. deepseek2 serves one request at a time (its MLA attention
+  has no slot pool yet), and `--parallel N` there is an error before its experts are placed.
 - Requests run each exactly as `gen` / `chat` would run it (greedy `/v1/completions` output
   is byte-identical to `axon gen`'s). The KV cache carries over between requests: a prompt
   that starts with tokens a cache (or a slot) already holds (a chat follow-up resending the

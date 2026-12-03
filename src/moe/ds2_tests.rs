@@ -590,6 +590,7 @@ fn ds2_resident_fallbacks_build_once() {
             false,
             true,
             GpuExperts::Auto,
+            None,
             env,
         )
         .unwrap();
@@ -644,6 +645,7 @@ fn ds2_resident_ram_refusal_releases_nothing() {
         false,
         true,
         GpuExperts::Auto,
+        None,
         env,
     );
     let e = match r {

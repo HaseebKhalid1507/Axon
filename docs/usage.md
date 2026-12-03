@@ -138,7 +138,7 @@ Defaults, as `axon --help` gives them:
   GPU, the rest on the CPU (0 = all on the CPU). Default: all of them if they fit with
   256 MiB to spare, else as many as fit with another 640 MiB left for the desktop; an
   explicit N only needs the 256 MiB.
-- `--gpu-experts N|auto` (gen, chat; `AXON_GPU_EXPERTS` for serve too; deepseek2 and
+- `--gpu-experts N|auto` (gen, chat, serve; `AXON_GPU_EXPERTS` too; deepseek2 and
   qwen3moe with `--device cuda`): the routed experts of N MoE layers resident on the GPU instead of the
   CPU, smallest layers first, as many as fit after the context's cache (`auto`: all that
   fit). Default 0. Same bits as on the CPU (the experts' GPU kernels are twins of the CPU's
@@ -147,8 +147,10 @@ Defaults, as `axon --help` gives them:
   and says why, as it does for gpt-oss (no MXFP4 twin yet). qwen3moe's bits are
   checked on Qwen3-MOE-4x0.6B and a pruned Qwen3-30B-A3B (the 30B's expert shapes); the full
   Qwen3-30B-A3B is untested end to end until its pod bench (`auto` vs `0`, text and speed) runs.
-  On the CPU and with dense models the flag does nothing. `axon serve` takes it as
-  `AXON_GPU_EXPERTS` and serves a MoE model one request at a time.
+  On the CPU and with dense models the flag does nothing. `axon serve` serves a MoE model
+  one request at a time unless `--parallel N` (N > 1) asks for a slot pool (qwen3moe,
+  gpt-oss): then the pool's KV pages are placed first and the experts after them
+  ([serving.md](serving.md)).
 - `--gpus L` (gen, chat; `AXON_GPUS=L` for serve too): the CUDA devices to run on. One
   (`--gpus 1`) runs the model there. Several (`--gpus 0,1`) split its layers across them in
   order (pipeline parallel): the first GPU runs the embedding and first layers, the last one

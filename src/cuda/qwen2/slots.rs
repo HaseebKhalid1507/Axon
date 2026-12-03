@@ -79,6 +79,11 @@ const MAX_GRAPHS: usize = 64;
 /// to kernels: `step_checked`).
 const GRAPH_BYTES: usize = 512 << 10;
 
+/// The graphs' share of a paged serve's VRAM (`serve_paged_bytes`): the
+/// pool's MAX_GRAPHS captured steps and its view's 6. A MoE placement
+/// sets it aside before its resident experts (`moe::place_resident`).
+pub(crate) const SERVE_GRAPH_BYTES: usize = (MAX_GRAPHS + 6) * GRAPH_BYTES;
+
 /// A slot's positions at most: kernels take a pass's start as an i32.
 const POS_MAX: usize = i32::MAX as usize;
 
@@ -284,7 +289,7 @@ impl<'g> CudaQwen2<'g> {
             - self.kv_cache_bytes(kv, ctx)
             - self.batch_bytes(self.batch_for(ctx), ctx)
             + samp
-            + (MAX_GRAPHS + 6) * GRAPH_BYTES)
+            + SERVE_GRAPH_BYTES)
             .saturating_add(self.pool_paged_bytes(kv, slots, ctx, pages))
     }
 
