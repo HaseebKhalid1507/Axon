@@ -33,23 +33,6 @@
 use super::{Kind, Pool, QuantizedAct, Qwen2, Weight, par_map, pool, with_rows_scratch};
 use crate::gguf::{Model, Tensor};
 
-/// The pool kind of a `moe_sub_batch` of nb tokens: `Kind::Wide` (every
-/// thread), or `Kind::Decode` for nb <= AXON_MOE_DECODE_NB (M3a PR C's
-/// measurement; unset or 0: Wide always). Participation only: no bits.
-fn batch_kind(nb: usize) -> Kind {
-    static NB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let max = *NB.get_or_init(|| {
-        std::env::var("AXON_MOE_DECODE_NB")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0)
-    });
-    match nb <= max {
-        true => Kind::Decode,
-        false => Kind::Wide,
-    }
-}
-
 /// llama.cpp's clamp of the renormalization sum (`build_moe_ffn`).
 const W_SUM_MIN: f32 = 6.103_515_6e-5;
 
@@ -819,8 +802,7 @@ impl<'a> Qwen2<'a> {
             .collect();
         let mut act = vec![0f32; nb * k * ffn];
         let base = pool::SendPtr(act.as_mut_ptr());
-        let kind = batch_kind(nb);
-        Pool::global().run_in(kind, items_a.len(), &|c| {
+        Pool::global().run(items_a.len(), &|c| {
             let (e, r0) = items_a[c];
             let ps = &pairs[off[e]..off[e + 1]];
             let n = ps.len();
@@ -874,7 +856,7 @@ impl<'a> Qwen2<'a> {
             .collect();
         let mut d = vec![0f32; nb * k * dim];
         let base = pool::SendPtr(d.as_mut_ptr());
-        Pool::global().run_in(kind, items_b.len(), &|c| {
+        Pool::global().run(items_b.len(), &|c| {
             let (e, r0) = items_b[c];
             let ps = &pairs[off[e]..off[e + 1]];
             let n = ps.len();
