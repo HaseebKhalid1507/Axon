@@ -1,0 +1,29 @@
+{
+ "label": "moetune-4f7c84f-fastrel-r2",
+ "verdict": "FAIL (1 of 1)",
+ "jobs": [
+  {
+   "job": "1203-012014-f75b",
+   "name": "moetune-4f7c84f-r2-fast-rel",
+   "rc": 143,
+   "verdict": "FAIL (rc 143)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "4f7c84f",
+   "binary": "axon-test-4f7c84f",
+   "started": 1796298556.3005075,
+   "ended": 1796300552.2584155,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "50260418a5f3c568940f55e7d9e9c75b1d4f9ce01f9a1097cb708dcbd2b0cc6b",
+   "log_bytes": 33214
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 07:22:34 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
