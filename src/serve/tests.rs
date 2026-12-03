@@ -7776,8 +7776,7 @@ fn serve_moe_batched_matches_solo() {
 
 /// A short context on a MoE pool, end to end (M3a; #291's review): `--ctx
 /// 512 --parallel 2` starts with one context's pages (8 of 64 positions,
-/// the slots sharing them: a reply past 4 pages makes the other wait or
-/// give its rows up), and gives each of `batch_bodies` alone, all at once
+/// the two slots sharing them), and gives each of `batch_bodies` alone, all at once
 /// and staggered the reply the one-request server at `--ctx 512` gives it,
 /// with every expert on the CPU and at `auto`. gpt-oss's windowed layers
 /// (128 positions) at a context barely four windows long. The MoE test

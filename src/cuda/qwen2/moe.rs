@@ -224,9 +224,10 @@ fn pass_report(p: &[Prof], nb: usize, wall_s: f64) {
 /// `pass_report`'s summary of `what` (`steps` passes of it, `wall_s` their
 /// wall time in all): per pass, the wall time, the GPU segments (synced
 /// for the profile) and the host's launching inside them, the round trips
-/// and the CPU experts' share of the wall time, the rest (the head, the
-/// last layer's x += y, the sync after it); then the distinct experts a CPU
-/// layer ran, the mean over the CPU layers.
+/// and the CPU experts' share of the wall time, the rest (the head after
+/// the last layer, the sync after it); then the distinct experts a CPU
+/// layer ran a pass (a layer's own passes: a feed of several passes is
+/// `steps` 1 but a pass each in its layers), the mean over the CPU layers.
 fn pass_line(p: &[Prof], what: &str, wall_s: f64, steps: f64) -> String {
     let sum = |i: usize| p.iter().map(|x| x[i]).sum::<f64>() / steps;
     let wall = wall_s / steps;
@@ -236,7 +237,10 @@ fn pass_line(p: &[Prof], what: &str, wall_s: f64, steps: f64) -> String {
         0 => String::new(),
         n => format!(
             "; experts used {:.1} a CPU layer",
-            p.iter().map(|x| x[P_USED]).sum::<f64>() / steps / n as f64
+            (p.iter().filter(|x| x[P_USED] > 0.0))
+                .map(|x| x[P_USED] / x[P_STEPS])
+                .sum::<f64>()
+                / n as f64
         ),
     };
     format!(
@@ -256,10 +260,13 @@ fn pass_line(p: &[Prof], what: &str, wall_s: f64, steps: f64) -> String {
 /// AXON_MOE_PROFILE's seconds per layer: the GPU segment (synced for the
 /// profile), the copy down and its wait, the host's unpacking, the CPU
 /// experts, y's packing and copy up; then the steps; then a batched pass's
-/// (`moe_ffn`) launch time, the host issuing the segment's kernels before
-/// the sync (the GPU runs them as they come: an upper bound on what
-/// launching kernel by kernel costs the segment), and the distinct experts
-/// a CPU layer ran (summed over the steps).
+/// (`moe_ffn`) launch time, the host's time from the segment's start (the
+/// last layer's experts handed over: after its sync if resident, after its
+/// round trip if not) to its sync: issuing that layer's resident experts
+/// and x += y, this layer's attention and router (the GPU runs them as they
+/// come). The head's issue after the last layer is in a pass's rest, so
+/// launch + rest bounds what launching kernel by kernel costs a pass. Last,
+/// the distinct experts a CPU layer ran (summed over the steps).
 type Prof = [f64; 8];
 
 /// `Prof`'s columns past the four round trip times.
@@ -324,13 +331,21 @@ impl MoeBufs<'_> {
     }
 
     /// Tests: the pool steps profiled since the last report, by rows: the
-    /// steps and each layer's distinct experts per step (0: resident).
+    /// steps, then per layer (a step's mean) its distinct experts (0:
+    /// resident), launch and GPU segment seconds (`Prof`).
     #[cfg(test)]
-    pub(crate) fn profiled_steps(&self) -> Vec<(usize, f64, Vec<f64>)> {
+    pub(crate) fn profiled_steps(&self) -> Vec<ProfiledSteps> {
         (self.steps.iter())
             .map(|(&rows, (p, _))| {
                 let n = p.last().map_or(0.0, |x| x[P_STEPS]);
-                (rows, n, p.iter().map(|x| x[P_USED] / n).collect())
+                let per = |i: usize| p.iter().map(|x| x[i] / n).collect();
+                ProfiledSteps {
+                    rows,
+                    steps: n,
+                    used: per(P_USED),
+                    launch: per(P_LAUNCH),
+                    gpu: per(0),
+                }
             })
             .collect()
     }
@@ -381,6 +396,18 @@ fn step_sum(steps: &mut StepSums, pp: &[Prof], rows: usize, wall_s: f64) -> Vec<
 /// A pool's profiled steps by rows: the `Prof` per layer and the wall
 /// time, summed (`step_sum`).
 type StepSums = std::collections::BTreeMap<usize, (Vec<Prof>, f64)>;
+
+/// Tests (`MoeBufs::profiled_steps`): the pool steps of `rows` rows
+/// profiled since the last report, and per layer a step's mean distinct
+/// experts, launch and GPU segment seconds.
+#[cfg(test)]
+pub(crate) struct ProfiledSteps {
+    pub rows: usize,
+    pub steps: f64,
+    pub used: Vec<f64>,
+    pub launch: Vec<f64>,
+    pub gpu: Vec<f64>,
+}
 
 /// What the CPU experts get per layer: the layer, nb normed states (token
 /// major), each token's k expert ids (rank order) and weights; they write
@@ -756,8 +783,9 @@ impl<'g> CudaQwen2<'g> {
     /// a row's bits don't depend on what else is in the pass: one
     /// sequence's tokens (`moe_tokens`, `moe_pool_feed`) or rows of many
     /// (`moe_pool_step`). `prof`: AXON_MOE_PROFILE's `Prof` per layer, one
-    /// step each (the GPU synced before each layer's experts). A pass whose
-    /// layers are all resident and unprofiled only enqueues: capturable.
+    /// step each (the GPU synced before each layer's experts; unprofiled,
+    /// not a clock read). A pass whose layers are all resident and
+    /// unprofiled only enqueues: capturable.
     fn moe_ffn<'s>(
         &'s self,
         kind: &'s MoeKind,
@@ -767,32 +795,36 @@ impl<'g> CudaQwen2<'g> {
         mut prof: Option<&'s mut Vec<Prof>>,
     ) -> impl FnMut(usize, Arg, usize) -> Result<(), String> + 's {
         let n_layers = self.layers.len();
-        let mut mark = std::time::Instant::now();
+        // Profiled: the current GPU segment's start (`Prof`'s launch).
+        let mut mark = prof.is_some().then(std::time::Instant::now);
         move |li: usize, x: Arg, n: usize| -> Result<(), String> {
             // SAFETY: x holds the pass's n <= mb.max rows (moe_route
             // asserts n <= mb.max).
             unsafe { self.moe_route(kind, mb, li, x, n)? };
-            // Profiled: the GPU's work since the last layer's round trip
-            // (its y up and x += y, this layer's attention and router; the
-            // embedding too in layer 0), and the host's share of it, the
-            // launches up to here (`Prof`).
-            let (gpu_s, launch_s) = match prof.is_some() {
-                true => {
-                    let launch_s = mark.elapsed().as_secs_f64();
+            // Profiled: the GPU's work since the last layer's experts were
+            // handed over (its resident experts if any, its x += y; this
+            // layer's attention and router; the embedding too in layer 0),
+            // and the host's share of it, the issuing up to here (`Prof`).
+            let (gpu_s, launch_s) = match mark {
+                Some(m) => {
+                    let launch_s = m.elapsed().as_secs_f64();
                     self.gpu.sync()?;
-                    (mark.elapsed().as_secs_f64(), launch_s)
+                    (m.elapsed().as_secs_f64(), launch_s)
                 }
-                false => (0.0, 0.0),
+                None => (0.0, 0.0),
             };
             let (cpu, used) = match resident(res, self.first + li) {
                 // SAFETY: mb.r holds layer li's router output for n rows; rb
                 // is the scratch made with mb (its max is mb.max's).
                 Some((ex, rb)) => {
+                    // (profiled: issuing them is the next segment's launch)
+                    mark = mark.map(|_| std::time::Instant::now());
                     unsafe { self.moe_resident(mb, ex, rb, n)? };
                     (None, 0)
                 }
                 None => {
-                    let (t, used) = self.moe_round_trip(mb, li, n, experts, prof.is_some())?;
+                    let (t, used) = self.moe_round_trip(mb, li, n, experts, mark.is_some())?;
+                    mark = mark.map(|_| std::time::Instant::now());
                     (Some(t), used)
                 }
             };
@@ -803,7 +835,6 @@ impl<'g> CudaQwen2<'g> {
             }
             // SAFETY: as above.
             unsafe { self.moe_add(kind.fns(), mb, x, n)? };
-            mark = std::time::Instant::now();
             Ok(())
         }
     }
@@ -844,12 +875,12 @@ impl<'g> CudaQwen2<'g> {
         // the GPU segments synced (slower), told after it (`pass_report`).
         let prof = mb.prof.is_some();
         let mut pp = vec![[0.0; 8]; if prof { self.layers.len() } else { 0 }];
-        let t = std::time::Instant::now();
+        let t = prof.then(std::time::Instant::now);
         {
             let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
             self.feed_slot_hooked(p, slot, tokens, start, Some(&mut ffn))?;
         }
-        if prof {
+        if let Some(t) = t {
             self.gpu.sync()?;
             let what = format!("pool feed of {} tokens", tokens.len());
             for l in profile_lines(&pp) {
@@ -887,12 +918,12 @@ impl<'g> CudaQwen2<'g> {
         let prof = mb.prof.is_some();
         let capture = self.all_resident(res) && !prof;
         let mut pp = vec![[0.0; 8]; if prof { self.layers.len() } else { 0 }];
-        let t = std::time::Instant::now();
+        let t = prof.then(std::time::Instant::now);
         let out = {
             let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
             self.step_rows_hooked(p, rows, Some(&mut ffn), capture)?
         };
-        if prof {
+        if let Some(t) = t {
             // (step_rows_hooked read the picks back: the GPU is done)
             mb.pool_step_prof(&pp, rows.len(), t.elapsed().as_secs_f64());
         }
