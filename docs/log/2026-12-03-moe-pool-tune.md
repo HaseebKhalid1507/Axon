@@ -70,6 +70,53 @@ round trip, CPU experts and distinct experts, summed by rows). It decides:
   doesn't); pool C = 1 ≥ 0.95× main's; TTFT p50 at C = 8 < 1 s. Exactness as on bella. gpt-oss all resident at C =
   1 / 4 / 8 in the remaining minutes: informational.
 
+### Amendment (2026-12-03, after #292's reviews, committed before any run it governs)
+The rules above stay as committed. #292's review (shady, M2) found that their workload was the MoE pool's best
+case: the filler-word prompts route nearly alike. The anatomy's profiled `used` column, the distinct experts a CPU
+layer ran a step, had a median of 6.25 at 2 rows and 6.1 at 4 rows on gpt-oss-20b. Uniform routing over 32 experts
+with top-4 gives 7.5 and 13.2. "Unique" prompts also gave byte-identical replies: 7 distinct of 8 at C = 4 on bella,
+and 13–14 of 16 at C = 8 on the RTX 4090. Rows that route alike share their experts for free (design §4.1). These
+changes govern every run from here on:
+- **Prompts.** `scripts/m3a_bench.py` defaults to `--prompts diverse` (6138e8d). Each request is one of 18 kinds of
+  text: Python, maths problems, French, German, Spanish, Russian, Chinese, a CSV table, JSON records, a recipe, law,
+  medicine, sports results, exoplanet data, chemical equations, stock prices, chords and music terms, history. Each
+  has its own seeded text and its own instruction.
+  - Classic cells: every request of a cell is a different kind (N ≤ 16 < 18).
+  - Turn in flight: the 4 sessions are 4 different kinds.
+  - The request index leads the prompt, so requests share no prefix beyond a token or two.
+  - Each kind's tokens per unit are calibrated on the job's first server (`calib`, a function of the tokenizer
+    alone).
+  - `--prompts filler` reproduces the old prompts exactly.
+- **Distinct replies.** Every cell records its distinct reply md5s. A cell with repeats is reported with its count:
+  not dropped, not rerun.
+- **D(B), informational.** The pool runs profiled (`AXON_MOE_PROFILE`) with some layers on the CPU, at classic
+  C = 2 / 4 / 8, round 0, with both workloads. The 30B runs at `--gpu-experts 40`, gpt-oss at 16. The placement
+  changes no bit, so it doesn't change the routing either. The cells record the pool step reports' `used` by rows,
+  beside uniform routing's n_e (1 − (1 − k/n_e)^B).
+  - The filler cell at round 0, C = 8 sends exactly the prompts of d8b7's r0 C = 8, so its replies must have d8b7's
+    md5s.
+  - The 4090 pod measures D(B) after the bars' arms, and a failure there doesn't fail the job.
+- **RTX 4090 remeasure.** The 4090 section's rules apply unchanged (arms, 2 rounds rotated, classic C = 1 / 4 / 8,
+  bars, exactness), with the diverse prompts, on this PR's final code (6138e8d). One booking, ≤ $1.50, every binary
+  built on bella and staged first. **Which run closes M3a:** the bars read this run, the representative workload. d8b7 (filler prompts,
+  f7c1325) stays in the log beside it as the best case.
+- **bella `--timing bella`.** The bella section's rules apply, on the final code (6138e8d, not f7c1325), with these
+  changes:
+  - The `pool-256-d8` arm is dropped. The anatomy dropped `Kind::Decode`, and `AXON_MOE_DECODE_NB` is gone at
+    6138e8d, so the arm would run pool-256 again.
+  - The classic cells use the diverse prompts.
+  - The inflight cell starts with one unmeasured warm-up: the 3 background turns (16 out), then a turn of 256 new
+    tokens on session 0 once they stream. Without it, a fresh pool hasn't learned a prompt token's cost, and a busy
+    step feeds `SEED_CHUNK` = 512 tokens whatever the floor (review S5: the anatomy's 64- and 256-token turns went
+    in whole). The warm-up teaches that cost, so the floor applies to the measured pairs.
+  - Every arm runs `AXON_SERVE_TRACE`, so the log can show each measured turn's chunks.
+- **Measured binaries before this amendment (review S2, a declared deviation).** The anatomy (fa5d) and the 4090 run
+  (d8b7) measured f7c1325, not the PR's code. On the default path the two are the same. Unset,
+  `AXON_MOE_DECODE_NB` makes `batch_kind` take `nb <= 0`, which is false, so it picks `Kind::Wide`, and `Pool::run`
+  is `run_in(Kind::Wide)`. The profile's columns did change since: launch accounting, and `used` per pass in a feed.
+  Every run from here on measures 6138e8d.
+
+## What changed
 ## What changed
 - `AXON_MOE_PROFILE` covers a pool's steps and feeds (`src/cuda/qwen2/moe.rs`): steps summed by their rows, a report
   every 64 steps of that many rows, with the `launch` (host issue time) and `used` (distinct experts a CPU layer ran)
@@ -78,6 +125,15 @@ round trip, CPU experts and distinct experts, summed by rows). It decides:
   `src/model/moe.rs` is main's.
 - No floor constant: the provisional MoE default is 256, main's (below). The bella timing run confirms or replaces it.
 - `serve_moe_short_ctx` (#291 review), `scripts/m3a_bench.py` (the bench client).
+- After the reviews (e8e2cf1, 6138e8d):
+  - With `AXON_MOE_PROFILE` off, a pool step's profiling reads no clock (gpt-5.6-sol's MUST: `moe_ffn` read it twice
+    a MoE layer).
+  - `launch` now counts every layer's issue. A GPU segment starts right after the previous layer's experts were
+    handed over, so their resident experts and x += y are issued in it. Before, that issue time fell into `rest`.
+    `moe_pool_graphs` asserts 0 < launch < GPU segment for every profiled layer, and a new mutant (`launch`) checks
+    that test.
+  - A feed's `used` is per pass.
+  - The bench's diverse prompts (the amendment above).
 
 ## Results
 
@@ -100,8 +156,40 @@ Profiled pool steps (`AXON_MOE_PROFILE`, medians of the 64-step reports; experts
 
 - **`Kind::Decode`: dropped.** The rule asks for >= 5 % less CPU-expert time at both 2 and 4 rows. Measured: +6.5 %
   (slower) at 2 rows, -0.6 % at 4. The timing run's `pool-256-d8` arm is informational now.
-- **PR D (segment graphs): closed.** Launch is 0.86 % of a mixed 4-row step's wall (max 0.93 %), far under the 8 %
-  threshold. The steps are CPU-expert bound: experts are 65 % of a 4-row step's wall, GPU segments 30 %.
+- **PR D (segment graphs): closed.** At f7c1325, `launch` was not an upper bound, contrary to what the rule
+  says (review S3). It missed the host's issuing of a layer's resident experts and its x += y, which fell into
+  `rest`. The honest bound is launch + rest: 0.414 + 1.974 = 2.38 ms, **4.9 %** of a mixed 4-row step's 48.47 ms
+  wall (median; max 5.2 %). That is under the 8 % threshold, so PR D stays closed. `launch` alone was 0.86 %. Since
+  6138e8d, `launch` counts every layer's issue and `rest` holds only the head's. The steps are CPU-expert bound:
+  experts are 65 % of a 4-row step's wall, GPU segments 30 %.
+- **Distinct experts a step, D(B), at f7c1325 (review M2).** The profiled `used` column, the distinct experts a
+  CPU layer ran per step, from the 64-step reports:
+
+| rows | reports | measured D(B), median (mean) | uniform routing, 32 experts top-4 |
+|---|---|---|---|
+| 2 | 8 | 6.25 (6.45) | 7.5 |
+| 4 | 7 | 6.1 (6.1) | 13.2 |
+
+  D(4) < D(2): the 4 rows route nearly alike. The replies agree, with 7 distinct md5s of 8 at C = 4 on every arm. The
+  filler prompts are close to the best case of design §4.1, where rows route identically. The amendment's diverse
+  prompts replace them for every later run.
+- **Classic cells (review M1; indicative, not a bar: a normal job, co-tenants allowed):**
+
+| arm | C = 1 | C = 2 | C = 4 | C = 4 / C = 1 | TTFT p50 C = 4 | ITL p99 C = 4 |
+|---|---|---|---|---|---|---|
+| pool (t256) | 34.3 | 32.0 | 40.1 | **1.17x** | 5.19 s | **1,699 ms** |
+| pool (prof) | 31.5 | 29.7 | 37.5 | 1.19x | 5.77 s | 1,887 ms |
+| main | 32.7 | 32.3 | 32.2 | 0.98x | 27.35 s | 25 ms |
+
+  (agg tok/s.) At this placement, bar 3 (C = 4 ≥ 1.4x the pool's C = 1) **looks at risk on bella**. The anatomy's
+  1.17x sits just above the plan's kill line (< 1.15x), and C = 2 is *below* C = 1. The pool's ITL p99 at C = 4 is
+  1.7 s, where main's is 25 ms: decoding streams stall behind admitted prompts' chunks. Two caveats:
+  - The kill condition needs no TTFT gain as well. On TTFT the pool is far ahead: the in-flight 64-token turn starts
+    in 0.68 s against main's 12.4 s, and C = 4's TTFT p50 is 5.2 s against 27.3 s. So only the kill condition's
+    throughput half is close, not its TTFT half.
+  - These rows routed nearly alike (above), which flatters the pool. The diverse prompts will tell.
+
+  The bella timing run decides bar 3.
 - **The floor (provisional): 256, main's.** The turn in flight (one pair a size; diff = in-flight TTFT - alone TTFT,
   bg = the 3 decoding streams' ITL during the turn's prefill):
 
@@ -112,13 +200,28 @@ Profiled pool steps (`AXON_MOE_PROFILE`, medians of the 64-step reports; experts
 | 256 | 109 ms | 173 ms | -85 ms | 682 ms | 625 / 2,030 / 2,486 ms |
 | main | 11,713 ms | 12,345 ms | 12,812 ms | 12,367 ms | 25 / 23 / 24 ms |
 
-  No floor meets bar 1: the 64-token turn's in-flight TTFT is 636-694 ms against the 0.5 s bar. At this placement
-  the same turn alone already takes 533-654 ms (main 654 ms): 71 new tokens through 10 CPU expert layers. So the rule
-  falls back to the lowest 1,110-token difference, which is floor 256. One pair a size is noisy (floor 256's alone
-  TTFT was 8.30 s vs 7.34-7.83 s on the others), but the ordering fits the mechanism: a 1,110-token prompt waits for
-  one decode step a chunk (5 chunks at 256, 9 at 128, 18 at 64). Reported, not changed after the fact: bar 1's
-  absolute 0.5 s part can't be met at `--gpu-experts 14` on this laptop at any floor. The paired-difference part
-  (<= 0.5 s) passes at 256 for every size here.
+  What the anatomy suggests (a normal job never decides a bar; the bella timing run does):
+  - **Bar 1's absolute part.** It looks out of reach at `--gpu-experts 14` on this laptop. The 64-token turn's
+    in-flight TTFT is 636–694 ms against the 0.5 s bar, but the same turn alone already takes 533–654 ms (main:
+    654 ms): 71 new tokens through 10 CPU expert layers.
+  - **The fallback.** If no floor meets bar 1, the rule falls back to the lowest 1,110-token difference, which
+    suggests 256.
+  - **The −85 ms difference at 256 is an outlier pair.** Floor 256's alone run took 8.30 s, against 7.34–7.83 s on
+    the other arms. Against those, the in-flight 8,216 ms gives +385 to +872 ms, a coin flip on the 0.5 s line.
+  - **The mechanism fits the ordering.** A 1,110-token prompt waits one decode step per chunk: 5 chunks at 256, 9 at
+    128, 18 at 64.
+  - **Only the 1,110-token cell compared floors (review S5).** The t64 and t128 servers ran only the in-flight cell,
+    on fresh pools. Alone turns and priming run solo, so they never teach the prompt cost, and the background turns'
+    ~71-token feeds are under `LEARN_MIN` (128). So every busy 64- and 256-token turn was fed `SEED_CHUNK` = 512
+    tokens at once, whatever the floor. The data shows it: during the 256-token turn, the background ITL p99 at
+    floors 64 / 128 is 1,776 / 1,832 ms, against in-flight TTFTs of 1,827 / 1,870 ms, one gap covering the whole
+    prefill. The 1,110-token turn's first 512-token feed taught the cost, so its later chunks did follow the floor.
+    The amendment's warm-up fixes this for the timing run.
+  - **Floor 256's trade (review S7).** It has the worst background ITL p99 during the 1,110-token turn: 2,486 ms,
+    against 856 ms at floor 64. The fallback rule ignores ITL by design. As a provisional default, 256 stalls every
+    decoding stream for about 2.5 s behind a long prompt at this placement.
+  - Follow-up (not this PR): a fresh MoE pool's first in-flight feed is 512 tokens whatever `--prefill-chunk` says.
+    At this placement that stalls every decoding stream for about 3.6 s.
 
 ### RTX 4090 pod: 1202-221105-d8b7 (`--timing 4090`, secure, FOREIGN_GPU 0 % over 13 samples)
 f7c1325 (pool, `--parallel 8`) vs main c0aeb44 (one at a time), Qwen3-30B-A3B-Instruct-2507 Q4_K_M at
@@ -131,14 +234,27 @@ first probe). 2 rounds, rotated. Exactness: 84 of 84 requests have the same md5 
 | C = 4 agg tok/s | 229.0 / 227.7 | 477.5 / 500.0 | 100-151 ms | 3.40 s |
 | C = 8 agg tok/s | 229.0 / 227.2 | 820.4 / 820.4 | 203-206 ms | 7.87-7.91 s |
 
-- **Bars: all met.** C = 8 / the pool's C = 1 = 820.4 / 227.1 = **3.61x** (bar 2.5x). Pool C = 1 / main's C = 1 =
-  227.1 / 227.7 = 0.997 (bar 0.95). TTFT p50 at C = 8: 0.20 s (bar < 1 s). C = 4: 2.15x.
+- **Bars: all met, on the filler prompts: the best case, not the closing number (amendment).** C = 8 / the pool's
+  C = 1 = 820.4 / 227.1 = **3.61x** (bar 2.5x). Pool C = 1 / main's C = 1 = 227.1 / 227.7 = 0.997 (bar 0.95). TTFT
+  p50 at C = 8: 0.20 s (bar < 1 s). C = 4: 2.15x.
+- **The workload behind 3.61x.** Unique prompts gave repeated replies: 13 and 14 distinct of 16 at C = 8 (r0, r1),
+  8 and 7 of 8 at C = 4, and 4 and 3 of 4 at C = 1. Design §4.3 said 2.5x at C = 8 needs routing at least 15 % below
+  uniform, and its best row was 3.0x; 3.61x is above that best case, which is what near-identical routing would
+  produce. That doesn't prove the workload explains the gap, so the remeasure with the diverse prompts decides
+  (below).
 - The pool's ITL p99 at C = 8 is 56 ms (main 4.6 ms). That's decoding streams stalled behind newly admitted prompts'
   prefill chunks. Recorded, not a bar.
 - gpt-oss-20b at 24 of 24 resident, `--ctx 8192`, one round (informational): pool C = 1 / 4 / 8 = 147.7 / 317.0 /
   549.5 tok/s (C = 8: 3.72x its C = 1) vs main 148.4 / 148.7 / 148.7. TTFT p50 at C = 8: 0.18 s vs 12.13 s. ITL p99
   at C = 8: 90 ms.
 
-### bella, `--timing bella`: 1202-213922-594d
-Queued for the owner window (01:30-10:00), on f7c1325, the measured binary. Its floor cells confirm or replace the
-provisional 256.
+### RTX 4090 remeasure, diverse prompts (amendment)
+On 6138e8d. Pending: see the PR for the job.
+
+### bella, `--timing bella`
+- 1202-213922-594d exited with rc 125 at 06:29 12-03 without running: `timing.sh` had been edited after the submit.
+- The foreman's resubmit, 1203-062928-9ab5, was killed before it measured anything, because it would have measured
+  the filler prompts on f7c1325.
+- The run is resubmitted on 6138e8d under the amended rules (see the PR for the job). It needs a clean owner window
+  (01:30–10:00, the owner idle 45 minutes, the GPU quiet), so it may take more than one night. Its floor cells
+  confirm or replace the provisional 256.
