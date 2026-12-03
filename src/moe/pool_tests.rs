@@ -1131,6 +1131,29 @@ fn moe_pool_graphs() {
                 _ => unreachable!(),
             }
             assert!(small_run(&net, &mut r) == on, "{what}: profile on");
+            // The profiled steps by rows (3, 2, 1 of them: 8 steps, short of
+            // a report): a CPU layer ran k..=min(rows k, n_expert) distinct
+            // experts a step, a resident layer none counted.
+            let d = net.gpu.moe.unwrap();
+            let resident = net.resident_layers();
+            let st = match r.s.as_ref() {
+                Some(Scratch::Moe(mb, _)) => mb.profiled_steps(),
+                _ => unreachable!(),
+            };
+            let by_rows: Vec<(usize, f64)> = st.iter().map(|x| (x.0, x.1)).collect();
+            assert_eq!(by_rows, [(1, 2.0), (2, 2.0), (3, 4.0)], "{what}");
+            for (rows, _, used) in &st {
+                for (l, &u) in used.iter().enumerate() {
+                    let hi = (rows * d.k).min(d.n_expert) as f64;
+                    match resident.contains(&(net.gpu.first + l)) {
+                        true => assert_eq!(u, 0.0, "{what}: {rows} rows, layer {l}"),
+                        false => assert!(
+                            u >= d.k as f64 && u <= hi,
+                            "{what}: {rows} rows, layer {l}: {u} experts a step"
+                        ),
+                    }
+                }
+            }
             assert_eq!(
                 r.p.graphs_held(),
                 0,

@@ -157,34 +157,49 @@ fn profile_report(p: &[Prof]) {
 
 /// `profile_report`'s lines: per layer, then the per-step sum. A layer with
 /// no step counted is skipped (no 0 / 0); a resident layer counts its steps
-/// with its CPU columns 0 (`moe_step`).
+/// with its CPU columns 0 (`moe_step`). The launch column is a batched
+/// pass's (`moe_ffn`; 0 in decode steps, which replay graphs), and a CPU
+/// layer of one also tells the distinct experts it ran per step ("used").
 fn profile_lines(p: &[Prof]) -> Vec<String> {
-    const NAMES: [&str; 5] = ["gpu", "down", "in", "experts", "up"];
-    let mut sum = [0.0; 5];
+    const NAMES: [&str; 6] = ["gpu", "down", "in", "experts", "up", "launch"];
+    const COLS: [usize; 6] = [0, 1, 2, 3, 4, P_LAUNCH];
+    let mut sum = [0.0; 6];
+    let (mut used, mut cpu_layers) = (0.0, 0);
     let mut out = Vec::new();
     let mut shown = 0;
     for (l, x) in p.iter().enumerate() {
-        let n = x[5];
+        let n = x[P_STEPS];
         // (moe_step counts every layer: a layer without steps is a bug)
         debug_assert!(n > 0.0, "AXON_MOE_PROFILE: layer {l} has no step");
         if n == 0.0 {
             continue;
         }
         shown += 1;
-        let cols: Vec<String> = (0..5)
+        let mut cols: Vec<String> = (0..6)
             .map(|i| {
-                sum[i] += x[i] / n;
-                format!("{} {:.1}", NAMES[i], x[i] / n * 1e6)
+                sum[i] += x[COLS[i]] / n;
+                format!("{} {:.1}", NAMES[i], x[COLS[i]] / n * 1e6)
             })
             .collect();
+        if x[P_USED] > 0.0 {
+            used += x[P_USED] / n;
+            cpu_layers += 1;
+            cols.push(format!("used {:.1}", x[P_USED] / n));
+        }
         out.push(format!(
             "[moe profile] layer {l} (us): {} ({n} steps)",
             cols.join(", ")
         ));
     }
-    let cols: Vec<String> = (0..5)
+    let mut cols: Vec<String> = (0..6)
         .map(|i| format!("{} {:.3}", NAMES[i], sum[i] * 1e3))
         .collect();
+    if cpu_layers > 0 {
+        cols.push(format!(
+            "experts used {:.1} a CPU layer",
+            used / cpu_layers as f64
+        ));
+    }
     out.push(format!(
         "[moe profile] per step (ms): {}, {shown} layers",
         cols.join(", ")
@@ -200,24 +215,65 @@ fn pass_report(p: &[Prof], nb: usize, wall_s: f64) {
     for l in profile_lines(p) {
         eprintln!("{l}");
     }
-    let sum = |i: usize| p.iter().map(|x| x[i]).sum::<f64>();
-    let (gpu, cpu) = (sum(0), sum(1) + sum(2) + sum(3) + sum(4));
     eprintln!(
-        "[moe profile] pass of {nb} tokens (ms): wall {:.3}, gpu segments {:.3}, round trips {:.3} \
-         (experts {:.3}: {:.1} % of the pass), rest {:.3}",
-        wall_s * 1e3,
+        "{}",
+        pass_line(p, &format!("pass of {nb} tokens"), wall_s, 1.0)
+    );
+}
+
+/// `pass_report`'s summary of `what` (`steps` passes of it, `wall_s` their
+/// wall time in all): per pass, the wall time, the GPU segments (synced
+/// for the profile) and the host's launching inside them, the round trips
+/// and the CPU experts' share of the wall time, the rest (the head, the
+/// last layer's x += y, the sync after it); then the distinct experts a CPU
+/// layer ran, the mean over the CPU layers.
+fn pass_line(p: &[Prof], what: &str, wall_s: f64, steps: f64) -> String {
+    let sum = |i: usize| p.iter().map(|x| x[i]).sum::<f64>() / steps;
+    let wall = wall_s / steps;
+    let (gpu, cpu) = (sum(0), sum(1) + sum(2) + sum(3) + sum(4));
+    let cpu_layers = p.iter().filter(|x| x[P_USED] > 0.0).count();
+    let used = match cpu_layers {
+        0 => String::new(),
+        n => format!(
+            "; experts used {:.1} a CPU layer",
+            p.iter().map(|x| x[P_USED]).sum::<f64>() / steps / n as f64
+        ),
+    };
+    format!(
+        "[moe profile] {what} (ms): wall {:.3}, gpu segments {:.3} (launch {:.3}: {:.1} %), \
+         round trips {:.3} (experts {:.3}: {:.1} %), rest {:.3}{used}",
+        wall * 1e3,
         gpu * 1e3,
+        sum(P_LAUNCH) * 1e3,
+        100.0 * sum(P_LAUNCH) / wall,
         cpu * 1e3,
         sum(3) * 1e3,
-        100.0 * sum(3) / wall_s,
-        (wall_s - gpu - cpu) * 1e3
-    );
+        100.0 * sum(3) / wall,
+        (wall - gpu - cpu) * 1e3
+    )
 }
 
 /// AXON_MOE_PROFILE's seconds per layer: the GPU segment (synced for the
 /// profile), the copy down and its wait, the host's unpacking, the CPU
-/// experts, y's packing and copy up; then the steps.
-type Prof = [f64; 6];
+/// experts, y's packing and copy up; then the steps; then a batched pass's
+/// (`moe_ffn`) launch time, the host issuing the segment's kernels before
+/// the sync (the GPU runs them as they come: an upper bound on what
+/// launching kernel by kernel costs the segment), and the distinct experts
+/// a CPU layer ran (summed over the steps).
+type Prof = [f64; 8];
+
+/// `Prof`'s columns past the four round trip times.
+const P_STEPS: usize = 5;
+const P_LAUNCH: usize = 6;
+const P_USED: usize = 7;
+
+/// The distinct experts among `ids` (`n_e` of them).
+fn distinct(ids: &[i32], n_e: usize) -> usize {
+    let mut seen = vec![false; n_e];
+    ids.iter()
+        .filter(|&&e| !std::mem::replace(&mut seen[e as usize], true))
+        .count()
+}
 
 /// Layer l's resident experts and the cache's scratch for them, if l is
 /// resident (`--gpu-experts`).
@@ -251,8 +307,13 @@ pub struct MoeBufs<'g> {
     /// AXON_MOE_PROFILE=1: decode steps' `Prof` per layer, told on
     /// stderr every `PROFILE_EVERY` steps (the segments synced: slower).
     /// Its presence also turns on `moe_tokens`' report of every batched
-    /// pass (`pass_report`).
+    /// pass (`pass_report`), and a pool's (`moe_pool_feed`, `moe_pool_step`).
     prof: Option<Vec<Prof>>,
+    /// AXON_MOE_PROFILE: a pool's steps (`moe_pool_step`) by their rows:
+    /// the `Prof` per layer and the wall time, summed, told every
+    /// `PROFILE_EVERY` steps of that many rows (`pool_step_prof`). Boxed:
+    /// the scratch stays small beside `Scratch`'s other variant.
+    steps: Box<StepSums>,
 }
 
 impl MoeBufs<'_> {
@@ -262,13 +323,64 @@ impl MoeBufs<'_> {
         (self.graphs.iter().flatten().count(), self.graph_gen)
     }
 
+    /// Tests: the pool steps profiled since the last report, by rows: the
+    /// steps and each layer's distinct experts per step (0: resident).
+    #[cfg(test)]
+    pub(crate) fn profiled_steps(&self) -> Vec<(usize, f64, Vec<f64>)> {
+        (self.steps.iter())
+            .map(|(&rows, (p, _))| {
+                let n = p.last().map_or(0.0, |x| x[P_STEPS]);
+                (rows, n, p.iter().map(|x| x[P_USED] / n).collect())
+            })
+            .collect()
+    }
+
     /// Tests: AXON_MOE_PROFILE on for this scratch (as if it had been set
     /// when the scratch was made), for `n_layers` layers.
     #[cfg(test)]
     pub(crate) fn profile_on(&mut self, n_layers: usize) {
-        self.prof = Some(vec![[0.0; 6]; n_layers]);
+        self.prof = Some(vec![[0.0; 8]; n_layers]);
+    }
+
+    /// AXON_MOE_PROFILE: a pool step of `rows` rows (`step_sum`), its
+    /// report on stderr when one is due.
+    fn pool_step_prof(&mut self, pp: &[Prof], rows: usize, wall_s: f64) {
+        for l in step_sum(&mut self.steps, pp, rows, wall_s) {
+            eprintln!("{l}");
+        }
     }
 }
+
+/// A pool step of `rows` rows (its `Prof` per layer `pp`, `wall_s`) into
+/// that many rows' sums in `steps`; at `PROFILE_EVERY` steps their report
+/// (per layer, then per step: `profile_lines`, `pass_line`), and they start
+/// over. The report's lines (none: not due).
+fn step_sum(steps: &mut StepSums, pp: &[Prof], rows: usize, wall_s: f64) -> Vec<String> {
+    let (sum, wall) = steps
+        .entry(rows)
+        .or_insert_with(|| (vec![[0.0; 8]; pp.len()], 0.0));
+    for (a, b) in sum.iter_mut().zip(pp) {
+        a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
+    }
+    *wall += wall_s;
+    let n = sum.last().map_or(0.0, |x| x[P_STEPS]);
+    if n < PROFILE_EVERY {
+        return Vec::new();
+    }
+    let what = format!("pool step of {rows} rows, {n} steps,");
+    debug_assert!(
+        sum.iter().all(|x| x[P_STEPS] == n),
+        "{what}: a layer skipped"
+    );
+    let mut out = profile_lines(sum);
+    out.push(pass_line(sum, &what, *wall, n));
+    steps.remove(&rows);
+    out
+}
+
+/// A pool's profiled steps by rows: the `Prof` per layer and the wall
+/// time, summed (`step_sum`).
+type StepSums = std::collections::BTreeMap<usize, (Vec<Prof>, f64)>;
 
 /// What the CPU experts get per layer: the layer, nb normed states (token
 /// major), each token's k expert ids (rank order) and weights; they write
@@ -320,7 +432,8 @@ impl<'g> CudaQwen2<'g> {
             graph_gen: 0,
             prof: std::env::var("AXON_MOE_PROFILE")
                 .is_ok_and(|v| v == "1")
-                .then(|| vec![[0.0; 6]; self.n_layers]),
+                .then(|| vec![[0.0; 8]; self.n_layers]),
+            steps: Box::default(),
         })
     }
 
@@ -467,14 +580,16 @@ impl<'g> CudaQwen2<'g> {
 
     /// The host round trip of layer li after its `moe_route` (enqueued):
     /// the router's output down, the CPU experts, y up (enqueued, ordered
-    /// before what comes next on the stream).
+    /// before what comes next on the stream). Its four times, and with
+    /// `count` (AXON_MOE_PROFILE) the distinct experts the nb tokens use.
     fn moe_round_trip(
         &self,
         mb: &mut MoeBufs<'g>,
         li: usize,
         nb: usize,
         experts: &mut Experts,
-    ) -> Result<[f64; 4], String> {
+        count: bool,
+    ) -> Result<([f64; 4], usize), String> {
         let (_, k) = self.moe_k();
         let dim = self.dim;
         let n = nb * (dim + 2 * k) * 4;
@@ -487,6 +602,10 @@ impl<'g> CudaQwen2<'g> {
         let (hb, rest) = b.split_at(nb * dim * 4);
         let (ib, wb) = rest.split_at(nb * k * 4);
         let (h, ids, w) = (as_f32(hb), as_i32(ib), as_f32(wb));
+        let used = match count {
+            true => distinct(ids, self.moe_k().0),
+            false => 0,
+        };
         // SAFETY: host_r's wait above synced the stream, after host_y's
         // last copy (the previous layer's y): no second wait for it.
         unsafe { mb.host_y.assume_synced() };
@@ -499,9 +618,10 @@ impl<'g> CudaQwen2<'g> {
         let t3 = std::time::Instant::now();
         mb.host_y.copy_to(&mb.y, 0, nb * dim * 4)?;
         let t4 = std::time::Instant::now();
-        // AXON_MOE_PROFILE's CPU columns: the caller (`moe_step` only, a
-        // decode step) adds them with the step (`prof_step`).
-        Ok([t1 - t0, t2 - t1, t3 - t2, t4 - t3].map(|d| d.as_secs_f64()))
+        // AXON_MOE_PROFILE's CPU columns: the caller (`moe_step`, a decode
+        // step, or `moe_ffn` profiled) adds them with the step (`prof_step`).
+        let t = [t1 - t0, t2 - t1, t3 - t2, t4 - t3].map(|d| d.as_secs_f64());
+        Ok((t, used))
     }
 
     /// One decode step of `token` at `pos` (logits and the argmax into the
@@ -601,14 +721,14 @@ impl<'g> CudaQwen2<'g> {
                     false => 0.0,
                 };
                 let cpu = match resident(res, self.first + seg) {
-                    None => Some(self.moe_round_trip(mb, seg, 1, experts)?),
+                    None => Some(self.moe_round_trip(mb, seg, 1, experts, false)?.0),
                     Some(_) => None,
                 };
                 if let Some(p) = &mut mb.prof
                     && prof_step(p, seg, n, gpu_s, cpu)
                 {
                     profile_report(p);
-                    p.iter_mut().for_each(|x| *x = [0.0; 6]);
+                    p.iter_mut().for_each(|x| *x = [0.0; 8]);
                 }
             }
         }
@@ -654,25 +774,32 @@ impl<'g> CudaQwen2<'g> {
             unsafe { self.moe_route(kind, mb, li, x, n)? };
             // Profiled: the GPU's work since the last layer's round trip
             // (its y up and x += y, this layer's attention and router; the
-            // embedding too in layer 0).
-            let gpu_s = match prof.is_some() {
+            // embedding too in layer 0), and the host's share of it, the
+            // launches up to here (`Prof`).
+            let (gpu_s, launch_s) = match prof.is_some() {
                 true => {
+                    let launch_s = mark.elapsed().as_secs_f64();
                     self.gpu.sync()?;
-                    mark.elapsed().as_secs_f64()
+                    (mark.elapsed().as_secs_f64(), launch_s)
                 }
-                false => 0.0,
+                false => (0.0, 0.0),
             };
-            let cpu = match resident(res, self.first + li) {
+            let (cpu, used) = match resident(res, self.first + li) {
                 // SAFETY: mb.r holds layer li's router output for n rows; rb
                 // is the scratch made with mb (its max is mb.max's).
                 Some((ex, rb)) => {
                     unsafe { self.moe_resident(mb, ex, rb, n)? };
-                    None
+                    (None, 0)
                 }
-                None => Some(self.moe_round_trip(mb, li, n, experts)?),
+                None => {
+                    let (t, used) = self.moe_round_trip(mb, li, n, experts, prof.is_some())?;
+                    (Some(t), used)
+                }
             };
             if let Some(pp) = prof.as_deref_mut() {
                 prof_step(pp, li, n_layers, gpu_s, cpu);
+                pp[li][P_LAUNCH] += launch_s;
+                pp[li][P_USED] += used as f64;
             }
             // SAFETY: as above.
             unsafe { self.moe_add(kind.fns(), mb, x, n)? };
@@ -713,8 +840,24 @@ impl<'g> CudaQwen2<'g> {
                 p.pass_max()
             ));
         }
-        let mut ffn = self.moe_ffn(kind, mb, experts, res, None);
-        self.feed_slot_hooked(p, slot, tokens, start, Some(&mut ffn))
+        // AXON_MOE_PROFILE: the feed's `Prof` per layer (a step per pass),
+        // the GPU segments synced (slower), told after it (`pass_report`).
+        let prof = mb.prof.is_some();
+        let mut pp = vec![[0.0; 8]; if prof { self.layers.len() } else { 0 }];
+        let t = std::time::Instant::now();
+        {
+            let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
+            self.feed_slot_hooked(p, slot, tokens, start, Some(&mut ffn))?;
+        }
+        if prof {
+            self.gpu.sync()?;
+            let what = format!("pool feed of {} tokens", tokens.len());
+            for l in profile_lines(&pp) {
+                eprintln!("{l}");
+            }
+            eprintln!("{}", pass_line(&pp, &what, t.elapsed().as_secs_f64(), 1.0));
+        }
+        Ok(())
     }
 
     /// The MoE pool's `step` (`crate::moe::MoePool`): `step_rows` with each
@@ -738,9 +881,22 @@ impl<'g> CudaQwen2<'g> {
                 mb.max
             )));
         }
-        let capture = self.all_resident(res) && mb.prof.is_none();
-        let mut ffn = self.moe_ffn(kind, mb, experts, res, None);
-        self.step_rows_hooked(p, rows, Some(&mut ffn), capture)
+        // AXON_MOE_PROFILE: the step's `Prof` per layer, the GPU segments
+        // synced (slower, and never a graph), summed by rows and told every
+        // PROFILE_EVERY steps (`pool_step_prof`).
+        let prof = mb.prof.is_some();
+        let capture = self.all_resident(res) && !prof;
+        let mut pp = vec![[0.0; 8]; if prof { self.layers.len() } else { 0 }];
+        let t = std::time::Instant::now();
+        let out = {
+            let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
+            self.step_rows_hooked(p, rows, Some(&mut ffn), capture)?
+        };
+        if prof {
+            // (step_rows_hooked read the picks back: the GPU is done)
+            mb.pool_step_prof(&pp, rows.len(), t.elapsed().as_secs_f64());
+        }
+        Ok(out)
     }
 
     /// `feed_batch` (head None), `verify_argmax` (Argmax: the picks) or
@@ -789,7 +945,7 @@ impl<'g> CudaQwen2<'g> {
             assert!(nb <= mb.max);
             // AXON_MOE_PROFILE: this pass's `Prof` per layer (one step
             // each), the GPU segments synced (slower), told after the pass.
-            let mut pp = vec![[0.0; 6]; if prof { n_layers } else { 0 }];
+            let mut pp = vec![[0.0; 8]; if prof { n_layers } else { 0 }];
             let t_pass = std::time::Instant::now();
             {
                 let mut ffn = self.moe_ffn(kind, mb, experts, res, prof.then_some(&mut pp));
@@ -845,7 +1001,7 @@ mod tests {
             ("offloaded only", [false, false, false]),
             ("mixed", [false, true, false]),
         ] {
-            let mut p: Vec<Prof> = vec![[0.0; 6]; 3];
+            let mut p: Vec<Prof> = vec![[0.0; 8]; 3];
             let mut fired = Vec::new();
             for step in 0..steps {
                 for (seg, &res) in resident.iter().enumerate() {
@@ -886,8 +1042,8 @@ mod tests {
     #[test]
     fn moe_profile_lines_sum() {
         let p: Vec<Prof> = vec![
-            [2e-4, 1e-5, 0.0, 3e-4, 1e-5, 2.0],
-            [1e-4, 0.0, 0.0, 0.0, 0.0, 1.0],
+            [2e-4, 1e-5, 0.0, 3e-4, 1e-5, 2.0, 4e-5, 10.0],
+            [1e-4, 0.0, 0.0, 0.0, 0.0, 1.0, 1e-5, 0.0],
         ];
         let l = profile_lines(&p);
         assert_eq!(l.len(), 3, "{l:?}");
@@ -895,11 +1051,78 @@ mod tests {
             l[1].starts_with("[moe profile] layer 1 (us): gpu 100.0, down 0.0"),
             "{l:?}"
         );
-        // gpu 2e-4/2 + 1e-4 = 0.2 ms; experts 3e-4/2 = 0.15 ms.
+        // Layer 0 is a CPU layer: 10 experts over 2 steps; layer 1 resident.
+        assert!(l[0].contains("launch 20.0, used 5.0 (2 steps)"), "{l:?}");
+        assert!(!l[1].contains("used"), "{l:?}");
+        // gpu 2e-4/2 + 1e-4 = 0.2 ms; experts 3e-4/2 = 0.15 ms; launch
+        // 4e-5/2 + 1e-5 = 0.03 ms.
         assert!(
-            l[2].contains("gpu 0.200") && l[2].contains("experts 0.150"),
+            l[2].contains("gpu 0.200")
+                && l[2].contains("experts 0.150")
+                && l[2].contains("launch 0.030, experts used 5.0 a CPU layer, 2 layers"),
             "{l:?}"
         );
+    }
+
+    /// `pass_line`'s arithmetic, per pass over `steps`: the wall time, the
+    /// GPU segments and their launches' share, the round trips and the CPU
+    /// experts' share, the rest, the distinct experts a CPU layer ran.
+    #[test]
+    fn moe_pass_line_sums() {
+        // 2 steps of 2 layers (the second resident): 10 ms of wall.
+        let p: Vec<Prof> = vec![
+            [2e-3, 1e-4, 1e-4, 4e-3, 2e-4, 2.0, 1e-3, 12.0],
+            [1e-3, 0.0, 0.0, 0.0, 0.0, 2.0, 4e-4, 0.0],
+        ];
+        let l = pass_line(&p, "pool step of 3 rows, 2 steps,", 10e-3, 2.0);
+        assert_eq!(
+            l,
+            "[moe profile] pool step of 3 rows, 2 steps, (ms): wall 5.000, gpu segments 1.500 \
+             (launch 0.700: 14.0 %), round trips 2.200 (experts 2.000: 40.0 %), rest 1.300; \
+             experts used 6.0 a CPU layer"
+        );
+        // No CPU layer: no experts used.
+        let r = [p[1]];
+        assert!(pass_line(&r, "x", 2e-3, 2.0).ends_with("rest 0.500"));
+    }
+
+    /// `step_sum`: steps summed by their rows, each count reported at
+    /// PROFILE_EVERY steps (per step: the sums over the steps) and then
+    /// started over; another count's sums untouched.
+    #[test]
+    fn moe_step_sum_by_rows() {
+        let mut s = StepSums::new();
+        // A CPU layer (3 experts a step) and a resident one; 1 ms a step.
+        let pp: Vec<Prof> = vec![
+            [1e-4, 0.0, 0.0, 5e-4, 0.0, 1.0, 5e-5, 3.0],
+            [2e-4, 0.0, 0.0, 0.0, 0.0, 1.0, 5e-5, 0.0],
+        ];
+        let every = PROFILE_EVERY as usize;
+        for i in 0..every - 1 {
+            assert!(step_sum(&mut s, &pp, 2, 1e-3).is_empty(), "step {i}");
+            assert!(step_sum(&mut s, &pp, 4, 2e-3).is_empty(), "step {i}");
+        }
+        let l = step_sum(&mut s, &pp, 2, 1e-3);
+        assert_eq!(l.len(), 4, "{l:?}");
+        assert!(
+            l[3].starts_with(&format!(
+                "[moe profile] pool step of 2 rows, {every} steps, (ms): wall 1.000, gpu segments \
+                 0.300 (launch 0.100: 10.0 %), round trips 0.500 (experts 0.500: 50.0 %)"
+            )) && l[3].ends_with("experts used 3.0 a CPU layer"),
+            "{l:?}"
+        );
+        assert!(!s.contains_key(&2), "2 rows start over");
+        assert_eq!(s[&4].0[0][P_STEPS], (every - 1) as f64, "4 rows untouched");
+        assert_eq!(step_sum(&mut s, &pp, 4, 2e-3).len(), 4);
+        assert!(s.is_empty());
+    }
+
+    /// `distinct`: each expert once, whatever the order or repeats.
+    #[test]
+    fn moe_distinct_experts() {
+        assert_eq!(distinct(&[], 4), 0);
+        assert_eq!(distinct(&[3, 1, 3, 0, 1, 3], 4), 3);
+        assert_eq!(distinct(&[0, 1, 2, 3], 4), 4);
     }
 
     /// A dense batched pass (`pass_at`: no MoE hook, as a branch that
