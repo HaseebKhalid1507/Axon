@@ -117,13 +117,13 @@ changes govern every run from here on:
   Every run from here on measures 6138e8d.
 
 ## What changed
-## What changed
 - `AXON_MOE_PROFILE` covers a pool's steps and feeds (`src/cuda/qwen2/moe.rs`): steps summed by their rows, a report
   every 64 steps of that many rows, with the `launch` (host issue time) and `used` (distinct experts a CPU layer ran)
   columns. A profiled step is never captured and gives the same bits (`moe_pool_graphs`).
 - `AXON_MOE_DECODE_NB` (the anatomy's switch, f7c1325) is gone again (943e149): the rule below dropped `Kind::Decode`.
   `src/model/moe.rs` is main's.
-- No floor constant: the provisional MoE default is 256, main's (below). The bella timing run confirms or replaces it.
+- No floor constant: the MoE default is 256, main's. The anatomy made it provisional and the bella timing run
+  (441e, below) confirmed it.
 - `serve_moe_short_ctx` (#291 review), `scripts/m3a_bench.py` (the bench client).
 - After the reviews (e8e2cf1, 6138e8d):
   - With `AXON_MOE_PROFILE` off, a pool step's profiling reads no clock (gpt-5.6-sol's MUST: `moe_ffn` read it twice
@@ -248,13 +248,123 @@ first probe). 2 rounds, rotated. Exactness: 84 of 84 requests have the same md5 
   549.5 tok/s (C = 8: 3.72x its C = 1) vs main 148.4 / 148.7 / 148.7. TTFT p50 at C = 8: 0.18 s vs 12.13 s. ITL p99
   at C = 8: 90 ms.
 
-### RTX 4090 remeasure, diverse prompts (amendment)
-On 6138e8d. Pending: see the PR for the job.
+### RTX 4090 remeasure, diverse prompts: 1203-071520-75d5 (`--timing 4090`, secure, FOREIGN_GPU 0 % over 35 samples)
+The closing run (amendment). 6138e8d (pool, `--parallel 8`) vs main c0aeb44 (one at a time), Qwen3-30B-A3B-Instruct-2507
+Q4_K_M at `--gpu-experts auto`. The banner says `48 of 48 expert layers resident on the GPU (16.35 GiB)` at `--ctx 8192`
+(the first probe). 2 rounds, rotated; one booking, 1 h at $0.89.
+- **Exactness:** 84 of 84 requests have the same md5 on main and the pool (the 30B's 2 rounds and gpt-oss's one).
+- **Distinct replies:** every cell's replies are distinct: 16 of 16 at C = 8, 8 of 8 at C = 4, 4 of 4 at C = 1.
+- **Early stops:** some replies stop before 256 tokens on EOS: 4 of the 30B's 56 requests an arm, and 2 of gpt-oss's
+  28. They are the same requests on both arms.
 
-### bella, `--timing bella`
-- 1202-213922-594d exited with rc 125 at 06:29 12-03 without running: `timing.sh` had been edited after the submit.
-- The foreman's resubmit, 1203-062928-9ab5, was killed before it measured anything, because it would have measured
-  the filler prompts on f7c1325.
-- The run is resubmitted on 6138e8d under the amended rules (see the PR for the job). It needs a clean owner window
-  (01:30–10:00, the owner idle 45 minutes, the GPU quiet), so it may take more than one night. Its floor cells
-  confirm or replace the provisional 256.
+| cell | main r0 / r1 | pool r0 / r1 | pool TTFT p50 | main TTFT p50 | pool ITL p99 |
+|---|---|---|---|---|---|
+| C = 1 agg tok/s | 227.5 / 226.7 | 225.5 / 225.5 | 57-60 ms | 56-58 ms | 4.3 ms |
+| C = 4 agg tok/s | 228.3 / 227.4 | 367.5 / 386.6 | 113-116 ms | 2.63-3.43 s | 10.2-10.4 ms |
+| C = 8 agg tok/s | 228.8 / 227.4 | 542.4 / 531.1 | 123-175 ms | 7.75-7.87 s | 59.9-60.7 ms |
+
+- **Bars:**
+  - C = 8 / the pool's C = 1 = 536.7 / 225.5 = **2.38x** (medians of the 2 rounds; per round 2.41x and 2.36x). The
+    2.5x bar is **missed**. The result sits inside §6.4.8's 2.2–2.5x band.
+  - Pool C = 1 / main's C = 1 = 225.5 / 227.1 = 0.993 (bar 0.95): **met**.
+  - TTFT p50 at C = 8: 0.12–0.18 s (bar < 1 s): **met**. Main's is 7.8 s.
+  - C = 4 / C = 1 = 1.67x.
+- **Against d8b7, the filler prompts' best case:** C = 8 drops from 820 to 537 tok/s, so 3.61x becomes 2.38x. C = 1 is
+  unchanged (227).
+- **D(B), informational.** The pool ran profiled at `--gpu-experts 40` (8 CPU layers), round 0. At C = 8, the 8-row
+  steps' distinct experts a CPU layer ran, out of 128 (top-8), medians of 7 reports:
+  - diverse: 46.7, against uniform routing's 51.6 (9.5 % below);
+  - filler: 18.5 (64 % below).
+
+  Design §4.3 put 2.5x at C = 8 at routing at least 15 % below uniform. The diverse prompts are 9.5 % below, and the
+  measured 2.38x fits that model.
+- **The filler cell's check:** its r0 C = 8 replies equal d8b7's r0 C = 8 pool replies, 16 of 16. f7c1325 to 6138e8d,
+  and all resident to 8 CPU layers, gave the same bits.
+- **`launch` on this placement, informational.** In the 30B's profiled 8-row steps, the host's issue time was 4.4–5.0 %
+  of a step's wall on the diverse prompts (61–69 ms steps), and 6.4–8.5 % on the filler (35–46 ms steps). PR D's rule
+  reads bella's mixed 4-row step and stays closed. A fast GPU with a few CPU layers comes near its 8 %; recorded in #293.
+- **gpt-oss-20b, informational.** 24 of 24 resident, `--ctx 8192`, one round. Pool C = 1 / 4 / 8 = 147.0 / 257.1 /
+  369.8 tok/s, so C = 8 is **2.52x** its C = 1 (d8b7, filler: 3.72x). Main: 148.1 / 148.0 / 147.7. TTFT p50 at C = 8 is
+  0.44 s, against main's 10.83 s. ITL p99 at C = 8 is 76 ms. D(8) at `--gpu-experts 16`: 18.4 of 32 on the diverse
+  prompts, against uniform's 21.0 (12 % below); the filler's is 7.5.
+
+### bella, `--timing bella`: 1203-071627-441e (CLEAN)
+- **Earlier attempts:** 1202-213922-594d exited with rc 125 at 06:29 12-03 without running, because `timing.sh` had
+  been edited after the submit. The foreman's resubmit, 1203-062928-9ab5, was killed before it measured anything: it
+  would have measured the filler prompts on f7c1325.
+- **This run:** 6138e8d vs main c0aeb44, under the amended rules, 08:11–09:24 12-03.
+  - The owner was idle throughout (no X input since the start). FOREIGN_GPU was max 13 %, mean 0.9 % over 767
+    samples; the top process was Xorg.
+  - Every server's banner says `14 of 24 expert layers resident on the GPU (5.55 GiB)`, ctx 32768.
+  - 3 rounds of the 4 arms, in rotated order.
+- **Exactness:** every key has the same md5 on all 4 servers: 231 keys, 924 replies.
+  - The keys are 96 classic requests, plus the in-flight cell's turns (alone and in flight) and its background turns.
+  - Every classic cell's replies are distinct, and so are the background turns: 27 of 27 an arm a round.
+  - 32 of 384 classic replies stop before 256 tokens (EOS). They are the same requests on every arm.
+- **The floor applied (S5).** The trace shows no 512-token seed feed. Every feed in a step beside 3 or more decoding
+  rows was at most 1.5x the floor: the largest were 368, 162 and 96 tokens at floors 256, 128 and 64. The 64-token
+  turns (83–93 new tokens) went in whole. The warm-up did its job.
+
+Classic cells (agg tok/s, medians of the 3 rounds):
+
+| arm | C = 1 | C = 2 | C = 4 | C = 8 | C = 4 / C = 1 | TTFT p50 C = 4 | ITL p50 / p99 C = 4 |
+|---|---|---|---|---|---|---|---|
+| main | 49.05 | 49.72 | 49.30 | 48.37 | 1.01x | 16.72 s | 13.9 / 15.7 ms |
+| pool-256 | 49.34 | 49.73 | 58.84 | 56.86 | **1.19x** | 2.59 s | 43.0 / 782 ms |
+| pool-128 | 47.76 | 49.13 | 57.68 | 55.52 | 1.21x | 2.79 s | 43.1 / 440 ms |
+| pool-64 | 49.03 | 48.31 | 55.58 | 53.79 | 1.13x | 2.55 s | 43.6 / 254 ms |
+
+The turn in flight. diff = TTFT(in flight) − TTFT(alone), p50 of 9 pairs. bg = the 3 decoding streams' ITL p99 during
+the turn's prefill, median of the rounds:
+
+| arm | 64 diff | 256 diff | 1,110 diff | in-flight TTFT p50 (64 / 256 / 1,110) | bg ITL p99 (64 / 256 / 1,110) |
+|---|---|---|---|---|---|
+| pool-256 | 54 ms | 42 ms | 237 ms | 385 / 941 / 3,727 ms | 375 / 919 / 1,187 ms |
+| pool-128 | 56 ms | 137 ms | **715 ms** | 380 / 1,045 / 4,199 ms | 386 / 540 / 484 ms |
+| pool-64 | 56 ms | 290 ms | **1,413 ms** | 382 / 1,180 / 4,904 ms | 363 / 374 / 286 ms |
+| main | 7,679 ms | 7,883 ms | 7,898 ms | 8,032 / 8,753 / 11,388 ms | 16 / 16 / 16 ms |
+
+- **The floor: 256, main's, confirmed.**
+  - Only floor 256 meets bar 1 at every turn size. At 128 and 64 the 1,110-token turn's difference is 715 and
+    1,413 ms. A long prompt waits one decode step a chunk. The trace shows the 1,110-token turn going in 4 chunks at
+    256, 9 at 128 and 18 at 64.
+  - The rule picks among the floors that meet bar 1. That is 256 alone, so there's no tie to break.
+  - No constant lands: the measured binary is the PR's, and the gates at 6138e8d stand.
+- **Bar 1 (TTFT, primary): met at floor 256.**
+  - The differences are 54 / 42 / 237 ms, all ≤ 0.5 s.
+  - The 64-token turn's in-flight TTFT p50 is 385 ms, ≤ 0.5 s.
+  - Alone, that turn takes 321 ms. The anatomy measured 533–654 ms, on a normal job with co-tenants, feeding it as a
+    512-token seed.
+  - Main's turn in flight waits for the 3 background turns, which costs it 7.7–7.9 s.
+- **Bar 2 (one stream): met.** 49.34 / 49.05 = 1.006.
+- **Bar 3 (throughput, secondary): missed.**
+  - C = 4 / C = 1 = 58.84 / 49.34 = **1.19x**, against the 1.4x bar. Per round: 1.17x, 1.21x, 1.13x.
+  - The kill condition doesn't fire on either half. The throughput half needs < 1.15x, and the median is 1.19x. On
+    TTFT, the pool's in-flight TTFT p50 is below main's at every turn size: 0.39 / 0.94 / 3.73 s against 8.03 / 8.75 /
+    11.39 s.
+- **Why bar 3 misses.** At this placement the steps are bound by the CPU experts (the anatomy: 65 % of a 4-row step),
+  and diverse rows share few experts.
+  - The 4090's profiled gpt-oss (8 CPU layers, the same model on the same prompt kinds) shows it. A 4-row step's CPU
+    layer ran 11.4 distinct experts, against 4 for one row; uniform routing would give 13.2.
+  - So a CPU layer reads about 2.9x one row's expert weights to produce 4 tokens. Even if those reads were the whole
+    step, 4 rows would give at most about 4 / 2.9 = 1.4x.
+  - On bella, the pool's 2-row ITL p50 is 28.0 ms, 2.0x a lone row's 14.0 ms.
+  - The follow-up #293 holds this.
+- **The floor's trade, recorded.** Floor 256 keeps the TTFT bar, but it stalls the decoding streams the most during a
+  long prefill.
+  - Background ITL p99 during the 1,110-token turn is 1.19 s at 256, against 0.48 s at 128 and 0.29 s at 64.
+  - Classic ITL p99 at C = 4 is 782 ms at 256, against 440 and 254 ms.
+  - The rule puts TTFT first (§6.4.1). The trade goes to #293.
+
+## Verdict (M3a)
+- **Exactness:** every reply is the same on every arm on both machines: bella's 924, the 4090's 84, and the filler
+  cell's 16 against d8b7.
+- **TTFT (primary, §6.4.1): met.**
+  - bella: bar 1 is met at floor 256.
+  - The 4090: TTFT p50 at C = 8 is 0.12–0.18 s, under 1 s.
+- **One stream: met** on both: 1.006x on bella, 0.993x on the 4090.
+- **Throughput (secondary, §6.4.8):** the 4090 lands at **2.38x** with the diverse prompts. That's inside 2.2–2.5x, and
+  the TTFT bar is met, so **M3a closes with the gap recorded** and a follow-up: #293.
+  - bella's bar 3 is missed at 1.19x.
+  - The plan's kill condition doesn't fire, so it doesn't block M3b.
+- **Floor:** 256, with no constant. The pool stays opt-in (§6.4.4: `--parallel N ≥ 2`).
