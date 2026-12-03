@@ -1,0 +1,29 @@
+{
+ "label": "moetune-6138e8d-4090",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1203-071520-75d5",
+   "name": "moetune-6138e8d-4090",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "pod1",
+   "hw": "hw-pod1-12-03_07:26.txt",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "driver": "595.112.07",
+   "sha": "6138e8d",
+   "binary": "bash",
+   "started": 1796300771.895755,
+   "ended": 1796301994.133217,
+   "attempts": 1,
+   "remote_job": "20261203-122623-bash-893",
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "97a94dd7869f4ee7b51145962064a506efbae82e12930145e8e2a93dfdc48978",
+   "log_bytes": 99529
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 07:46:38 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
