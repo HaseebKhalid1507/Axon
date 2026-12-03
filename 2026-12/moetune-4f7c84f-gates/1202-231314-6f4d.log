@@ -1,0 +1,824 @@
+[axon-run 23:13:14] submitted 1202-231314-6f4d by /home/haseeb/.cache/axon-wt-moetune: /home/haseeb/.cache/axon-moetune/new-both.sh /home/haseeb/.cache/axon-moetune/bin/axon-test-4f7c84f /home/haseeb/.cache/axon-moetune/bin/axon-test-dbg-4f7c84f moe_profile moe_pass_line moe_step_sum moe_distinct moe::pool_tests serve_moe_
+[axon-run 23:21:54] scope axon-job-1202-231314-6f4d-1796271714.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 20696 MB): an OOM here kills only this job
+[axon-run 23:21:54] job 1202-231314-6f4d -> bella: systemd-run --user --scope --quiet --unit=axon-job-1202-231314-6f4d-1796271714 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /home/haseeb/.cache/axon-moetune/new-both.sh /home/haseeb/.cache/axon-moetune/bin/axon-test-4f7c84f /home/haseeb/.cache/axon-moetune/bin/axon-test-dbg-4f7c84f moe_profile moe_pass_line moe_step_sum moe_distinct moe::pool_tests serve_moe_
+axon-q 23:21:54 start slot 16-23: /home/haseeb/.cache/axon-moetune/new-both.sh /home/haseeb/.cache/axon-moetune/bin/axon-test-4f7c84f /home/haseeb/.cache/axon-moetune/bin/axon-test-dbg-4f7c84f moe_profile moe_pass_line moe_step_sum mo
+=== new-rel axon-test-4f7c84f
+
+running 26 tests
+test cuda::qwen2::moe::tests::moe_distinct_experts ... ok
+test cuda::qwen2::moe::tests::moe_pass_line_sums ... ok
+test cuda::qwen2::moe::tests::moe_profile_counts_every_layer ... ok
+test cuda::qwen2::moe::tests::moe_profile_lines_sum ... ok
+test cuda::qwen2::moe::tests::moe_step_sum_by_rows ... ok
+test moe::pool_tests::half_free_ask_under_the_cap ... ok
+test moe::pool_tests::moe_place_reserves_the_pool ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+gpt-oss-20b: 1416 pages (4.15 GiB of 8.30 free, 4 slots): 8 layers resident beside them, 14 without the ask (its pool fits after them: false); one context's pages: 14
+Qwen3-30B-A3B pruned: 13179 pages (4.83 GiB of 9.65 free, 26 slots): 3 layers resident beside them, 3 without the ask (its pool fits after them: true); one context's pages: 3
+ok
+test moe::pool_tests::moe_pool_backend ... moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3), kv f16
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+Backend gpt-oss fixture k3 N(0) (resident []): Backend's MoE pool == alone
+moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB), kv f16
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+Backend gpt-oss fixture k3 N(1) (resident [0]): Backend's MoE pool == alone
+moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB), kv f16
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+Backend gpt-oss fixture k3 N(3) (resident [0, 1, 2]): Backend's MoE pool == alone
+ok
+test moe::pool_tests::moe_pool_deepseek2_refused ... ok
+test moe::pool_tests::moe_pool_feed_matches_feed_batch ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): feed_slot == feed_batch
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): feed_slot == feed_batch
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): feed_slot == feed_batch
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): feed_slot == feed_batch
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): feed_slot == feed_batch
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): feed_slot == feed_batch
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): feed_slot == feed_batch
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): feed_slot == feed_batch
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): feed_slot == feed_batch
+ok
+test moe::pool_tests::moe_pool_graphs ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+[moe profile] layer 0 (us): gpu 65.4, down 7.7, in 0.5, experts 244.1, up 3.2, launch 28.1, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 51.2, down 6.5, in 0.4, experts 57.5, up 3.2, launch 16.5, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 49.7, down 6.6, in 0.3, experts 53.1, up 2.9, launch 16.1, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.166, down 0.021, in 0.001, experts 0.355, up 0.009, launch 0.061, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.589, gpu segments 0.166 (launch 0.061: 10.3 %), round trips 0.386 (experts 0.355: 60.2 %), rest 0.037; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 64.5, down 7.3, in 0.2, experts 102.9, up 2.0, launch 27.0, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 55.1, down 7.3, in 0.2, experts 114.3, up 2.3, launch 16.0, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 56.3, down 9.1, in 0.5, experts 101.0, up 2.1, launch 23.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.176, down 0.024, in 0.001, experts 0.318, up 0.006, launch 0.066, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.549, gpu segments 0.176 (launch 0.066: 12.1 %), round trips 0.349 (experts 0.318: 58.0 %), rest 0.024; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 74.2, down 10.7, in 0.3, experts 143.3, up 2.2, launch 35.7, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 64.6, down 10.6, in 0.4, experts 134.2, up 2.3, launch 24.0, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 63.3, down 10.8, in 0.4, experts 133.3, up 2.2, launch 23.4, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.202, down 0.032, in 0.001, experts 0.411, up 0.007, launch 0.083, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.679, gpu segments 0.202 (launch 0.083: 12.2 %), round trips 0.451 (experts 0.411: 60.5 %), rest 0.026; experts used 4.0 a CPU layer
+gpt-oss fixture N(0) (resident []): 0 captured steps, the same bits
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 56.4, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.3 (1 steps)
+[moe profile] layer 1 (us): gpu 55.2, down 7.4, in 0.5, experts 178.0, up 2.5, launch 15.2, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 42.9, down 6.3, in 0.2, experts 52.0, up 2.3, launch 15.9, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.155, down 0.014, in 0.001, experts 0.230, up 0.005, launch 0.059, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.472, gpu segments 0.155 (launch 0.059: 12.6 %), round trips 0.249 (experts 0.230: 48.8 %), rest 0.068; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 65.8, down 0.0, in 0.0, experts 0.0, up 0.0, launch 27.4 (1 steps)
+[moe profile] layer 1 (us): gpu 61.9, down 7.6, in 0.2, experts 256.5, up 2.1, launch 15.3, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 99.4, down 6.8, in 0.3, experts 96.3, up 1.8, launch 14.8, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.227, down 0.014, in 0.001, experts 0.353, up 0.004, launch 0.058, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.841, gpu segments 0.227 (launch 0.058: 6.8 %), round trips 0.371 (experts 0.353: 42.0 %), rest 0.242; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 267.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 210.5 (1 steps)
+[moe profile] layer 1 (us): gpu 85.2, down 8.6, in 0.4, experts 243.1, up 2.0, launch 15.0, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 73.8, down 7.8, in 0.3, experts 130.2, up 1.7, launch 15.4, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.426, down 0.016, in 0.001, experts 0.373, up 0.004, launch 0.241, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.855, gpu segments 0.426 (launch 0.241: 28.2 %), round trips 0.394 (experts 0.373: 43.7 %), rest 0.034; experts used 4.0 a CPU layer
+gpt-oss fixture N(1) (resident [0]): 0 captured steps, the same bits
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 65.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 26.9 (1 steps)
+[moe profile] layer 1 (us): gpu 65.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 15.2 (1 steps)
+[moe profile] layer 2 (us): gpu 61.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.9 (1 steps)
+[moe profile] per step (ms): gpu 0.193, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.057, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.273, gpu segments 0.193 (launch 0.057: 20.9 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.081
+[moe profile] layer 0 (us): gpu 65.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 27.2 (1 steps)
+[moe profile] layer 1 (us): gpu 61.8, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.9 (1 steps)
+[moe profile] layer 2 (us): gpu 61.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 15.2 (1 steps)
+[moe profile] per step (ms): gpu 0.189, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.057, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.255, gpu segments 0.189 (launch 0.057: 22.5 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.066
+[moe profile] layer 0 (us): gpu 70.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 25.2 (1 steps)
+[moe profile] layer 1 (us): gpu 69.9, down 0.0, in 0.0, experts 0.0, up 0.0, launch 15.5 (1 steps)
+[moe profile] layer 2 (us): gpu 68.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.7 (1 steps)
+[moe profile] per step (ms): gpu 0.209, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.055, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.274, gpu segments 0.209 (launch 0.055: 20.2 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.065
+gpt-oss fixture N(3) (resident [0, 1, 2]): 3 captured steps, the same bits
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+[moe profile] layer 0 (us): gpu 42.0, down 7.0, in 0.5, experts 185.4, up 2.2, launch 28.0, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 28.0, down 6.3, in 0.4, experts 56.5, up 2.0, launch 17.3, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.070, down 0.013, in 0.001, experts 0.242, up 0.004, launch 0.045, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.383, gpu segments 0.070 (launch 0.045: 11.8 %), round trips 0.260 (experts 0.242: 63.3 %), rest 0.052; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 43.8, down 7.0, in 0.3, experts 82.1, up 2.5, launch 30.1, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 31.2, down 6.4, in 0.3, experts 81.2, up 2.6, launch 17.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.075, down 0.013, in 0.001, experts 0.163, up 0.005, launch 0.047, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.275, gpu segments 0.075 (launch 0.047: 17.2 %), round trips 0.182 (experts 0.163: 59.5 %), rest 0.017; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 43.0, down 7.0, in 0.2, experts 117.3, up 2.2, launch 28.0, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 32.8, down 6.9, in 0.4, experts 121.6, up 1.9, launch 16.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.076, down 0.014, in 0.001, experts 0.239, up 0.004, launch 0.045, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.399, gpu segments 0.076 (launch 0.045: 11.2 %), round trips 0.257 (experts 0.239: 59.8 %), rest 0.066; experts used 4.0 a CPU layer
+qwen3moe fixture N(0) (resident []): 0 captured steps, the same bits
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 47.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 36.8 (1 steps)
+[moe profile] layer 1 (us): gpu 33.4, down 9.9, in 1.0, experts 159.3, up 2.6, launch 20.7, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.080, down 0.010, in 0.001, experts 0.159, up 0.003, launch 0.058, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.313, gpu segments 0.080 (launch 0.058: 18.4 %), round trips 0.173 (experts 0.159: 50.9 %), rest 0.060; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 45.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 34.7 (1 steps)
+[moe profile] layer 1 (us): gpu 31.1, down 8.3, in 0.7, experts 69.7, up 2.8, launch 20.1, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.076, down 0.008, in 0.001, experts 0.070, up 0.003, launch 0.055, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.193, gpu segments 0.076 (launch 0.055: 28.3 %), round trips 0.081 (experts 0.070: 36.1 %), rest 0.035; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 44.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 34.1 (1 steps)
+[moe profile] layer 1 (us): gpu 32.7, down 9.1, in 0.4, experts 96.4, up 2.3, launch 21.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.077, down 0.009, in 0.000, experts 0.096, up 0.002, launch 0.056, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.223, gpu segments 0.077 (launch 0.056: 25.0 %), round trips 0.108 (experts 0.096: 43.2 %), rest 0.038; experts used 4.0 a CPU layer
+qwen3moe fixture N(1) (resident [0]): 0 captured steps, the same bits
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 39.2, down 0.0, in 0.0, experts 0.0, up 0.0, launch 26.6 (1 steps)
+[moe profile] layer 1 (us): gpu 31.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.3 (1 steps)
+[moe profile] per step (ms): gpu 0.071, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.041, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.134, gpu segments 0.071 (launch 0.041: 30.6 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.063
+[moe profile] layer 0 (us): gpu 41.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 25.1 (1 steps)
+[moe profile] layer 1 (us): gpu 33.8, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.4 (1 steps)
+[moe profile] per step (ms): gpu 0.075, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.039, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.135, gpu segments 0.075 (launch 0.039: 29.3 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.059
+[moe profile] layer 0 (us): gpu 459.8, down 0.0, in 0.0, experts 0.0, up 0.0, launch 143.3 (1 steps)
+[moe profile] layer 1 (us): gpu 34.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.0 (1 steps)
+[moe profile] per step (ms): gpu 0.494, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.157, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.537, gpu segments 0.494 (launch 0.157: 29.3 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.042
+qwen3moe fixture N(2) (resident [0, 1]): 3 captured steps, the same bits
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+[moe profile] layer 0 (us): gpu 55.5, down 8.0, in 0.7, experts 203.8, up 2.7, launch 28.5, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 101.0, down 7.2, in 0.9, experts 71.7, up 2.3, launch 14.9, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 51.5, down 6.4, in 0.4, experts 71.4, up 2.3, launch 16.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.208, down 0.022, in 0.002, experts 0.347, up 0.007, launch 0.060, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.625, gpu segments 0.208 (launch 0.060: 9.6 %), round trips 0.378 (experts 0.347: 55.5 %), rest 0.039; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 66.7, down 7.2, in 0.5, experts 130.5, up 2.4, launch 27.2, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 55.4, down 7.0, in 0.4, experts 129.2, up 1.8, launch 16.3, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 55.1, down 6.7, in 0.4, experts 126.5, up 1.7, launch 16.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.177, down 0.021, in 0.001, experts 0.386, up 0.006, launch 0.060, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.613, gpu segments 0.177 (launch 0.060: 9.7 %), round trips 0.414 (experts 0.386: 63.0 %), rest 0.022; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 71.3, down 8.0, in 0.4, experts 181.4, up 1.7, launch 26.3, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 64.7, down 7.8, in 0.4, experts 172.4, up 1.6, launch 16.0, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 62.7, down 7.5, in 0.4, experts 171.8, up 1.6, launch 15.3, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.199, down 0.023, in 0.001, experts 0.526, up 0.005, launch 0.058, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.775, gpu segments 0.199 (launch 0.058: 7.4 %), round trips 0.555 (experts 0.526: 67.8 %), rest 0.022; experts used 4.0 a CPU layer
+gpt-oss fixture k3 N(0) (resident []): 0 captured steps, the same bits
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 64.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 26.4 (1 steps)
+[moe profile] layer 1 (us): gpu 65.1, down 8.1, in 0.5, experts 221.8, up 2.8, launch 14.5, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 53.4, down 7.1, in 0.4, experts 99.2, up 2.8, launch 21.6, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.183, down 0.015, in 0.001, experts 0.321, up 0.006, launch 0.063, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.577, gpu segments 0.183 (launch 0.063: 10.8 %), round trips 0.343 (experts 0.321: 55.6 %), rest 0.051; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 69.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 34.6 (1 steps)
+[moe profile] layer 1 (us): gpu 60.5, down 8.8, in 0.4, experts 281.6, up 2.4, launch 20.6, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 58.0, down 8.7, in 0.4, experts 174.6, up 2.2, launch 20.7, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.188, down 0.017, in 0.001, experts 0.456, up 0.005, launch 0.076, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.728, gpu segments 0.188 (launch 0.076: 10.4 %), round trips 0.479 (experts 0.456: 62.6 %), rest 0.061; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 75.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 34.6 (1 steps)
+[moe profile] layer 1 (us): gpu 68.7, down 9.5, in 0.5, experts 429.8, up 2.3, launch 20.1, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 64.1, down 8.6, in 0.4, experts 240.9, up 2.1, launch 20.8, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.208, down 0.018, in 0.001, experts 0.671, up 0.004, launch 0.076, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 1.066, gpu segments 0.208 (launch 0.076: 7.1 %), round trips 0.694 (experts 0.671: 62.9 %), rest 0.164; experts used 4.0 a CPU layer
+gpt-oss fixture k3 N(1) (resident [0]): 0 captured steps, the same bits
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 66.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 30.2 (1 steps)
+[moe profile] layer 1 (us): gpu 63.2, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.7 (1 steps)
+[moe profile] layer 2 (us): gpu 62.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.4 (1 steps)
+[moe profile] per step (ms): gpu 0.192, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.059, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.273, gpu segments 0.192 (launch 0.059: 21.7 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.082
+[moe profile] layer 0 (us): gpu 64.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 25.6 (1 steps)
+[moe profile] layer 1 (us): gpu 62.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.6 (1 steps)
+[moe profile] layer 2 (us): gpu 63.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.4 (1 steps)
+[moe profile] per step (ms): gpu 0.190, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.055, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.254, gpu segments 0.190 (launch 0.055: 21.6 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.063
+[moe profile] layer 0 (us): gpu 70.9, down 0.0, in 0.0, experts 0.0, up 0.0, launch 24.3 (1 steps)
+[moe profile] layer 1 (us): gpu 71.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.5 (1 steps)
+[moe profile] layer 2 (us): gpu 69.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 14.6 (1 steps)
+[moe profile] per step (ms): gpu 0.212, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.053, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.275, gpu segments 0.212 (launch 0.053: 19.4 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.064
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): 3 captured steps, the same bits
+ok
+test moe::pool_tests::moe_pool_one_row_step ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): 1-row step == forward
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): 1-row step == forward
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): 1-row step == forward
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): 1-row step == forward
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): 1-row step == forward
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): 1-row step == forward
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): 1-row step == forward
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): 1-row step == forward
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): 1-row step == forward
+Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []): 1-row step == forward
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]): 1-row step == forward
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): 1-row step == forward
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []): 1-row step == forward
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): 1-row step == forward
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): 1-row step == forward
+gpt-oss-20b N(0) (resident []): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 24 layers on the CPU (top-4)
+gpt-oss-20b N(0) (resident []): 1-row step == forward
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): 1-row step == forward
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB)
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): 1-row step == forward
+ok
+test moe::pool_tests::moe_pool_refuses_absurd_sizes ... gpt-oss fixture 18446744073709551615 x 1, 1 pages: 18446744073709551615 slots of 1 positions: a page table past u32 entries
+gpt-oss fixture 68719476736 x 1, 1 pages: 68719476736 slots of 1 positions: a page table past u32 entries
+gpt-oss fixture 18446744073709551615 x 18446744073709551615, 1 pages: slots of 18446744073709551615 positions: more than 2147483647
+gpt-oss fixture 2 x 2147483648, 4 pages: slots of 2147483648 positions: more than 2147483647
+gpt-oss fixture 2 x 160, 18446744073709551615 pages: 2 slots of 160 positions: too many
+gpt-oss fixture 1048576 x 1048576, 4 pages: 1048576 slots of 1048576 positions: a page table past u32 entries
+gpt-oss fixture 100000 x 160, 4 pages: 100000 slots: more than a pass's 160 tokens
+gpt-oss fixture 18446744073709551615 x 1: 18446744073709551615 slots of 1 positions: too many
+gpt-oss fixture 2 x 18446744073709551615: 2 slots of 18446744073709551615 positions: too many
+gpt-oss fixture 18446744073709551615 x 18446744073709551615: 18446744073709551615 slots of 18446744073709551615 positions: too many
+gpt-oss fixture: absurd sizes refused, then a fresh pool's bits
+ok
+test moe::pool_tests::moe_pool_release_refeed ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []) F16: release, refeed, page copies == alone
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]) F16: release, refeed, page copies == alone
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) F16: release, refeed, page copies == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) Q8 { group: 0 }: release, refeed, page copies == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) Q8 { group: 0 }: release, refeed, page copies == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) Q8 { group: 0 }: release, refeed, page copies == alone
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) F16: release, refeed, page copies == alone
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) F16: release, refeed, page copies == alone
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) F16: release, refeed, page copies == alone
+ok
+test moe::pool_tests::moe_pool_release_refeed_models ... Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) F16: release, refeed, page copies == alone
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) F16: release, refeed, page copies == alone
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) F16: release, refeed, page copies == alone
+ok
+test moe::pool_tests::moe_pool_steps_match_solo_in_any_order ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []) F16: pool == solo
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]) F16: pool == solo
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]) F16: pool == solo
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) F16: pool == solo
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) F16: pool == solo
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) F16: pool == solo
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) Q8 { group: 0 }: pool == solo
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) Q8 { group: 0 }: pool == solo
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) Q8 { group: 0 }: pool == solo
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) F16: pool == solo
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) F16: pool == solo
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) F16: pool == solo
+ok
+test moe::pool_tests::moe_pool_steps_match_solo_models ... Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []) F16: pool == solo
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) F16: pool == solo
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]) F16: pool == solo
+Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []) Q8 { group: 0 }: pool == solo
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) Q8 { group: 0 }: pool == solo
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []) F16: pool == solo
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) F16: pool == solo
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]) F16: pool == solo
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]) Q8 { group: 0 }: pool == solo
+gpt-oss-20b N(0) (resident []): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4)
+gpt-oss-20b N(0) (resident []) F16: pool == solo
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) F16: pool == solo
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB)
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]) F16: pool == solo
+ok
+test moe::pool_tests::moe_pool_view_matches_cache ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): a slot view == a plain cache
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): a slot view == a plain cache
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): a slot view == a plain cache
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): a slot view == a plain cache
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): a slot view == a plain cache
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): a slot view == a plain cache
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): a slot view == a plain cache
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): a slot view == a plain cache
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): a slot view == a plain cache
+ok
+test moe::pool_tests::moe_pool_wide_step ... gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) 64 rows: a wide step == alone
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) 64 rows: a wide step == alone
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) 64 rows: a wide step == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) 160 rows: a wide step == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) 160 rows: a wide step == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) 160 rows: a wide step == alone
+ok
+test serve::tests::serve_moe_batched_matches_solo ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+ok
+test serve::tests::serve_moe_cache_ram ... moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+ok
+test serve::tests::serve_moe_paged_pressure ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+ok
+test serve::tests::serve_moe_pool_before_experts ... moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 19 layers on the CPU (top-4); 5 of 24 expert layers resident on the GPU (1.98 GiB), kv f16
+ok
+test serve::tests::serve_moe_pool_shares_nothing ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+ok
+test serve::tests::serve_moe_short_ctx ... moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+ok
+test serve::tests::serve_moe_tool_calls_batched ... moe:         attention + router on the GPU (0.30 GiB, ctx 4096), 4 experts x 28 layers on the CPU (top-2), kv f16
+qwen3moe 4x0.6B: 3 of 4 replies are tool calls
+moe:         attention + router on the GPU (0.30 GiB, ctx 4096), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 4096), 32 experts x 24 layers on the CPU (top-4), kv f16
+gpt-oss-20b: 1 of 2 replies are tool calls
+moe:         attention + router on the GPU (1.78 GiB, ctx 4096), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 1031 filtered out; finished in 844.58s
+
+=== new-dbg axon-test-dbg-4f7c84f
+
+running 26 tests
+test cuda::qwen2::moe::tests::moe_distinct_experts ... ok
+test cuda::qwen2::moe::tests::moe_pass_line_sums ... ok
+test cuda::qwen2::moe::tests::moe_profile_counts_every_layer ... ok
+test cuda::qwen2::moe::tests::moe_profile_lines_sum ... ok
+test cuda::qwen2::moe::tests::moe_step_sum_by_rows ... ok
+test moe::pool_tests::half_free_ask_under_the_cap ... ok
+test moe::pool_tests::moe_place_reserves_the_pool ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+gpt-oss-20b: 1402 pages (4.11 GiB of 8.22 free, 4 slots): 8 layers resident beside them, 14 without the ask (its pool fits after them: false); one context's pages: 14
+Qwen3-30B-A3B pruned: 13067 pages (4.79 GiB of 9.57 free, 26 slots): 3 layers resident beside them, 3 without the ask (its pool fits after them: true); one context's pages: 3
+ok
+test moe::pool_tests::moe_pool_backend ... moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3), kv f16
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+Backend gpt-oss fixture k3 N(0) (resident []): Backend's MoE pool == alone
+moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB), kv f16
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+Backend gpt-oss fixture k3 N(1) (resident [0]): Backend's MoE pool == alone
+moe:         attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB), kv f16
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+Backend gpt-oss fixture k3 N(3) (resident [0, 1, 2]): Backend's MoE pool == alone
+ok
+test moe::pool_tests::moe_pool_deepseek2_refused ... ok
+test moe::pool_tests::moe_pool_feed_matches_feed_batch ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): feed_slot == feed_batch
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): feed_slot == feed_batch
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): feed_slot == feed_batch
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): feed_slot == feed_batch
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): feed_slot == feed_batch
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): feed_slot == feed_batch
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): feed_slot == feed_batch
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): feed_slot == feed_batch
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): feed_slot == feed_batch
+ok
+test moe::pool_tests::moe_pool_graphs ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+[moe profile] layer 0 (us): gpu 86.7, down 9.5, in 0.6, experts 211.2, up 3.6, launch 69.2, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 52.1, down 7.2, in 0.6, experts 90.6, up 3.5, launch 33.5, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 50.9, down 7.0, in 0.3, experts 83.1, up 3.6, launch 33.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.190, down 0.024, in 0.001, experts 0.385, up 0.011, launch 0.136, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.667, gpu segments 0.190 (launch 0.136: 20.4 %), round trips 0.421 (experts 0.385: 57.7 %), rest 0.057; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 85.0, down 8.4, in 0.3, experts 167.3, up 2.2, launch 58.8, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 61.0, down 8.1, in 0.3, experts 163.1, up 2.1, launch 34.2, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 58.4, down 8.3, in 0.3, experts 153.1, up 2.0, launch 33.0, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.204, down 0.025, in 0.001, experts 0.483, up 0.006, launch 0.126, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.748, gpu segments 0.204 (launch 0.126: 16.8 %), round trips 0.516 (experts 0.483: 64.6 %), rest 0.028; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 88.8, down 9.3, in 0.5, experts 230.9, up 2.2, launch 57.0, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 68.8, down 9.1, in 0.5, experts 216.1, up 2.0, launch 33.6, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 67.4, down 9.6, in 0.3, experts 208.5, up 2.0, launch 33.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.225, down 0.028, in 0.001, experts 0.655, up 0.006, launch 0.124, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.943, gpu segments 0.225 (launch 0.124: 13.2 %), round trips 0.691 (experts 0.655: 69.5 %), rest 0.027; experts used 4.0 a CPU layer
+gpt-oss fixture N(0) (resident []): 0 captured steps, the same bits
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 73.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 55.2 (1 steps)
+[moe profile] layer 1 (us): gpu 48.7, down 7.2, in 0.4, experts 203.5, up 2.6, launch 28.8, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 51.4, down 6.7, in 0.2, experts 93.1, up 2.6, launch 35.8, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.174, down 0.014, in 0.001, experts 0.297, up 0.005, launch 0.120, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.563, gpu segments 0.174 (launch 0.120: 21.3 %), round trips 0.316 (experts 0.297: 52.7 %), rest 0.073; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 82.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 58.8 (1 steps)
+[moe profile] layer 1 (us): gpu 59.7, down 7.3, in 0.3, experts 304.5, up 2.2, launch 33.6, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 99.7, down 7.3, in 0.3, experts 158.3, up 2.0, launch 34.1, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.242, down 0.015, in 0.001, experts 0.463, up 0.004, launch 0.127, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.781, gpu segments 0.242 (launch 0.127: 16.2 %), round trips 0.482 (experts 0.463: 59.3 %), rest 0.057; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 88.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 58.5 (1 steps)
+[moe profile] layer 1 (us): gpu 68.2, down 8.3, in 0.2, experts 387.7, up 2.0, launch 35.2, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 134.5, down 8.1, in 0.3, experts 232.1, up 1.8, launch 34.1, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.291, down 0.016, in 0.000, experts 0.620, up 0.004, launch 0.128, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.990, gpu segments 0.291 (launch 0.128: 12.9 %), round trips 0.640 (experts 0.620: 62.6 %), rest 0.059; experts used 4.0 a CPU layer
+gpt-oss fixture N(1) (resident [0]): 0 captured steps, the same bits
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 70.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 51.9 (1 steps)
+[moe profile] layer 1 (us): gpu 46.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.4 (1 steps)
+[moe profile] layer 2 (us): gpu 45.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 27.9 (1 steps)
+[moe profile] per step (ms): gpu 0.163, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.108, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.272, gpu segments 0.163 (launch 0.108: 39.7 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.110
+[moe profile] layer 0 (us): gpu 76.2, down 0.0, in 0.0, experts 0.0, up 0.0, launch 50.9 (1 steps)
+[moe profile] layer 1 (us): gpu 55.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.0 (1 steps)
+[moe profile] layer 2 (us): gpu 55.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 27.8 (1 steps)
+[moe profile] per step (ms): gpu 0.187, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.107, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.281, gpu segments 0.187 (launch 0.107: 38.0 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.094
+[moe profile] layer 0 (us): gpu 81.7, down 0.0, in 0.0, experts 0.0, up 0.0, launch 48.1 (1 steps)
+[moe profile] layer 1 (us): gpu 64.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.0 (1 steps)
+[moe profile] layer 2 (us): gpu 62.4, down 0.0, in 0.0, experts 0.0, up 0.0, launch 27.9 (1 steps)
+[moe profile] per step (ms): gpu 0.208, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.104, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.300, gpu segments 0.208 (launch 0.104: 34.6 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.092
+gpt-oss fixture N(3) (resident [0, 1, 2]): 3 captured steps, the same bits
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+[moe profile] layer 0 (us): gpu 60.1, down 6.5, in 0.3, experts 156.6, up 2.0, launch 54.0, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 36.1, down 6.3, in 0.3, experts 60.7, up 2.1, launch 30.0, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.096, down 0.013, in 0.001, experts 0.217, up 0.004, launch 0.084, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.365, gpu segments 0.096 (launch 0.084: 23.0 %), round trips 0.235 (experts 0.217: 59.5 %), rest 0.034; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 57.6, down 6.3, in 0.6, experts 86.0, up 2.6, launch 51.5, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 36.3, down 6.3, in 0.2, experts 85.5, up 2.3, launch 29.3, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.094, down 0.013, in 0.001, experts 0.172, up 0.005, launch 0.081, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.303, gpu segments 0.094 (launch 0.081: 26.6 %), round trips 0.190 (experts 0.172: 56.6 %), rest 0.020; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 56.0, down 7.2, in 0.2, experts 118.8, up 2.0, launch 49.3, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 36.9, down 6.9, in 0.2, experts 119.8, up 1.9, launch 30.4, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.093, down 0.014, in 0.000, experts 0.239, up 0.004, launch 0.080, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.369, gpu segments 0.093 (launch 0.080: 21.6 %), round trips 0.257 (experts 0.239: 64.6 %), rest 0.019; experts used 4.0 a CPU layer
+qwen3moe fixture N(0) (resident []): 0 captured steps, the same bits
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 61.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 55.6 (1 steps)
+[moe profile] layer 1 (us): gpu 35.7, down 7.0, in 0.4, experts 412.7, up 2.3, launch 29.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.097, down 0.007, in 0.000, experts 0.413, up 0.002, launch 0.085, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.585, gpu segments 0.097 (launch 0.085: 14.5 %), round trips 0.422 (experts 0.413: 70.5 %), rest 0.066; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 59.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.6 (1 steps)
+[moe profile] layer 1 (us): gpu 36.1, down 6.6, in 0.5, experts 88.1, up 2.6, launch 29.7, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.096, down 0.007, in 0.000, experts 0.088, up 0.003, launch 0.082, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.238, gpu segments 0.096 (launch 0.082: 34.5 %), round trips 0.098 (experts 0.088: 36.9 %), rest 0.045; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 61.9, down 0.0, in 0.0, experts 0.0, up 0.0, launch 54.6 (1 steps)
+[moe profile] layer 1 (us): gpu 36.7, down 7.6, in 0.3, experts 125.9, up 2.1, launch 29.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.099, down 0.008, in 0.000, experts 0.126, up 0.002, launch 0.084, experts used 4.0 a CPU layer, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.279, gpu segments 0.099 (launch 0.084: 30.1 %), round trips 0.136 (experts 0.126: 45.1 %), rest 0.045; experts used 4.0 a CPU layer
+qwen3moe fixture N(1) (resident [0]): 0 captured steps, the same bits
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 59.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.8 (1 steps)
+[moe profile] layer 1 (us): gpu 35.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 29.3 (1 steps)
+[moe profile] per step (ms): gpu 0.095, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.082, 2 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.176, gpu segments 0.095 (launch 0.082: 46.7 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.081
+[moe profile] layer 0 (us): gpu 59.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.6 (1 steps)
+[moe profile] layer 1 (us): gpu 35.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.5 (1 steps)
+[moe profile] per step (ms): gpu 0.095, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.081, 2 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.159, gpu segments 0.095 (launch 0.081: 51.0 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.064
+[moe profile] layer 0 (us): gpu 61.9, down 0.0, in 0.0, experts 0.0, up 0.0, launch 54.3 (1 steps)
+[moe profile] layer 1 (us): gpu 35.3, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.5 (1 steps)
+[moe profile] per step (ms): gpu 0.097, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.083, 2 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.161, gpu segments 0.097 (launch 0.083: 51.6 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.063
+qwen3moe fixture N(2) (resident [0, 1]): 3 captured steps, the same bits
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+[moe profile] layer 0 (us): gpu 73.8, down 6.7, in 0.5, experts 187.8, up 2.4, launch 55.4, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 47.4, down 6.2, in 0.4, experts 90.6, up 2.3, launch 29.2, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 47.2, down 6.3, in 0.4, experts 88.0, up 2.2, launch 29.4, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.168, down 0.019, in 0.001, experts 0.366, up 0.007, launch 0.114, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.605, gpu segments 0.168 (launch 0.114: 18.8 %), round trips 0.394 (experts 0.366: 60.5 %), rest 0.043; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 77.1, down 6.9, in 0.3, experts 160.0, up 2.3, launch 49.9, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 56.4, down 6.7, in 0.3, experts 159.5, up 1.7, launch 29.4, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 55.6, down 6.5, in 0.3, experts 156.3, up 1.7, launch 29.0, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.189, down 0.020, in 0.001, experts 0.476, up 0.006, launch 0.108, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.717, gpu segments 0.189 (launch 0.108: 15.1 %), round trips 0.502 (experts 0.476: 66.3 %), rest 0.026; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 82.7, down 7.2, in 0.6, experts 228.5, up 1.7, launch 48.5, used 4.0 (1 steps)
+[moe profile] layer 1 (us): gpu 66.0, down 7.4, in 0.3, experts 218.1, up 1.7, launch 31.5, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 62.4, down 7.4, in 0.4, experts 207.0, up 1.7, launch 29.2, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.211, down 0.022, in 0.001, experts 0.654, up 0.005, launch 0.109, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.917, gpu segments 0.211 (launch 0.109: 11.9 %), round trips 0.682 (experts 0.654: 71.3 %), rest 0.024; experts used 4.0 a CPU layer
+gpt-oss fixture k3 N(0) (resident []): 0 captured steps, the same bits
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 72.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.6 (1 steps)
+[moe profile] layer 1 (us): gpu 46.4, down 6.6, in 0.8, experts 201.5, up 2.6, launch 28.4, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 48.7, down 6.6, in 0.2, experts 85.9, up 2.4, launch 30.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.167, down 0.013, in 0.001, experts 0.287, up 0.005, launch 0.111, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.542, gpu segments 0.167 (launch 0.111: 20.6 %), round trips 0.307 (experts 0.287: 53.0 %), rest 0.068; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 79.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.4 (1 steps)
+[moe profile] layer 1 (us): gpu 56.8, down 7.2, in 0.2, experts 260.2, up 2.1, launch 29.5, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 56.8, down 7.3, in 0.2, experts 154.7, up 1.8, launch 29.8, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.193, down 0.014, in 0.000, experts 0.415, up 0.004, launch 0.112, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.676, gpu segments 0.193 (launch 0.112: 16.5 %), round trips 0.434 (experts 0.415: 61.4 %), rest 0.050; experts used 4.0 a CPU layer
+[moe profile] layer 0 (us): gpu 83.8, down 0.0, in 0.0, experts 0.0, up 0.0, launch 50.4 (1 steps)
+[moe profile] layer 1 (us): gpu 65.5, down 8.5, in 0.3, experts 433.1, up 2.0, launch 29.7, used 4.0 (1 steps)
+[moe profile] layer 2 (us): gpu 63.9, down 7.7, in 0.3, experts 215.2, up 1.8, launch 30.5, used 4.0 (1 steps)
+[moe profile] per step (ms): gpu 0.213, down 0.016, in 0.001, experts 0.648, up 0.004, launch 0.111, experts used 4.0 a CPU layer, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.931, gpu segments 0.213 (launch 0.111: 11.9 %), round trips 0.669 (experts 0.648: 69.6 %), rest 0.049; experts used 4.0 a CPU layer
+gpt-oss fixture k3 N(1) (resident [0]): 0 captured steps, the same bits
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+[moe profile] layer 0 (us): gpu 73.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 54.0 (1 steps)
+[moe profile] layer 1 (us): gpu 47.9, down 0.0, in 0.0, experts 0.0, up 0.0, launch 29.1 (1 steps)
+[moe profile] layer 2 (us): gpu 47.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.8 (1 steps)
+[moe profile] per step (ms): gpu 0.168, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.112, 3 layers
+[moe profile] pool feed of 19 tokens (ms): wall 0.279, gpu segments 0.168 (launch 0.112: 40.0 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.112
+[moe profile] layer 0 (us): gpu 80.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 53.6 (1 steps)
+[moe profile] layer 1 (us): gpu 56.5, down 0.0, in 0.0, experts 0.0, up 0.0, launch 29.0 (1 steps)
+[moe profile] layer 2 (us): gpu 57.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 29.2 (1 steps)
+[moe profile] per step (ms): gpu 0.194, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.112, 3 layers
+[moe profile] pool feed of 36 tokens (ms): wall 0.293, gpu segments 0.194 (launch 0.112: 38.2 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.099
+[moe profile] layer 0 (us): gpu 87.0, down 0.0, in 0.0, experts 0.0, up 0.0, launch 52.0 (1 steps)
+[moe profile] layer 1 (us): gpu 65.1, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.5 (1 steps)
+[moe profile] layer 2 (us): gpu 63.6, down 0.0, in 0.0, experts 0.0, up 0.0, launch 28.9 (1 steps)
+[moe profile] per step (ms): gpu 0.216, down 0.000, in 0.000, experts 0.000, up 0.000, launch 0.109, 3 layers
+[moe profile] pool feed of 53 tokens (ms): wall 0.311, gpu segments 0.216 (launch 0.109: 35.1 %), round trips 0.000 (experts 0.000: 0.0 %), rest 0.096
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): 3 captured steps, the same bits
+ok
+test moe::pool_tests::moe_pool_one_row_step ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): 1-row step == forward
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): 1-row step == forward
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): 1-row step == forward
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): 1-row step == forward
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): 1-row step == forward
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): 1-row step == forward
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): 1-row step == forward
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): 1-row step == forward
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): 1-row step == forward
+Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []): 1-row step == forward
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]): 1-row step == forward
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): 1-row step == forward
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []): 1-row step == forward
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): 1-row step == forward
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): 1-row step == forward
+gpt-oss-20b N(0) (resident []): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 24 layers on the CPU (top-4)
+gpt-oss-20b N(0) (resident []): 1-row step == forward
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): 1-row step == forward
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB)
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): 1-row step == forward
+ok
+test moe::pool_tests::moe_pool_refuses_absurd_sizes ... gpt-oss fixture 18446744073709551615 x 1, 1 pages: 18446744073709551615 slots of 1 positions: a page table past u32 entries
+gpt-oss fixture 68719476736 x 1, 1 pages: 68719476736 slots of 1 positions: a page table past u32 entries
+gpt-oss fixture 18446744073709551615 x 18446744073709551615, 1 pages: slots of 18446744073709551615 positions: more than 2147483647
+gpt-oss fixture 2 x 2147483648, 4 pages: slots of 2147483648 positions: more than 2147483647
+gpt-oss fixture 2 x 160, 18446744073709551615 pages: 2 slots of 160 positions: too many
+gpt-oss fixture 1048576 x 1048576, 4 pages: 1048576 slots of 1048576 positions: a page table past u32 entries
+gpt-oss fixture 100000 x 160, 4 pages: 100000 slots: more than a pass's 160 tokens
+gpt-oss fixture 18446744073709551615 x 1: 18446744073709551615 slots of 1 positions: too many
+gpt-oss fixture 2 x 18446744073709551615: 2 slots of 18446744073709551615 positions: too many
+gpt-oss fixture 18446744073709551615 x 18446744073709551615: 18446744073709551615 slots of 18446744073709551615 positions: too many
+gpt-oss fixture: absurd sizes refused, then a fresh pool's bits
+ok
+test moe::pool_tests::moe_pool_release_refeed ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []) F16: release, refeed, page copies == alone
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]) F16: release, refeed, page copies == alone
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) F16: release, refeed, page copies == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) Q8 { group: 0 }: release, refeed, page copies == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) Q8 { group: 0 }: release, refeed, page copies == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) F16: release, refeed, page copies == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) Q8 { group: 0 }: release, refeed, page copies == alone
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) F16: release, refeed, page copies == alone
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) F16: release, refeed, page copies == alone
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) F16: release, refeed, page copies == alone
+ok
+test moe::pool_tests::moe_pool_release_refeed_models ... Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 1024), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) F16: release, refeed, page copies == alone
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) F16: release, refeed, page copies == alone
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 1024), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) F16: release, refeed, page copies == alone
+ok
+test moe::pool_tests::moe_pool_steps_match_solo_in_any_order ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []) F16: pool == solo
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]) F16: pool == solo
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]) F16: pool == solo
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) F16: pool == solo
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) F16: pool == solo
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) F16: pool == solo
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) Q8 { group: 0 }: pool == solo
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) Q8 { group: 0 }: pool == solo
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) Q8 { group: 0 }: pool == solo
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) F16: pool == solo
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) F16: pool == solo
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) F16: pool == solo
+ok
+test moe::pool_tests::moe_pool_steps_match_solo_models ... Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []) F16: pool == solo
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) F16: pool == solo
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]) F16: pool == solo
+Qwen3-30B-A3B pruned N(0) (resident []): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8)
+Qwen3-30B-A3B pruned N(0) (resident []) Q8 { group: 0 }: pool == solo
+Qwen3-30B-A3B pruned N(1) (resident [0]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 2 layers on the CPU (top-8); 1 of 3 expert layers resident on the GPU (0.32 GiB)
+Qwen3-30B-A3B pruned N(1) (resident [0]) Q8 { group: 0 }: pool == solo
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]): attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB)
+Qwen3-30B-A3B pruned Auto (resident [0, 1, 2]) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []) F16: pool == solo
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) F16: pool == solo
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]) F16: pool == solo
+Qwen3-MOE-4x0.6B N(0) (resident []): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2)
+Qwen3-MOE-4x0.6B N(0) (resident []) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 14 layers on the CPU (top-2); 14 of 28 expert layers resident on the GPU (0.28 GiB)
+Qwen3-MOE-4x0.6B N(14) (resident [3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22]) Q8 { group: 0 }: pool == solo
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]): attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB)
+Qwen3-MOE-4x0.6B Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]) Q8 { group: 0 }: pool == solo
+gpt-oss-20b N(0) (resident []): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4)
+gpt-oss-20b N(0) (resident []) F16: pool == solo
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 12 layers on the CPU (top-4); 12 of 24 expert layers resident on the GPU (4.76 GiB)
+gpt-oss-20b N(12) (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) F16: pool == solo
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]): attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB)
+gpt-oss-20b Auto (resident [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]) F16: pool == solo
+ok
+test moe::pool_tests::moe_pool_view_matches_cache ... gpt-oss fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-2)
+gpt-oss fixture N(0) (resident []): a slot view == a plain cache
+gpt-oss fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(1) (resident [0]): a slot view == a plain cache
+gpt-oss fixture N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture N(3) (resident [0, 1, 2]): a slot view == a plain cache
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []): a slot view == a plain cache
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]): a slot view == a plain cache
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]): a slot view == a plain cache
+gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []): a slot view == a plain cache
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]): a slot view == a plain cache
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): a slot view == a plain cache
+ok
+test moe::pool_tests::moe_pool_wide_step ... gpt-oss fixture k3 N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 3 layers on the CPU (top-3)
+gpt-oss fixture k3 N(0) (resident []) 64 rows: a wide step == alone
+gpt-oss fixture k3 N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-3); 1 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(1) (resident [0]) 64 rows: a wide step == alone
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-3); 3 of 3 expert layers resident on the GPU (0.00 GiB)
+gpt-oss fixture k3 N(3) (resident [0, 1, 2]) 64 rows: a wide step == alone
+qwen3moe fixture N(0) (resident []): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 2 layers on the CPU (top-2)
+qwen3moe fixture N(0) (resident []) 160 rows: a wide step == alone
+qwen3moe fixture N(1) (resident [0]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 1 layers on the CPU (top-2); 1 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(1) (resident [0]) 160 rows: a wide step == alone
+qwen3moe fixture N(2) (resident [0, 1]): attention + router on the GPU (0.00 GiB, ctx 1024), 4 experts x 0 layers on the CPU (top-2); 2 of 2 expert layers resident on the GPU (0.00 GiB)
+qwen3moe fixture N(2) (resident [0, 1]) 160 rows: a wide step == alone
+ok
+test serve::tests::serve_moe_batched_matches_solo ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+ok
+test serve::tests::serve_moe_cache_ram ... moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+axon serve: context 768 tokens: the slot pool's 12 KV pages hold 768 tokens, of the 2048 the model was placed for (AXON_KV_PAGES sets the pages)
+ok
+test serve::tests::serve_moe_paged_pressure ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+ok
+test serve::tests::serve_moe_pool_before_experts ... moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 19 layers on the CPU (top-4); 5 of 24 expert layers resident on the GPU (1.98 GiB), kv f16
+ok
+test serve::tests::serve_moe_pool_shares_nothing ... moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+ok
+test serve::tests::serve_moe_short_ctx ... moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 28 layers on the CPU (top-2), kv f16
+moe:         attention + router on the GPU (0.30 GiB, ctx 512), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 3 layers on the CPU (top-8), kv f16
+moe:         attention + router on the GPU (0.43 GiB, ctx 512), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 24 layers on the CPU (top-4), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 512), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+ok
+test serve::tests::serve_moe_tool_calls_batched ... moe:         attention + router on the GPU (0.30 GiB, ctx 4096), 4 experts x 28 layers on the CPU (top-2), kv f16
+qwen3moe 4x0.6B: 3 of 4 replies are tool calls
+moe:         attention + router on the GPU (0.30 GiB, ctx 4096), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+moe:         attention + router on the GPU (1.78 GiB, ctx 4096), 32 experts x 24 layers on the CPU (top-4), kv f16
+gpt-oss-20b: 1 of 2 replies are tool calls
+moe:         attention + router on the GPU (1.78 GiB, ctx 4096), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 1031 filtered out; finished in 964.19s
+
+NEW-BOTH PASSED
+[axon-run 23:52:03] exit 0 after 1809.3s (host bella)
