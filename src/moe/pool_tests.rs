@@ -1081,12 +1081,13 @@ fn small_run<'g>(net: &MoeQwen3<'_, 'g>, p: &mut MoePool<'g>) -> Vec<Vec<(u32, u
 /// pool's step graphs, `(rows, greedy, sampled)` each) and gives the bits
 /// of the same step kernel by kernel (graphs off); any CPU layer: none
 /// captured (its round trip waits on the stream); the profile on: none
-/// (uncaptured; a pool step isn't profiled yet, PR C). Then serve's
-/// hand-over cycle on the captured steps (PR B's `lend_solo`): a free
-/// slot's view runs the single-request path on the pool's lent scratch
-/// (its prefill and verify passes rewrite the buffers the step graphs
-/// hold) == a plain cache, gives it back, and the same steps again replay
-/// the graphs, none captured anew: the same bits.
+/// captured (its segments are timed), the same bits, the steps summed by
+/// their rows (`step_sum`), a CPU layer's distinct experts in range. Then
+/// serve's hand-over cycle on the captured steps (PR B's `lend_solo`): a
+/// free slot's view runs the single-request path on the pool's lent
+/// scratch (its prefill and verify passes rewrite the buffers the step
+/// graphs hold) == a plain cache, gives it back, and the same steps again
+/// replay the graphs, none captured anew: the same bits.
 #[test]
 fn moe_pool_graphs() {
     let Some(g) = crate::testutil::gpu() else {
@@ -1157,7 +1158,7 @@ fn moe_pool_graphs() {
             assert_eq!(
                 r.p.graphs_held(),
                 0,
-                "{what}: profile on: uncaptured (unprofiled: PR C)"
+                "{what}: profile on: uncaptured (its segments timed)"
             );
             // Every placement, the same bits.
             match &base {
