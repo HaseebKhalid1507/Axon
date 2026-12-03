@@ -17,7 +17,8 @@ time by rows, feeds by tokens) and `AXON_MOE_PROFILE` (this PR: a pool step's pe
 round trip, CPU experts and distinct experts, summed by rows). It decides:
 - **`Kind::Decode` for small CPU batches** (§4.2): built (a constant, no env) only if, at B = 2 and 4 rows, the CPU
   experts' ms per layer with `AXON_MOE_DECODE_NB=8` is ≥ 5 % below `Kind::Wide`'s (the profiled `experts` column,
-  per step, at the same rows). Else dropped.
+  per step, at the same rows) **and** the timing run's `pool-256-d8` arm's classic C = 4 agg (median of the rounds)
+  isn't below `pool-256`'s. Else dropped.
 - **PR D (segment graphs)**: worth a design only if the launch column is ≥ 8 % of a mixed 4-row step's wall
   (design §5 PR D's threshold). The launch column is an upper bound (the host's issue time; the GPU runs kernels as
   they come), so below 8 % closes it.
@@ -29,14 +30,18 @@ round trip, CPU experts and distinct experts, summed by rows). It decides:
 - Model and pins: gpt-oss-20b MXFP4, both arms `--gpu-experts 14 --ctx 32768 --cache-ram 3G` (the engine is
   compared, not the placement), default threads.
 - Arms: **main** = main c0aeb44's binary, default serving (one request at a time on one cache, M1's tier);
-  **pool-F** = this PR's binary, `--parallel 4 --prefill-chunk F`, F in {64, 128, 256}. One fresh server per arm
-  per round; 3 rounds; round r runs the arms in an order rotated by r. Prompts are seeded by (round, cell,
-  request): every arm gets the same requests in the same order. The filler's tokens per word are calibrated once
-  (the anatomy) and fixed in the job (`--ratio`).
+  **pool-F** = this PR's binary, `--parallel 4 --prefill-chunk F`, F in {64, 128, 256}; **pool-256-d8** = pool-256
+  with `AXON_MOE_DECODE_NB=8` (classic cells only; the `Kind` check above). One fresh server per arm per round;
+  3 rounds; round r runs the arms in an order rotated by r. Prompts are seeded by (round, cell, request): every arm
+  gets the same requests in the same order. The filler's tokens per word are calibrated once, on the job's first
+  server (a function of the tokenizer alone).
+- The measured binary is the PR's at the time the job is queued, its floor given by `--prefill-chunk` on every
+  pool arm. If the floor default lands as a constant afterwards, that constant is the only change on the measured
+  path (said in the PR, with the diff).
 - Cells (`scripts/m3a_bench.py`, `/v1/completions`, streamed, greedy):
-  - **classic** C = 1 / 2 / 4 / 8 (main and the default pool-F): N = max(4, 2C) requests of 512 unique tokens,
-    256 out each; agg tok/s, TTFT p50/p99, ITL p50/p99.
-  - **turn in flight** (every arm): 4 sessions of 6,000 tokens (the §6.4.2 cell, 4 × ≤ 8k), primed unmeasured;
+  - **classic** C = 1 / 2 / 4 / 8 (every arm): N = max(4, 2C) requests of 512 unique tokens, 256 out each; agg
+    tok/s, TTFT p50/p99, ITL p50/p99. The bars read the default floor's arm.
+  - **turn in flight** (every arm but pool-256-d8): 4 sessions of 6,000 tokens (the §6.4.2 cell, 4 × ≤ 8k), primed unmeasured;
     per round 3 pairs of each turn size N in {64, 256, 1,110} new tokens (16 out): alone (nothing else in
     flight) vs in flight (3 turns of 64 new tokens on sessions 1–3, 256 out, decoding; the measured turn goes once
     all 3 stream, or after 5 s on a one-at-a-time server). 9 pairs a size over the 3 rounds. Each turn's
