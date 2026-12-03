@@ -1,0 +1,78 @@
+[axon-run 06:24:46] submitted 1203-062446-2ae2 by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash fence.sh ./axon-test-8d4aed8 ./axon-test-dbg-8d4aed8 ./axon-test-mutant4-055cfdc
+[axon-run 16:00:50] repinned by axon at 2026-12-03 16:00:50 EST: --on pods,bella (was --on bella); --models none (was unknown (learned)); --prio 1 (was 0)
+[axon-run 16:18:43] job 1203-062446-2ae2 -> pod1 [RTX 4090 sm_89 secure] (pod lwqwzkaq49arls): /home/haseeb/.local/bin/axon-remote --host pod1 --vram 3000 --src /home/haseeb/.cache/axon-podjob/fence-6ecdb7632ac0 /usr/bin/bash fence.sh ./axon-test-8d4aed8 ./axon-test-dbg-8d4aed8 ./axon-test-mutant4-055cfdc
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (bf50e62584604313ca254667) + source of /home/haseeb/.cache/axon-podjob/fence-6ecdb7632ac0
+
+sent 27,045,997 bytes  received 152 bytes  6,010,255.33 bytes/sec
+total size is 87,146,985  speedup is 3.22
+
+sent 169 bytes  received 35 bytes  136.00 bytes/sec
+total size is 89  speedup is 0.44
+axon-remote: job 20261203-211856-bash-2963 on pod1 (GPU, 3000 MB)
+[axon-node 21:18:56] GPU slot taken; job wants 3000 MB; nvidia-smi used/total 1/24564 MB; sharing with nobody (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 21:18:57] run bash (bf50e62584604313ca254667) as /home/haseeb/.cache/axon-podjob/fence-6ecdb7632ac0 on d31bf294f472, AXON_THREADS=4 RUST_TEST_THREADS=4; free 24082 MB of 24564 (used 1); GPU processes pid:MB none
+== 21:18:57 d31bf294f472 NVIDIA GeForce RTX 4090, 595.112.07, P8
+== 7d960efc7616fdd0 ./axon-test-8d4aed8
+
+running 3 tests
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+test cuda::qwen2::kvio::tests::staging_kept_across_calls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 7.12s
+
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1055 filtered out; finished in 0.49s
+
+the new test passed alone on ./axon-test-8d4aed8
+== 8229188c90d31e89 ./axon-test-dbg-8d4aed8
+
+running 3 tests
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+test cuda::qwen2::kvio::tests::staging_kept_across_calls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 7.52s
+
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+axon: warning: 4096 bytes of page-locked staging leaked: no wait for the copies that may still use them succeeded (cuStreamSynchronize: CUDA_ERROR_UNKNOWN: unknown error)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1055 filtered out; finished in 0.48s
+
+the new test passed alone on ./axon-test-dbg-8d4aed8
+== mutant4 cd830a4257081ab6 ./axon-test-mutant4-055cfdc; MUTANT lines: 0 (comment only, 0 expected)
+
+running 1 test
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+
+thread 'cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence' (3100) panicked at src/cuda/qwen2/kvio.rs:979:17:
+no fence succeeded: the half is leaked, not freed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1030 filtered out; finished in 0.27s
+
+mutant4 fails as it must (rc 101)
+FENCE OK
+[axon-node 21:19:13] exit 0 after 16.9s
+[axon-node 21:19:13] peak RSS 863 MB (job process tree PSS, 2 s samples x8)
+[axon-run 16:19:15] exit 0 after 32.1s (host pod1)
+[axon-run 16:19:17] EXPECT ok: output matches /FENCE OK/

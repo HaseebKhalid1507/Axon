@@ -1,0 +1,130 @@
+[axon-run 06:21:13] submitted 1203-062113-90c9 by /home/haseeb/.cache/axon-wt-kvstage: /usr/bin/bash md5-moekv.sh ./axon-main-c0aeb44 ./axon-8d4aed8 out-md5
+[axon-run 09:44:53] scope axon-job-1203-062113-90c9-1796309093.scope in app-axonjobs.slice: MemoryMax 21373 MB, MemoryHigh 19235 MB, no swap, oomd pressure kill 80% (claim 12652 MB): an OOM here kills only this job
+[axon-run 09:44:53] job 1203-062113-90c9 -> bella: systemd-run --user --scope --quiet --unit=axon-job-1203-062113-90c9-1796309093 --slice=app-axonjobs.slice -p MemoryMax=21373M -p MemoryHigh=19235M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash md5-moekv.sh ./axon-main-c0aeb44 ./axon-8d4aed8 out-md5
+axon-q 09:44:53 start slot 16-23: /usr/bin/bash md5-moekv.sh ./axon-main-c0aeb44 ./axon-8d4aed8 out-md5
+M host parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06
+M base e801abc043faaf80 cand aef6d10ad6a50bde threads 8
+base	dense	qwen2.5-0.5b-q4_k_m	p1	c0dfbb1ca4f2	rc=0	0 resident	tok=64	gen=274B
+cand	dense	qwen2.5-0.5b-q4_k_m	p1	c0dfbb1ca4f2	rc=0	0 resident	tok=64	gen=274B
+base	dense	qwen2.5-0.5b-q4_k_m	p2	acd9c2d5e0aa	rc=0	0 resident	tok=64	gen=220B
+cand	dense	qwen2.5-0.5b-q4_k_m	p2	acd9c2d5e0aa	rc=0	0 resident	tok=64	gen=220B
+base	dense	qwen2.5-0.5b-q4_k_m	p3	35b4ed5d823a	rc=0	0 resident	tok=64	gen=300B
+cand	dense	qwen2.5-0.5b-q4_k_m	p3	35b4ed5d823a	rc=0	0 resident	tok=64	gen=300B
+base	dense	qwen2.5-0.5b-q4_k_m	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	qwen2.5-0.5b-q4_k_m	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	qwen2.5-0.5b-q4_k_m	p5	535a77a61566	rc=0	0 resident	tok=64	gen=230B
+cand	dense	qwen2.5-0.5b-q4_k_m	p5	535a77a61566	rc=0	0 resident	tok=64	gen=230B
+base	dense	Qwen3-0.6B-Q8_0	p1	a21a6d55c9dc	rc=0	0 resident	tok=64	gen=315B
+cand	dense	Qwen3-0.6B-Q8_0	p1	a21a6d55c9dc	rc=0	0 resident	tok=64	gen=315B
+base	dense	Qwen3-0.6B-Q8_0	p2	8393d261ef12	rc=0	0 resident	tok=64	gen=182B
+cand	dense	Qwen3-0.6B-Q8_0	p2	8393d261ef12	rc=0	0 resident	tok=64	gen=182B
+base	dense	Qwen3-0.6B-Q8_0	p3	0b1ad272f80c	rc=0	0 resident	tok=64	gen=298B
+cand	dense	Qwen3-0.6B-Q8_0	p3	0b1ad272f80c	rc=0	0 resident	tok=64	gen=298B
+base	dense	Qwen3-0.6B-Q8_0	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	Qwen3-0.6B-Q8_0	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	Qwen3-0.6B-Q8_0	p5	cd71d36978ba	rc=0	0 resident	tok=64	gen=233B
+cand	dense	Qwen3-0.6B-Q8_0	p5	cd71d36978ba	rc=0	0 resident	tok=64	gen=233B
+base	dense	Llama-3.2-1B-Instruct-Q4_K_M	p1	cc9424ad2c9b	rc=0	0 resident	tok=64	gen=292B
+cand	dense	Llama-3.2-1B-Instruct-Q4_K_M	p1	cc9424ad2c9b	rc=0	0 resident	tok=64	gen=292B
+base	dense	Llama-3.2-1B-Instruct-Q4_K_M	p2	955f73cf4e74	rc=0	0 resident	tok=64	gen=269B
+cand	dense	Llama-3.2-1B-Instruct-Q4_K_M	p2	955f73cf4e74	rc=0	0 resident	tok=64	gen=269B
+base	dense	Llama-3.2-1B-Instruct-Q4_K_M	p3	c27131a3ddf5	rc=0	0 resident	tok=64	gen=305B
+cand	dense	Llama-3.2-1B-Instruct-Q4_K_M	p3	c27131a3ddf5	rc=0	0 resident	tok=64	gen=305B
+base	dense	Llama-3.2-1B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	Llama-3.2-1B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	Llama-3.2-1B-Instruct-Q4_K_M	p5	4766f6be572d	rc=0	0 resident	tok=64	gen=269B
+cand	dense	Llama-3.2-1B-Instruct-Q4_K_M	p5	4766f6be572d	rc=0	0 resident	tok=64	gen=269B
+base	dense	qwen2.5-1.5b-instruct-q4_k_m	p1	5fb3df3110f7	rc=0	0 resident	tok=64	gen=315B
+cand	dense	qwen2.5-1.5b-instruct-q4_k_m	p1	5fb3df3110f7	rc=0	0 resident	tok=64	gen=315B
+base	dense	qwen2.5-1.5b-instruct-q4_k_m	p2	bd59c0383e20	rc=0	0 resident	tok=64	gen=205B
+cand	dense	qwen2.5-1.5b-instruct-q4_k_m	p2	bd59c0383e20	rc=0	0 resident	tok=64	gen=205B
+base	dense	qwen2.5-1.5b-instruct-q4_k_m	p3	70f75b03ed48	rc=0	0 resident	tok=64	gen=289B
+cand	dense	qwen2.5-1.5b-instruct-q4_k_m	p3	70f75b03ed48	rc=0	0 resident	tok=64	gen=289B
+base	dense	qwen2.5-1.5b-instruct-q4_k_m	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	qwen2.5-1.5b-instruct-q4_k_m	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	qwen2.5-1.5b-instruct-q4_k_m	p5	9ba7dafab87e	rc=0	0 resident	tok=64	gen=230B
+cand	dense	qwen2.5-1.5b-instruct-q4_k_m	p5	9ba7dafab87e	rc=0	0 resident	tok=64	gen=230B
+base	dense	Qwen2.5-7B-Instruct-Q4_K_M	p1	0db9b9a9d122	rc=0	0 resident	tok=64	gen=289B
+cand	dense	Qwen2.5-7B-Instruct-Q4_K_M	p1	0db9b9a9d122	rc=0	0 resident	tok=64	gen=289B
+base	dense	Qwen2.5-7B-Instruct-Q4_K_M	p2	e8fa94e8d0bf	rc=0	0 resident	tok=64	gen=221B
+cand	dense	Qwen2.5-7B-Instruct-Q4_K_M	p2	e8fa94e8d0bf	rc=0	0 resident	tok=64	gen=221B
+base	dense	Qwen2.5-7B-Instruct-Q4_K_M	p3	c3e22f8d32bc	rc=0	0 resident	tok=64	gen=295B
+cand	dense	Qwen2.5-7B-Instruct-Q4_K_M	p3	c3e22f8d32bc	rc=0	0 resident	tok=64	gen=295B
+base	dense	Qwen2.5-7B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	Qwen2.5-7B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	Qwen2.5-7B-Instruct-Q4_K_M	p5	8926c8b9f605	rc=0	0 resident	tok=64	gen=237B
+cand	dense	Qwen2.5-7B-Instruct-Q4_K_M	p5	8926c8b9f605	rc=0	0 resident	tok=64	gen=237B
+base	dense	Qwen3-8B-Q4_K_M	p1	0a81992aa5b6	rc=0	0 resident	tok=64	gen=294B
+cand	dense	Qwen3-8B-Q4_K_M	p1	0a81992aa5b6	rc=0	0 resident	tok=64	gen=294B
+base	dense	Qwen3-8B-Q4_K_M	p2	f10bc9852a5c	rc=0	0 resident	tok=64	gen=206B
+cand	dense	Qwen3-8B-Q4_K_M	p2	f10bc9852a5c	rc=0	0 resident	tok=64	gen=206B
+base	dense	Qwen3-8B-Q4_K_M	p3	ad8764940f3d	rc=0	0 resident	tok=64	gen=275B
+cand	dense	Qwen3-8B-Q4_K_M	p3	ad8764940f3d	rc=0	0 resident	tok=64	gen=275B
+base	dense	Qwen3-8B-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	dense	Qwen3-8B-Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	dense	Qwen3-8B-Q4_K_M	p5	cd71d36978ba	rc=0	0 resident	tok=64	gen=233B
+cand	dense	Qwen3-8B-Q4_K_M	p5	cd71d36978ba	rc=0	0 resident	tok=64	gen=233B
+base	moe-cpu	gpt-oss-20b-MXFP4	p1	1901c14ba2b8	rc=0	0 resident	tok=64	gen=257B
+cand	moe-cpu	gpt-oss-20b-MXFP4	p1	1901c14ba2b8	rc=0	0 resident	tok=64	gen=257B
+base	moe-cpu	gpt-oss-20b-MXFP4	p2	c5a1e04f3462	rc=0	0 resident	tok=64	gen=145B
+cand	moe-cpu	gpt-oss-20b-MXFP4	p2	c5a1e04f3462	rc=0	0 resident	tok=64	gen=145B
+base	moe-cpu	gpt-oss-20b-MXFP4	p3	55f41f33139d	rc=0	0 resident	tok=64	gen=257B
+cand	moe-cpu	gpt-oss-20b-MXFP4	p3	55f41f33139d	rc=0	0 resident	tok=64	gen=257B
+base	moe-cpu	gpt-oss-20b-MXFP4	p4	c787e5e8e666	rc=0	0 resident	tok=64	gen=229B
+cand	moe-cpu	gpt-oss-20b-MXFP4	p4	c787e5e8e666	rc=0	0 resident	tok=64	gen=229B
+base	moe-cpu	gpt-oss-20b-MXFP4	p5	b65abf09d335	rc=0	0 resident	tok=64	gen=238B
+cand	moe-cpu	gpt-oss-20b-MXFP4	p5	b65abf09d335	rc=0	0 resident	tok=64	gen=238B
+base	moe-auto	gpt-oss-20b-MXFP4	p1	1901c14ba2b8	rc=0	18 of 24 expert layers resident	tok=64	gen=257B
+cand	moe-auto	gpt-oss-20b-MXFP4	p1	1901c14ba2b8	rc=0	18 of 24 expert layers resident	tok=64	gen=257B
+base	moe-auto	gpt-oss-20b-MXFP4	p2	c5a1e04f3462	rc=0	18 of 24 expert layers resident	tok=64	gen=145B
+cand	moe-auto	gpt-oss-20b-MXFP4	p2	c5a1e04f3462	rc=0	18 of 24 expert layers resident	tok=64	gen=145B
+base	moe-auto	gpt-oss-20b-MXFP4	p3	55f41f33139d	rc=0	18 of 24 expert layers resident	tok=64	gen=257B
+cand	moe-auto	gpt-oss-20b-MXFP4	p3	55f41f33139d	rc=0	18 of 24 expert layers resident	tok=64	gen=257B
+base	moe-auto	gpt-oss-20b-MXFP4	p4	c787e5e8e666	rc=0	18 of 24 expert layers resident	tok=64	gen=229B
+cand	moe-auto	gpt-oss-20b-MXFP4	p4	c787e5e8e666	rc=0	18 of 24 expert layers resident	tok=64	gen=229B
+base	moe-auto	gpt-oss-20b-MXFP4	p5	b65abf09d335	rc=0	18 of 24 expert layers resident	tok=64	gen=238B
+cand	moe-auto	gpt-oss-20b-MXFP4	p5	b65abf09d335	rc=0	18 of 24 expert layers resident	tok=64	gen=238B
+base	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p1	55220a555343	rc=0	0 resident	tok=64	gen=209B
+cand	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p1	55220a555343	rc=0	0 resident	tok=64	gen=209B
+base	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p2	e9652796da6a	rc=0	0 resident	tok=64	gen=211B
+cand	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p2	e9652796da6a	rc=0	0 resident	tok=64	gen=211B
+base	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p3	147532bdf55c	rc=0	0 resident	tok=64	gen=344B
+cand	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p3	147532bdf55c	rc=0	0 resident	tok=64	gen=344B
+base	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p4	38ef5f860051	rc=0	0 resident	tok=64	gen=397B
+cand	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p4	38ef5f860051	rc=0	0 resident	tok=64	gen=397B
+base	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p5	cd5ad26f1c87	rc=0	0 resident	tok=64	gen=379B
+cand	moe-cpu	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p5	cd5ad26f1c87	rc=0	0 resident	tok=64	gen=379B
+base	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p1	55220a555343	rc=0	3 of 3 expert layers resident	tok=64	gen=209B
+cand	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p1	55220a555343	rc=0	3 of 3 expert layers resident	tok=64	gen=209B
+base	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p2	e9652796da6a	rc=0	3 of 3 expert layers resident	tok=64	gen=211B
+cand	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p2	e9652796da6a	rc=0	3 of 3 expert layers resident	tok=64	gen=211B
+base	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p3	147532bdf55c	rc=0	3 of 3 expert layers resident	tok=64	gen=344B
+cand	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p3	147532bdf55c	rc=0	3 of 3 expert layers resident	tok=64	gen=344B
+base	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p4	38ef5f860051	rc=0	3 of 3 expert layers resident	tok=64	gen=397B
+cand	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p4	38ef5f860051	rc=0	3 of 3 expert layers resident	tok=64	gen=397B
+base	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p5	cd5ad26f1c87	rc=0	3 of 3 expert layers resident	tok=64	gen=379B
+cand	moe-auto	Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M	p5	cd5ad26f1c87	rc=0	3 of 3 expert layers resident	tok=64	gen=379B
+base	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p1	0f4c569a7ff1	rc=0	0 resident	tok=64	gen=290B
+cand	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p1	0f4c569a7ff1	rc=0	0 resident	tok=64	gen=290B
+base	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p2	1237fddd131d	rc=0	0 resident	tok=64	gen=180B
+cand	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p2	1237fddd131d	rc=0	0 resident	tok=64	gen=180B
+base	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p3	f4da656083d3	rc=0	0 resident	tok=64	gen=279B
+cand	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p3	f4da656083d3	rc=0	0 resident	tok=64	gen=279B
+base	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+cand	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p4	545dd4eb4460	rc=0	0 resident	tok=64	gen=300B
+base	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p5	cdbe2cbcc682	rc=0	0 resident	tok=64	gen=233B
+cand	moe-cpu	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p5	cdbe2cbcc682	rc=0	0 resident	tok=64	gen=233B
+base	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p1	0f4c569a7ff1	rc=0	28 of 28 expert layers resident	tok=64	gen=290B
+cand	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p1	0f4c569a7ff1	rc=0	28 of 28 expert layers resident	tok=64	gen=290B
+base	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p2	1237fddd131d	rc=0	28 of 28 expert layers resident	tok=64	gen=180B
+cand	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p2	1237fddd131d	rc=0	28 of 28 expert layers resident	tok=64	gen=180B
+base	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p3	f4da656083d3	rc=0	28 of 28 expert layers resident	tok=64	gen=279B
+cand	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p3	f4da656083d3	rc=0	28 of 28 expert layers resident	tok=64	gen=279B
+base	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p4	545dd4eb4460	rc=0	28 of 28 expert layers resident	tok=64	gen=300B
+cand	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p4	545dd4eb4460	rc=0	28 of 28 expert layers resident	tok=64	gen=300B
+base	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p5	cdbe2cbcc682	rc=0	28 of 28 expert layers resident	tok=64	gen=233B
+cand	moe-auto	Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M	p5	cdbe2cbcc682	rc=0	28 of 28 expert layers resident	tok=64	gen=233B
+M SUMMARY 0 of 60 pairs differ; 0 nonzero rc; 0 auto rows with nothing resident; 0 rows generated nothing; 0 models missing
+M DONE
+[axon-run 09:50:15] exit 0 after 322.5s (host bella)
+[axon-run 09:50:16] EXPECT ok: output matches /M DONE/
