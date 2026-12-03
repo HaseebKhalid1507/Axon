@@ -29,11 +29,11 @@ use crate::cuda::qwen2::experts::{self, GpuExperts, ResBufs, Resident};
 use crate::cuda::qwen2::mla::MlaBufs;
 use crate::cuda::qwen2::moe::{MoeBufs, MoeKind};
 use crate::cuda::qwen2::pages::{self, PAGE};
-use crate::cuda::qwen2::slots::CudaPool;
+use crate::cuda::qwen2::slots::{CudaPool, SERVE_GRAPH_BYTES};
 use crate::cuda::qwen2::{CacheKv, CudaCache, CudaQwen2, Head};
 use crate::cuda::{Gpu, Module};
 use crate::gguf::Model;
-use crate::lm::{BatchLm, Lm, PoolPages, RowOut, SeqRow, StepError};
+use crate::lm::{BatchLm, Lm, PoolAsk, PoolPages, RowOut, SeqRow, StepError};
 use crate::model::{MoeRoute, Qwen2};
 
 pub(crate) struct MoeQwen3<'m, 'g> {
@@ -147,6 +147,7 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
     /// the default `N(0)` is `new`'s behaviour). Residency never changes
     /// a bit (the twins: `cuda::qwen2::experts`); where it couldn't keep
     /// them, it falls back to none and says why (`describe`).
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new_with(
         gpu: &'g Gpu,
@@ -159,16 +160,36 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
         q6k8: bool,
         want: GpuExperts,
     ) -> Result<MoeQwen3<'m, 'g>, String> {
+        Self::new_placed(gpu, module, router, m, max_ctx, kv, fit, q6k8, want, None)
+    }
+
+    /// `new_with`, the resident experts placed after `pool` (a serving slot
+    /// pool, `place_resident`) instead of one cache of the context.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_placed(
+        gpu: &'g Gpu,
+        module: &'g Module<'g>,
+        router: &'g Module<'g>,
+        m: &'m Model,
+        max_ctx: usize,
+        kv: CacheKv,
+        fit: bool,
+        q6k8: bool,
+        want: GpuExperts,
+        pool: Option<PoolAsk>,
+    ) -> Result<MoeQwen3<'m, 'g>, String> {
         let repack = std::env::var("AXON_REPACK").map_or(true, |v| v != "0");
         let env = TwinEnv {
             repack,
             cpu_fused: crate::vmath::fused(),
             ram: None,
         };
-        Self::new_inner(gpu, module, router, m, max_ctx, kv, fit, q6k8, want, env)
+        Self::new_inner(
+            gpu, module, router, m, max_ctx, kv, fit, q6k8, want, pool, env,
+        )
     }
 
-    /// `new_with` under `env` (tests force the refusals with it). The CPU
+    /// `new_placed` under `env` (tests force the refusals with it). The CPU
     /// half is built exactly once, after the placement: a build releases an
     /// in-memory model's bytes (`Model::release`), so neither a second build
     /// nor an upload may come after it.
@@ -183,6 +204,7 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
         fit: bool,
         q6k8: bool,
         want: GpuExperts,
+        pool: Option<PoolAsk>,
         env: TwinEnv,
     ) -> Result<MoeQwen3<'m, 'g>, String> {
         // No residency asked: refuse on RAM before touching VRAM, as before.
@@ -193,7 +215,7 @@ impl<'m, 'g> MoeQwen3<'m, 'g> {
         let kind = MoeKind::new(m, router, module)?;
         let (res, res_note) = match want {
             GpuExperts::N(0) => (None, None),
-            _ => match place_resident(&net, &kind, gpu, module, m, want, env) {
+            _ => match place_resident(&net, &kind, gpu, module, m, want, pool, env) {
                 Ok(r) if !r.which().is_empty() => (Some(r), None),
                 Ok(_) => (None, Some("none fit".to_string())),
                 Err(e) => (None, Some(e)),
@@ -246,9 +268,11 @@ pub(crate) struct TwinEnv {
 }
 
 /// The resident layers `want` asks for that fit after a cache of `net`'s
-/// planned context (ctx first), smallest first, uploaded from the mapping;
-/// Err if residency can't keep the CPU's bits here or isn't supported. Reads
-/// the model before any CPU build (which may release its bytes).
+/// planned context (ctx first), or after `pool` (a serving slot pool: its
+/// pages first), smallest first, uploaded from the mapping; Err if
+/// residency can't keep the CPU's bits here or isn't supported. Reads the
+/// model before any CPU build (which may release its bytes).
+#[allow(clippy::too_many_arguments)]
 fn place_resident<'g>(
     net: &CudaQwen2<'g>,
     kind: &MoeKind<'g>,
@@ -256,6 +280,7 @@ fn place_resident<'g>(
     module: &'g Module<'g>,
     m: &Model,
     want: GpuExperts,
+    pool: Option<PoolAsk>,
     env: TwinEnv,
 ) -> Result<Resident<'g>, String> {
     {
@@ -300,23 +325,46 @@ fn place_resident<'g>(
             staged = staged.max(p.transient);
         }
         let dim = net.dim;
-        // ctx first: the free memory with one cache of the planned context
-        // (the GPU cache and the kind's scratch, as `new_cache` makes).
-        let free = {
-            let probe = Lm::new_cache(net, net.ctx);
-            let max = CudaQwen2::batch_max(&probe);
-            // The scratch is held while free memory is read.
-            let f = match kind {
-                MoeKind::Mla(_) => {
-                    let _mb = net.mla_bufs(max, net.ctx)?;
-                    gpu.info()?.free_bytes
-                }
-                _ => {
-                    let _mb = net.moe_bufs(max)?;
-                    gpu.info()?.free_bytes
-                }
-            } as usize;
-            f.saturating_sub(ResBufs::bytes(max, dim, d.ffn, d.k))
+        // A serving pool first (M3a): the free memory with the pool serve
+        // makes (`new_pool_paged` at the context: its pages, the sink, its
+        // table and batch scratch), its slot view (`slot_cache`) and both
+        // MoE scratches, less their resident experts' buffers and the
+        // graphs serve plans for (`SERVE_GRAPH_BYTES`). Measured, as the
+        // cache below: the pool serve then plans (`serve::moe_paged_plan`)
+        // fits beside the experts placed here.
+        let res_bytes = |max: usize| ResBufs::bytes(max, dim, d.ffn, d.k);
+        let free = match (pool, kind) {
+            (Some(_), MoeKind::Mla(_)) => {
+                return Err("deepseek2: no slot pool to place experts beside (M9b)".into());
+            }
+            (Some(a), _) => {
+                let p = net.pool_with(a.slots, net.ctx, Some(a.pages_at(net.ctx)), None)?;
+                let _view = net.slot_view_bare(&p, 0)?;
+                let max = p.pass_max();
+                let _mb = net.moe_bufs(max)?;
+                let _m1 = net.moe_bufs(1)?;
+                (gpu.info()?.free_bytes as usize)
+                    .saturating_sub(res_bytes(max) + res_bytes(1) + SERVE_GRAPH_BYTES)
+            }
+            // ctx first: the free memory with one cache of the planned
+            // context (the GPU cache and the kind's scratch, as `new_cache`
+            // makes).
+            (None, _) => {
+                let probe = Lm::new_cache(net, net.ctx);
+                let max = CudaQwen2::batch_max(&probe);
+                // The scratch is held while free memory is read.
+                let f = match kind {
+                    MoeKind::Mla(_) => {
+                        let _mb = net.mla_bufs(max, net.ctx)?;
+                        gpu.info()?.free_bytes
+                    }
+                    _ => {
+                        let _mb = net.moe_bufs(max)?;
+                        gpu.info()?.free_bytes
+                    }
+                } as usize;
+                f.saturating_sub(res_bytes(max))
+            }
         };
         // The last layer's upload stages its rows next to every layer placed.
         let budget = free.saturating_sub(RESIDENT_HEADROOM + staged);
@@ -324,18 +372,21 @@ fn place_resident<'g>(
         if let GpuExperts::N(n) = want
             && pick.len() < n
         {
+            // What was placed first: the serving pool's pages, or one cache.
+            let after = match pool {
+                Some(a) => format!("the slot pool's {} KV pages", a.pages_at(net.ctx)),
+                None => format!("a ctx-{} cache", net.ctx),
+            };
             match n > all.len() {
                 true => eprintln!(
                     "moe:         --gpu-experts {n}: the model has {} MoE layers; {} fit after \
-                     a ctx-{} cache",
+                     {after}",
                     all.len(),
                     pick.len(),
-                    net.ctx
                 ),
                 false => eprintln!(
-                    "moe:         --gpu-experts {n}: {} fit after a ctx-{} cache",
+                    "moe:         --gpu-experts {n}: {} fit after {after}",
                     pick.len(),
-                    net.ctx
                 ),
             }
         }
@@ -640,6 +691,16 @@ impl<'g> MoeQwen3<'_, 'g> {
                 .into()),
             _ => Ok(()),
         }
+    }
+
+    /// The device bytes a serving pool's MoE scratch takes beside the GPU
+    /// half's (`CudaQwen2::serve_paged_bytes`), for slots of up to `ctx`
+    /// positions: the exchange buffers (and the resident experts', if any
+    /// are) of the pool's passes and of its slot view's decode steps
+    /// (`new_pool_with`, `slot_cache`).
+    pub(crate) fn pool_scratch_bytes(&self, ctx: usize) -> usize {
+        let res = self.res.as_ref().and_then(|r| r.dims());
+        self.gpu.moe_pool_scratch_bytes(ctx, res)
     }
 
     /// Scratch for passes of up to `max` tokens of a qwen3moe / gpt-oss

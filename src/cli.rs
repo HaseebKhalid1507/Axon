@@ -48,9 +48,10 @@ usage:
             [--numerics M] [--session F] [sampling flags]
                                             talk to an instruct model (sampled; --temp 0: greedy)
   axon serve <model.gguf> [--host H] [--port P] [--ctx N] [--draft K] [--draft-model PATH]
-            [--device D] [--gpu-layers N] [--kv T] [--alias NAME] [--max-tokens N] [--cors [ORIGIN]]
-            [--max-conns N] [--max-queue N] [--parallel N] [--prefill-chunk N] [--step-ms MS]
-            [--step-tokens N] [--admit-order sjf|fifo] [--admit-age-ms MS] [--prefill-lanes N]
+            [--device D] [--gpu-layers N] [--gpu-experts N|auto] [--kv T] [--alias NAME]
+            [--max-tokens N] [--cors [ORIGIN]] [--max-conns N] [--max-queue N] [--parallel N]
+            [--prefill-chunk N] [--step-ms MS] [--step-tokens N] [--admit-order sjf|fifo]
+            [--admit-age-ms MS] [--prefill-lanes N]
             [--api-key KEY] [--max-prompt-tokens N] [--slot-idle-ms MS] [--numerics M] [--datacenter]
             [--cache-ram BYTES|auto|off] [--no-constrain]
             [--no-think] [--think-inline] [--quiet] [rope flags]
@@ -92,10 +93,11 @@ flags:
   --gpus L    gen, chat: the CUDA devices to run on (implies --device cuda): one (\"1\") or a
               pipeline over several (\"0,1\": the layers split across them in order, the first
               runs the embedding, the last the head; same results as one GPU)
-  --gpu-experts N|auto  gen, chat: with --device cuda, a MoE model's (deepseek2, qwen3moe, gpt-oss)
-              routed experts of N layers (auto: as many as fit after the context's cache; smallest
-              first) resident on the GPU instead of the CPU; same results (the GPU twins of the
-              CPU's kernels); default 0; as AXON_GPU_EXPERTS
+  --gpu-experts N|auto  gen, chat, serve: with --device cuda, a MoE model's (deepseek2, qwen3moe,
+              gpt-oss) routed experts of N layers (auto: as many as fit after the context's cache;
+              smallest first) resident on the GPU instead of the CPU; same results (the GPU twins
+              of the CPU's kernels); default 0; as AXON_GPU_EXPERTS. serve --parallel N (N > 1)
+              on qwen3moe or gpt-oss: the slot pool's KV pages are placed first, then the experts
   --kv T      gen, chat, serve: KV cache type, f16 (default) or q8 (cuda only: int8 with a
               scale per position and head, half the memory; slightly different results; on a
               split, the GPU layers' cache, so more layers fit); as AXON_KV
@@ -162,7 +164,11 @@ flags:
               (2 to 8) as fit with the whole context, or with a shorter one down to 32768 (or
               the whole one, if less); if not even 2 fit, one request at a time. With --ctx
               N, the slots that fit with N; with --parallel N alone, N slots of the longest
-              context that fits them (a shorter context is said, also under --quiet)
+              context that fits them (a shorter context is said, also under --quiet).
+              A qwen3moe or gpt-oss model batches only with an explicit N (N > 1; else one
+              request at a time): N slots over one context's KV pages (AXON_KV_PAGES sets the
+              pages), placed before its resident experts (--gpu-experts); deepseek2 serves one
+              request at a time
   --prefill-chunk N  serve: at least N prompt tokens per step while requests decode (default
               256; 0: prompts fed whole, the others' streams wait)
   --step-ms MS  serve: a step's target time while requests decode (default 80): the prompt
@@ -196,11 +202,11 @@ flags:
               after the model, off under a memory cgroup limit tighter than the host's free RAM
               (the banner says why); BYTES (K/M/G): that size, cgroup or not; 0 or off: no tier.
               With the GPU's pool the whole size is pinned (unswappable) RAM from start; the one
-              cache's (the CPU, --parallel 1, a MoE model) is ordinary RAM, taken as pages are
-              stored. The tier is exclusive: it keeps what the GPU pool gave up, and drops its
-              copies of pages the pool still holds first, so its useful capacity is about its size
-              (a 7B f16 position is 56 KiB; gpt-oss-20b's 48 KiB). Off on a CPU/GPU split and
-              several GPUs (docs/serving.md)
+              cache's (the CPU, --parallel 1, a MoE model without --parallel N) is ordinary RAM,
+              taken as pages are stored. The tier is exclusive: it keeps what the GPU pool gave
+              up, and drops its copies of pages the pool still holds first, so its useful
+              capacity is about its size (a 7B f16 position is 56 KiB; gpt-oss-20b's 48 KiB). Off
+              on a CPU/GPU split and several GPUs (docs/serving.md)
   --no-constrain  serve: sample tool calls unconstrained. By default a Qwen2.5 or Qwen3 tool call
               is held from its <tool_call> to </tool_call>: it names one of the request's tools,
               its arguments are a JSON object, and it can't run on (bounded whitespace; a call whose
@@ -268,6 +274,9 @@ full: docs/serving.md):
                              on 32B; not with --draft)
   AXON_CUDA_GRAPHS=0         cuda: launch each token's kernels one by one instead of
                              replaying a captured CUDA graph (same results, slower)
+  AXON_KV_PAGES=N            serve, the GPU's paged pool: N KV pages at most (64 positions
+                             each); a qwen3moe / gpt-oss pool (--parallel N): its pages
+                             (default one context's), placed before the resident experts
   AXON_SHARE_KV=0|1          serve, the GPU's paged pool: requests share the KV pages of a
                              common prompt prefix (same bits); default on, off under
                              --numerics fast's FP8 kernels (1: on); 0 is the kill switch;

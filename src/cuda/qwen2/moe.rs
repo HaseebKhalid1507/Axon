@@ -306,8 +306,8 @@ impl<'g> CudaQwen2<'g> {
 
     /// Scratch for passes of up to `max` tokens (the cache's batch max).
     pub(crate) fn moe_bufs(&self, max: usize) -> Result<MoeBufs<'g>, String> {
-        let (n_e, k) = self.moe_k();
-        let (rb, yb) = (max * (self.dim + 2 * k) * 4, max * self.dim * 4);
+        let (n_e, _) = self.moe_k();
+        let (rb, yb) = self.moe_bufs_rb_yb(max);
         let g = self.gpu;
         Ok(MoeBufs {
             max,
@@ -322,6 +322,33 @@ impl<'g> CudaQwen2<'g> {
                 .is_ok_and(|v| v == "1")
                 .then(|| vec![[0.0; 6]; self.n_layers]),
         })
+    }
+
+    /// `moe_bufs(max)`'s exchange buffers' bytes: (r, y), each also
+    /// host-pinned.
+    fn moe_bufs_rb_yb(&self, max: usize) -> (usize, usize) {
+        let (_, k) = self.moe_k();
+        (max * (self.dim + 2 * k) * 4, max * self.dim * 4)
+    }
+
+    /// The device bytes of a serving pool's MoE scratch for slots of up to
+    /// `ctx` positions (beside the GPU half's, `serve_paged_bytes`): the
+    /// pool's `moe_bufs` for its passes (the batch scratch's tokens,
+    /// `batch_for(ctx)`) and its slot view's one-token ones, and with `res`
+    /// (the resident experts' dim, ffn, k) both sizes' `ResBufs`.
+    pub(crate) fn moe_pool_scratch_bytes(
+        &self,
+        ctx: usize,
+        res: Option<(usize, usize, usize)>,
+    ) -> usize {
+        let (n_e, _) = self.moe_k();
+        let bufs = |max: usize| {
+            let (rb, yb) = self.moe_bufs_rb_yb(max);
+            rb + yb + max * n_e * 4
+        };
+        let resb = |max: usize| res.map_or(0, |(d, f, k)| ResBufs::bytes(max, d, f, k));
+        let max = self.batch_for(ctx);
+        bufs(max) + bufs(1) + resb(max) + resb(1)
     }
 
     /// The router's outputs for nb tokens in `mb.r`: (h, ids, w) args.

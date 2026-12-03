@@ -112,7 +112,8 @@ at 128 (H100 SXM, Qwen2.5-7B, 10-19; [board](docs/results.md#serving-runpod-h100
 
 **Not for you if:**
 - you serve many concurrent users. Use vLLM or SGLang: they lead there ([Benchmarks](#benchmarks)).
-- you need tensor parallel, batched MoE serving, or a model outside the families above.
+- you need tensor parallel, a model outside the families above, or batched MoE serving by default (qwen3moe and
+  gpt-oss batch with an explicit `--parallel N`; their throughput is unmeasured yet).
 - you're on macOS, Windows or an AMD GPU. Axon is Linux x86-64 and NVIDIA for now.
 - you want a settled tool. Axon is 0.x, has one maintainer and no external users yet.
 
