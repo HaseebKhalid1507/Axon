@@ -189,10 +189,40 @@ What the numbers say:
   - B3a's gpt-oss restore is 0.84–0.98 GB, so a switch saves about 15–30 ms, against #285's 5.05 s B3a switch p50.
     Most of that p50 is the 1,110 new tokens' prefill.
   - On a pod, where the allocation was 61.8 ms MEASURED, it is ~100+ ms (ESTIMATED; not measured: no pod spend).
-  - The switch − stay pairs (job 1201-184951-62d7, tonight's `--timing bella` window, main 9aac868 vs 055cfdc;
-    it replaced 1201-170733-afc2 at 2109dcb, same script and flags)
-    measure it at B3a's delta. The ~0.3 % expected here is below what 9 pairs resolve, so the gate is md5 equal and
-    no regression, not a delta.
+  - The switch − stay pairs (below) measure it at B3a's delta. The ~0.3 % expected here is below what 9 pairs
+    resolve, so the gate is md5 equal and no regression, not a delta.
+
+## The switch − stay pairs (bella, `--timing bella`): MEASURED
+- **Method.** `pairs-switch.sh` (md5 e1d48a08, `pairs.py` 3baa7b11) on gpt-oss-20b, `serve --ctx 32768 --cache-ram 6G`,
+  `AXON_GPU_EXPERTS=auto`. main 9aac868 (#285; `axon-main-9aac868` sha256 6adde0d9) vs this PR's code 055cfdc
+  (`axon-055cfdc` aa9eb3dd), servers interleaved m1, stage, stage, m1, m1, stage. Three sessions a round, each
+  turn a switch (another session ran last: its KV comes back from the RAM tier, ~19.5–22k positions restored)
+  then a stay (the same session again). A pair is one session's switch TTFT minus its stay TTFT in the same round;
+  the statistic is the median over 9 pairs a binary at B3a's +1,110 new tokens (plan §4 M1's bella statistic),
+  then 6 at +157 (not the bar). Every server starts through a RAM gate (`memgate`: `--cache-ram` + 1.5 GiB free).
+  Replies md5-compared across the binaries. All three runs used the same staged dir (`pairs-switch-dfa21ed42fef`),
+  argv and binaries (sha256 equal).
+- **Results** (median switch − stay; all three runs rc 0, `PAIRS-SWITCH OK`, replies md5 EQUAL across the
+  binaries at both deltas, owner idle throughout):
+
+  | job | FOREIGN_GPU (axon-run) | +1,110, n 9: main → this PR | +157, n 6: main → this PR |
+  |---|---|---|---|
+  | 1201-184951-62d7 | TAINTED: max 25 %, mean 6.0 % (zen-bin 16 %, Xorg 9 %) | 0.1354 → 0.0856 s | 0.2339 → 0.1774 s |
+  | 1202-063213-6168 | TAINTED: max 26 %, mean 5.8 % (Xorg) | 0.1958 → 0.1099 s | 0.2253 → 0.1986 s |
+  | **1202-093901-b8ee** | flagged max 32 %, mean 3.1 %; **accepted by the foreman as the clean run** (below) | **0.1023 → 0.0520 s** | **0.2238 → 0.1689 s** |
+
+  - b8ee's p50s (27 switches / 9 stays a binary at +1,110): switch 5.0066 → 4.9463 s, stay 4.8885 → 4.8313 s.
+- **Why b8ee counts.** Its axon-run verdict is TAINTED only because of the end-of-job tally's max (32 %, Xorg).
+  - The bar's section (+1,110) ran 05:29:00–06:00:28; every in-run 30 s FOREIGN_GPU window had max ≤ 24 % (the
+    highest, 24 %, at 05:38:03; mean 3.1 % over the job's 505 samples, under the 5 % line).
+  - The job's own pmon check: "0 foreign samples over 25 % of 1142".
+  - The only reading over 25 % is the daemon's at 06:16:16, the job's exit second: after the +157 section's last
+    turn and 16 min after the bar's section ended.
+  - The foreman's decision (12-03): b8ee is the bar's clean run.
+- **What it says.** This PR's switch − stay is lower than main's in all three runs at both deltas (by 50, 86 and
+  50 ms at +1,110; 55–56 and 27 ms at +157): no regression, the direction the ESTIMATE predicted. The size is not
+  resolved: the per-pair spread is ~0.7 s at +1,110 (min −0.51, max +0.25 s), and ~50 ms is above the 15–30 ms
+  ESTIMATED; read it as "not slower", not as a measured gain.
 
 ## Not built: the bigger half
 - Design: give the one cache's tier page-locked page slots, as the GPU pool's tier already has (an arena of
@@ -206,4 +236,4 @@ What the numbers say:
   cache holding them (#286 item 3). No bits change.
 - The fenced buffer here (pointer, event, busy and lent flags, drop records) is the primitive the arena slots would
   want. Generalize it then.
-- Waiting on the foreman's call after the switch − stay pairs.
+- The foreman's call; the switch − stay pairs are in (above).
