@@ -1,0 +1,29 @@
+{
+ "label": "moetune-6138e8d-timing",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1203-071627-441e",
+   "name": "moetune-6138e8d-timing",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "6138e8d",
+   "binary": "timing-6138e8d.sh",
+   "started": 1796303513.778799,
+   "ended": 1796307887.7963042,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "c7c21c35fe69fa21455041f9f02e13cd422a823e52d1f895a1ffa53e554dc55e",
+   "log_bytes": 58769
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 09:24:49 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
