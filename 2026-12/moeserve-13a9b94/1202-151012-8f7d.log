@@ -1,0 +1,11 @@
+[axon-run 15:10:12] submitted 1202-151012-8f7d by /home/haseeb/.cache/axon-wt-moeserve: /home/haseeb/.cache/axon-moeserve/mut-all.sh 13a9b94
+[axon-run 21:16:39] scope axon-job-1202-151012-8f7d-1796264199.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 16000 MB): an OOM here kills only this job
+[axon-run 21:16:39] job 1202-151012-8f7d -> bella: systemd-run --user --scope --quiet --unit=axon-job-1202-151012-8f7d-1796264199 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /home/haseeb/.cache/axon-moeserve/mut-all.sh 13a9b94
+axon-q 21:16:39 start slot 16-23: /home/haseeb/.cache/axon-moeserve/mut-all.sh 13a9b94
+=== MUTANT row: serve_moe_batched_matches_solo
+MUTANT row KILLED (serve_moe_batched_matches_solo failed)
+=== MUTANT ask: serve_moe_pool_before_experts
+MUTANT ask KILLED (serve_moe_pool_before_experts failed)
+=== MUTANT share: serve_moe_pool_shares_nothing
+MUTANT share KILLED (serve_moe_pool_shares_nothing failed)
+[axon-run 21:16:58] exit 0 after 19.0s (host bella)
