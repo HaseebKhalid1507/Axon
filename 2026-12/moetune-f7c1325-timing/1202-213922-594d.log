@@ -1,0 +1,9 @@
+[axon-run 21:39:22] submitted 1202-213922-594d by /home/haseeb/.cache/axon-wt-moetune: /home/haseeb/.cache/axon-moetune/timing.sh /home/haseeb/.cache/axon-moetune/bin/axon-f7c1325 /home/haseeb/.cache/axon-moetune/bin/axon-base-c0aeb44 /home/haseeb/.cache/axon-moetune/timing-f7c1325
+[axon-run 21:39:22] timing job waiting: owner window outside hours: 01:30-10:00 local, now 21:39; opens 01:30 (3h50m); no input for 5h56m
+[axon-run 01:30:04] timing job waiting: owner window awake: no input for 3m52s < 45m needed (in 41m at the earliest); 01:30-10:00 local, now 01:30
+[axon-run 06:29:07] bella timing window: ASLEEP -- no input for 3h04m >= 45m; 01:30-10:00 local, now 06:29, ends 10:00 -> --timing bella may start (foreign GPU quiet still needed)
+[axon-run 06:29:07] any X input on bella from now on marks this run OWNER_ACTIVE (TAINTED at its end); the run itself is never touched
+[axon-run 06:29:07] /home/haseeb/.cache/axon-moetune/timing.sh changed after submit (rebuilt?): refusing to run a different binary than submitted. Resubmit.
+[axon-run 06:29:07] exit 125 after 0.0s (host bella)
+[axon-run 06:29:12] FOREIGN_GPU max=?% mean=?% samples=0 (not sampled: ran before the guard, or pmon unavailable)
+[axon-run 06:29:12] OWNER idle throughout: no X input since the start (idle 3h04m at the end; window 01:30-10:00)

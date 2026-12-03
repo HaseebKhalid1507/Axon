@@ -1,0 +1,29 @@
+{
+ "label": "moetune-f7c1325-timing",
+ "verdict": "FAIL (1 of 1)",
+ "jobs": [
+  {
+   "job": "1202-213922-594d",
+   "name": "moetune-f7c1325-timing",
+   "rc": 125,
+   "verdict": "FAIL (rc 125)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "f7c1325",
+   "binary": "timing.sh",
+   "started": 1796297347.1993527,
+   "ended": 1796297352.3853552,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "79910e14f0be916891a176e0b8271b6f87ff7ff09d6b89b330e646a97df5f549",
+   "log_bytes": 1321
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 06:29:15 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
