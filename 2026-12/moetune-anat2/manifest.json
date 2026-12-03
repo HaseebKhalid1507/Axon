@@ -1,0 +1,29 @@
+{
+ "label": "moetune-anat2",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1202-220724-fa5d",
+   "name": "moetune-f7c1325-anat2",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "f7c1325",
+   "binary": "anat.sh",
+   "started": 1796268751.093156,
+   "ended": 1796270255.0899274,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "1514cf6c8fd8e5cdb529bc48a1c6394cb53b0b3a25fa44eee8d1140e01ef9554",
+   "log_bytes": 12819
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-02 22:57:39 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
