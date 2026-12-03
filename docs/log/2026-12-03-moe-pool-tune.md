@@ -130,7 +130,8 @@ changes govern every run from here on:
     a MoE layer).
   - `launch` now counts every layer's issue. A GPU segment starts right after the previous layer's experts were
     handed over, so their resident experts and x += y are issued in it. Before, that issue time fell into `rest`.
-    `moe_pool_graphs` asserts 0 < launch < GPU segment for every profiled layer, and a new mutant (`launch`) checks
+    `moe_pool_graphs` asserts 0 < launch < GPU segment for every profiled layer. That is a column guard: it holds
+    by construction, so it catches a swapped column, not a misplaced mark like S3's. A new mutant (`launch`) checks
     that test.
   - A feed's `used` is per pass.
   - The bench's diverse prompts (the amendment above).
@@ -161,7 +162,8 @@ Profiled pool steps (`AXON_MOE_PROFILE`, medians of the 64-step reports; experts
   `rest`. The honest bound is launch + rest: 0.414 + 1.974 = 2.38 ms, **4.9 %** of a mixed 4-row step's 48.47 ms
   wall (median; max 5.2 %). That is under the 8 % threshold, so PR D stays closed. `launch` alone was 0.86 %. Since
   6138e8d, `launch` counts every layer's issue and `rest` holds only the head's. The steps are CPU-expert bound:
-  experts are 65 % of a 4-row step's wall, GPU segments 30 %.
+  experts are 65 % of a 4-row step's wall, GPU segments 30 % (filler prompts, D(4) = 6.1; on diverse prompts the
+  experts' share is higher, as on the 4090's gpt-oss: 85 % of a 4-row step against 83 % on filler).
 - **Distinct experts a step, D(B), at f7c1325 (review M2).** The profiled `used` column, the distinct experts a
   CPU layer ran per step, from the 64-step reports:
 
@@ -333,22 +335,41 @@ the turn's prefill, median of the rounds:
 - **Bar 1 (TTFT, primary): met at floor 256.**
   - The differences are 54 / 42 / 237 ms, all ≤ 0.5 s.
   - The 64-token turn's in-flight TTFT p50 is 385 ms, ≤ 0.5 s.
-  - Alone, that turn takes 321 ms. The anatomy measured 533–654 ms, on a normal job with co-tenants, feeding it as a
-    512-token seed.
+  - Alone, that turn takes 321 ms. The anatomy measured 533–654 ms (main's alone turn too: 654 ms), on a normal job
+    with co-tenants and filler prompts. Alone turns run on the single-request path, so no seed was involved.
   - Main's turn in flight waits for the 3 background turns, which costs it 7.7–7.9 s.
+  - Cache reuse (the rule reports it): every pool turn reused its session's 6,006–6,008 tokens. Main's in-flight
+    turns reused 5,952 (27 of 27; alone 6,006), a page short: about 54 more tokens to prefill, small next to the wait.
 - **Bar 2 (one stream): met.** 49.34 / 49.05 = 1.006.
 - **Bar 3 (throughput, secondary): missed.**
   - C = 4 / C = 1 = 58.84 / 49.34 = **1.19x**, against the 1.4x bar. Per round: 1.17x, 1.21x, 1.13x.
-  - The kill condition doesn't fire on either half. The throughput half needs < 1.15x, and the median is 1.19x. On
-    TTFT, the pool's in-flight TTFT p50 is below main's at every turn size: 0.39 / 0.94 / 3.73 s against 8.03 / 8.75 /
-    11.39 s.
-- **Why bar 3 misses.** At this placement the steps are bound by the CPU experts (the anatomy: 65 % of a 4-row step),
-  and diverse rows share few experts.
-  - The 4090's profiled gpt-oss (8 CPU layers, the same model on the same prompt kinds) shows it. A 4-row step's CPU
-    layer ran 11.4 distinct experts, against 4 for one row; uniform routing would give 13.2.
-  - So a CPU layer reads about 2.9x one row's expert weights to produce 4 tokens. Even if those reads were the whole
-    step, 4 rows would give at most about 4 / 2.9 = 1.4x.
-  - On bella, the pool's 2-row ITL p50 is 28.0 ms, 2.0x a lone row's 14.0 ms.
+  - The kill condition doesn't fire. It needs both halves, and the TTFT half isn't close: the pool's in-flight TTFT
+    p50 is below main's at every turn size, 0.39 / 0.94 / 3.73 s against 8.03 / 8.75 / 11.39 s (about 20x at the
+    64-token turn). On throughput, the median of 1.19x is above the 1.15x line, but one round (1.13x) is below it.
+- **Why bar 3 misses: a decode step slower than its expert reads explain, then the classic cell's prefill.**
+  (Corrected after shady's review of 87d6250: an earlier version blamed routing and called 1.4x a ceiling. It is
+  the floor.)
+  - **Decode alone gains 1.30x.** A 4-row step's ITL p50 is 43.0 ms against a lone row's 14.0 ms: 4 tokens for
+    3.07x the time, so 4 × 14.0 / 43.0 = 1.30x.
+  - **That's below the lowest gain this routing allows.** On the 4090's profiled gpt-oss (8 CPU layers, the same
+    model on the same prompt kinds), a 4-row step's CPU layer ran 11.4 distinct experts, against 4 for one row
+    (uniform routing: 13.2). So a 4-row step reads about 2.85x one row's expert weights. If those reads were the
+    whole step, 4 rows would gain 4 / 2.85 = 1.40x. The rest of the step (GPU attention and router, the head) grows
+    by less than 2.85x from 1 row to 4, which pushes the gain above 1.40x. So 1.40x is a floor, and bella's 1.30x
+    sits under it.
+  - **The 2 rows say the same.** A 2-row step is 28.0 ms, 2.0x a lone row, against D(2) / D(1) = 7.3 / 4 = 1.83x.
+  - **So does the 4090's profile.** A 4-row CPU layer's expert time grows less than D does: diverse against filler
+    prompts, 68.3 / 49.6 ms = 1.38x, for D = 11.3 / 6.2 = 1.82x.
+  - **So the extra cost is outside the expert reads.** Either something else in a pool step grows with rows, or
+    the single-request path that a lone row takes (C = 1 runs there) is cheaper than a pool step. §4.3's 2–3 ms of
+    ungraphed launches for B ≥ 2 is the first suspect. §4.3 predicted 42–43 ms and 1.28–1.32x for uniform routing.
+    The measured routing is 14 % below uniform, so the step should have been faster than that.
+  - **The prefill takes 1.30x down to 1.19x.** At C = 1 a request's TTFT p50 is about 1.55 s of about 5.1 s. Its
+    ~540-token prompt is already one batched pass, so the pool can't amortize it. The walls decompose:
+    - C = 1: 4 × (1.55 + 255 × 0.014) ≈ 20.5 s (measured 20.4 s).
+    - C = 4: 8 × 1.55 s of prefill plus 512 four-row steps × 43 ms ≈ 34.4 s (measured 34.4 s).
+  - **Bar 3's calibration.** The bar reads this cell, but it was calibrated on §4.3's decode-only 1.4x. Even a
+    1.40x decode would read about 1.25x here.
   - The follow-up #293 holds this.
 - **The floor's trade, recorded.** Floor 256 keeps the TTFT bar, but it stalls the decoding streams the most during a
   long prefill.
