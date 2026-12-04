@@ -647,11 +647,12 @@ fn serve_with_draft_model(device: Device) {
     let Some(d) = crate::testutil::model_path() else {
         return;
     };
-    let t = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("models/qwen2.5-1.5b-instruct-q4_k_m.gguf");
-    if !t.exists() && std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
+    // #295's review: this skipped on AXON_SKIP_MODEL_TESTS alone, past
+    // AXON_REQUIRE_MODELS (and silently); the getter asks `require_model`
+    // (testutil::require_models_wired).
+    let Some(t) = crate::testutil::target_model_path() else {
         return;
-    }
+    };
     let reqs = [
         (
             "/v1/completions",

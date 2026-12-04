@@ -29,8 +29,7 @@ fn list(k: &str, d: &str) -> Vec<f64> {
 fn model(yarn: bool) -> Option<Model> {
     let rel = env_or("AXON_YARN_MODEL", "models/Qwen2.5-7B-Instruct-Q4_K_M.gguf");
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&rel);
-    if !p.exists() {
-        eprintln!("skipping: {} not present", p.display());
+    if !crate::testutil::present(&p, crate::testutil::IfMissing::Skip("")) {
         return None;
     }
     let mut m = crate::gguf::load_with(p.to_str().unwrap(), Some(false)).unwrap();

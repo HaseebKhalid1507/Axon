@@ -1307,8 +1307,7 @@ fn graded_catches_another_model() {
     };
     let other =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("models/Qwen2.5-0.5B-Instruct-Q4_0.gguf");
-    if !other.exists() {
-        eprintln!("skipping: {} not present", other.display());
+    if !crate::testutil::present(&other, crate::testutil::IfMissing::Skip("")) {
         return;
     }
     let (g, bits) = graded_vs_exact(&p, Some(&other), Numerics::Exact, Device::Cuda);

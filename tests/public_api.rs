@@ -6,7 +6,8 @@
 //! side: what no longer compiles).
 //!
 //! The model tests use models/qwen2.5-0.5b-q4_k_m.gguf (CONTRIBUTING.md);
-//! `AXON_SKIP_MODEL_TESTS=1` skips them, `AXON_SKIP_GPU_TESTS=1` the CUDA one.
+//! `AXON_SKIP_MODEL_TESTS=1` skips them (`AXON_REQUIRE_MODELS` beats it, as
+//! for the crate's), `AXON_SKIP_GPU_TESTS=1` the CUDA one.
 
 use axon::{
     Backend, BackendCache, BackendOptions, Device, GenOpts, GenStats, KvType, Lm, Model, Numerics,
@@ -24,6 +25,11 @@ fn model_path(model: &str) -> Option<String> {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(model);
     if p.exists() {
         return Some(p.to_str().expect("utf-8 path").to_string());
+    }
+    // testutil::require_model's rule (this crate can't see testutil):
+    // AXON_REQUIRE_MODELS (not empty, not 0) beats the skip.
+    if std::env::var_os("AXON_REQUIRE_MODELS").is_some_and(|v| !v.is_empty() && v != "0") {
+        panic!("{} is missing and AXON_REQUIRE_MODELS is set", p.display());
     }
     if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
         eprintln!("skipping: {model} not present and AXON_SKIP_MODEL_TESTS is set");

@@ -10,8 +10,7 @@ use std::path::PathBuf;
 /// built from one load, and a mapped file reads back what's been released.
 fn mapped(rel: &str) -> Option<Model> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
-    if !p.exists() {
-        eprintln!("skipping: {} not present", p.display());
+    if !crate::testutil::present(&p, crate::testutil::IfMissing::Skip("")) {
         return None;
     }
     Some(crate::gguf::load_with(p.to_str().unwrap(), Some(false)).unwrap())
