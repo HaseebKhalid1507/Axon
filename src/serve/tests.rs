@@ -94,6 +94,7 @@ fn test_opts(path: &str, device: Device) -> Opts {
         tool_stream: Some(true),
         paged: None,
         kv_grow: None,
+        ready_hold: None,
         prefill_chunk: super::engine::PREFILL_CHUNK,
         step_ms: super::engine::STEP_MS,
         // As `Sched::default`, but a bad AXON_ADMIT fails the test instead
@@ -7507,8 +7508,16 @@ fn serve_explicit_parallel_refused_when_short() {
     );
     let s = start(opts(false)).expect("the automatic sizing starts");
     let sl = call(s.addr, "GET", "/slots", "").json();
-    // As many as fit (fewer than asked; one at a time at worst).
+    // As many as fit (fewer than asked; one at a time at worst), and /slots
+    // shows exactly those from `start` on (`serve_slots_at_start`): the
+    // banner's "N requests at once", or "one request at a time".
     let n = sl["slots"].as_array().map_or(0, |a| a.len());
+    let banner = &s.sh.model.get().expect("loaded").banner;
+    let planned = match banner.split_once(" requests at once") {
+        Some((a, _)) => (a.rsplit(' ').next()).and_then(|n| n.parse::<usize>().ok()),
+        None => banner.contains("one request at a time").then_some(1),
+    };
+    assert_eq!(Some(n), planned, "{banner}: {sl}");
     assert!((1..256).contains(&n), "{sl}");
 }
 
@@ -7771,6 +7780,97 @@ fn serve_moe_batched_matches_solo() {
                 assert_eq!(x, r, "{w}: request {i} alone vs the one-request server");
             }
         }
+    }
+}
+
+/// A short context on a MoE pool, end to end (M3a; #291's review): `--ctx
+/// 512 --parallel 2` starts with one context's pages (8 of 64 positions,
+/// the two slots sharing them), and gives each of `batch_bodies` alone, all at once
+/// and staggered the reply the one-request server at `--ctx 512` gives it,
+/// with every expert on the CPU and at `auto`. gpt-oss's windowed layers
+/// (128 positions) at a context barely four windows long. The MoE test
+/// models where present.
+#[test]
+fn serve_moe_short_ctx() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    use crate::cuda::qwen2::experts::GpuExperts;
+    let bodies = batch_bodies(true);
+    for (p, what) in moe_paths() {
+        let p = p.to_str().unwrap();
+        let reference: Vec<ChatReply> = {
+            let one = server_with(p, Device::Cuda, |o| o.ctx = Some(512));
+            assert_eq!(pool_of(one.addr), None, "{what}: the default has no pool");
+            (bodies.iter())
+                .map(|b| chat_reply(&post(one.addr, "/v1/chat/completions", b.clone())))
+                .collect()
+        };
+        for want in [GpuExperts::N(0), GpuExperts::Auto] {
+            let s = server_with(p, Device::Cuda, |o| {
+                o.ctx = Some(512);
+                o.parallel = 2;
+                o.parallel_set = true;
+                o.gpu_experts = Some(want);
+            });
+            let w = format!("{what} {want:?} --ctx 512 --parallel 2");
+            assert_eq!(pool_of(s.addr), Some((2, 512 / 64)), "{w}");
+            let solo = batched_vs_solo(s.addr, &bodies, &w);
+            for (i, (x, r)) in solo.iter().zip(&reference).enumerate() {
+                assert_eq!(x, r, "{w}: request {i} alone vs the one-request server");
+            }
+        }
+    }
+}
+
+/// /slots and /metrics show the pool as soon as `start` returns. Before,
+/// the engine published it on its loop's first turn, after it said it was
+/// ready, so a read in between saw the default, one slot and no pages:
+/// #292's full-rel 0fb5 failed `serve_moe_pool_before_experts` (`pool_of`
+/// None) under 6 test threads. Here the engine holds 500 ms after it's
+/// ready (`Opts::ready_hold`), which turns that window from rare into
+/// certain: a dense pool (the 0.5B) and a MoE pool (the 4x0.6B, its experts
+/// on the CPU), 2 slots over 16 pages each, show at once both slots and
+/// every page free on /slots (`publish_pool`), and on /metrics 2 slots free
+/// and the 2 prefill lanes of 2 slots (`publish_sched`; the default is 1
+/// and 0).
+#[test]
+fn serve_slots_at_start() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let moe = Some(crate::cuda::qwen2::experts::GpuExperts::N(0));
+    let models = [
+        ("dense", crate::testutil::model_path(), None),
+        ("MoE", crate::testutil::moe_model_path(true), moe),
+    ];
+    for (what, p, experts) in models {
+        let Some(p) = p else {
+            continue;
+        };
+        let s = server_with(p.to_str().unwrap(), Device::Cuda, |o| {
+            o.ctx = Some(1024);
+            o.parallel = 2;
+            o.parallel_set = true;
+            o.kv_pages = Some(16);
+            o.gpu_experts = experts;
+            o.ready_hold = Some(Duration::from_millis(500));
+        });
+        let sl = call(s.addr, "GET", "/slots", "").json();
+        let slots = sl["slots"].as_array().map_or(0, Vec::len);
+        let pages = (
+            sl.get("pages_total").cloned(),
+            sl.get("pages_free").cloned(),
+        );
+        assert_eq!(
+            (slots, pages),
+            (2, (Some(json!(16)), Some(json!(16)))),
+            "{what}: {sl}"
+        );
+        // Still in the hold (two reads of a few ms against 500).
+        let m = prom_parse(&call(s.addr, "GET", "/metrics", "").body);
+        let got = ["axon_slots_free", "axon_prefill_lanes"].map(|k| m.get(k).copied());
+        assert_eq!(got, [Some(2.0), Some(2.0)], "{what}: /metrics");
     }
 }
 

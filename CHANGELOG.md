@@ -16,6 +16,16 @@ measurements behind them.
   MiB, the same restore takes 58.9 ms). A pinned half freed at shutdown is freed only after a wait that succeeded,
   else leaked. The bytes are unchanged. Numbers in `docs/log/2026-12-01-kv-restore-staging.md`.
 
+### `AXON_MOE_PROFILE` profiles a MoE slot pool; M3a's measurement (M3a PR C, #292)
+- `AXON_MOE_PROFILE=1` now covers `serve --parallel N` on a qwen3moe or gpt-oss model. Each pool feed is reported,
+  and pool steps are summed by their rows, with a report every 64 steps of that many rows. Two new columns: `launch`,
+  the host's time issuing each GPU segment, and `used`, the distinct experts a CPU layer ran a pass. A profiled step
+  gives the same bits, but it is never captured as a graph. With the variable unset, the pool's profiling adds no
+  work, not even a clock read.
+- `scripts/m3a_bench.py` is M3a's serving bench client: classic concurrency cells, a turn in flight among decoding
+  sessions, and prompts of distinct kinds so that concurrent requests route differently. The pre-registered rules and
+  results are in `docs/log/2026-12-03-moe-pool-tune.md`.
+
 ### `serve --parallel N` for qwen3moe and gpt-oss, opt-in (M3a PR B)
 - **`axon serve --parallel N` (N > 1, given explicitly) batches a qwen3moe or gpt-oss model.** The pool is PR A's:
   N slots over paged KV, each step one batched pass with every MoE layer's experts on the GPU or the CPU. Every
