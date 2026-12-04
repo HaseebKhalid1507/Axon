@@ -7508,8 +7508,16 @@ fn serve_explicit_parallel_refused_when_short() {
     );
     let s = start(opts(false)).expect("the automatic sizing starts");
     let sl = call(s.addr, "GET", "/slots", "").json();
-    // As many as fit (fewer than asked; one at a time at worst).
+    // As many as fit (fewer than asked; one at a time at worst), and /slots
+    // shows exactly those from `start` on (`serve_slots_at_start`): the
+    // banner's "N requests at once", or "one request at a time".
     let n = sl["slots"].as_array().map_or(0, |a| a.len());
+    let banner = &s.sh.model.get().expect("loaded").banner;
+    let planned = match banner.split_once(" requests at once") {
+        Some((a, _)) => (a.rsplit(' ').next()).and_then(|n| n.parse::<usize>().ok()),
+        None => banner.contains("one request at a time").then_some(1),
+    };
+    assert_eq!(Some(n), planned, "{banner}: {sl}");
     assert!((1..256).contains(&n), "{sl}");
 }
 
@@ -7775,15 +7783,17 @@ fn serve_moe_batched_matches_solo() {
     }
 }
 
-/// /slots shows the pool as soon as `start` returns. Before, the engine
-/// published it on its loop's first turn, after it said it was ready, so a
-/// /slots in between saw the default, one slot and no pages: #292's
-/// full-rel 0fb5 failed `serve_moe_pool_before_experts` (`pool_of` None)
-/// under 6 test threads. Here the engine holds 500 ms after it's ready
-/// (`Opts::ready_hold`), which turns that window from rare into certain: a
-/// dense pool (the 0.5B) and a MoE pool (the 4x0.6B, its experts on the
-/// CPU), 2 slots over 16 pages each, show both slots and every page free at
-/// once.
+/// /slots and /metrics show the pool as soon as `start` returns. Before,
+/// the engine published it on its loop's first turn, after it said it was
+/// ready, so a read in between saw the default, one slot and no pages:
+/// #292's full-rel 0fb5 failed `serve_moe_pool_before_experts` (`pool_of`
+/// None) under 6 test threads. Here the engine holds 500 ms after it's
+/// ready (`Opts::ready_hold`), which turns that window from rare into
+/// certain: a dense pool (the 0.5B) and a MoE pool (the 4x0.6B, its experts
+/// on the CPU), 2 slots over 16 pages each, show at once both slots and
+/// every page free on /slots (`publish_pool`), and on /metrics 2 slots free
+/// and the 2 prefill lanes of 2 slots (`publish_sched`; the default is 1
+/// and 0).
 #[test]
 fn serve_slots_at_start() {
     if crate::testutil::gpu().is_none() {
@@ -7817,6 +7827,10 @@ fn serve_slots_at_start() {
             (2, (Some(json!(16)), Some(json!(16)))),
             "{what}: {sl}"
         );
+        // Still in the hold (two reads of a few ms against 500).
+        let m = prom_parse(&call(s.addr, "GET", "/metrics", "").body);
+        let got = ["axon_slots_free", "axon_prefill_lanes"].map(|k| m.get(k).copied());
+        assert_eq!(got, [Some(2.0), Some(2.0)], "{what}: /metrics");
     }
 }
 

@@ -2015,6 +2015,9 @@ fn engine(
     {
         return;
     }
+    // The first statement after the send: nothing that publishes may go
+    // between them, `serve_slots_at_start` (which reads in this hold)
+    // couldn't tell a publish there from one before `ready`.
     if let Some(d) = o.ready_hold {
         std::thread::sleep(d);
     }
