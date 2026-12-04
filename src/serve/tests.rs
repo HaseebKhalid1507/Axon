@@ -7783,6 +7783,46 @@ fn serve_moe_batched_matches_solo() {
     }
 }
 
+/// A short context on a MoE pool, end to end (M3a; #291's review): `--ctx
+/// 512 --parallel 2` starts with one context's pages (8 of 64 positions,
+/// the two slots sharing them), and gives each of `batch_bodies` alone, all at once
+/// and staggered the reply the one-request server at `--ctx 512` gives it,
+/// with every expert on the CPU and at `auto`. gpt-oss's windowed layers
+/// (128 positions) at a context barely four windows long. The MoE test
+/// models where present.
+#[test]
+fn serve_moe_short_ctx() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    use crate::cuda::qwen2::experts::GpuExperts;
+    let bodies = batch_bodies(true);
+    for (p, what) in moe_paths() {
+        let p = p.to_str().unwrap();
+        let reference: Vec<ChatReply> = {
+            let one = server_with(p, Device::Cuda, |o| o.ctx = Some(512));
+            assert_eq!(pool_of(one.addr), None, "{what}: the default has no pool");
+            (bodies.iter())
+                .map(|b| chat_reply(&post(one.addr, "/v1/chat/completions", b.clone())))
+                .collect()
+        };
+        for want in [GpuExperts::N(0), GpuExperts::Auto] {
+            let s = server_with(p, Device::Cuda, |o| {
+                o.ctx = Some(512);
+                o.parallel = 2;
+                o.parallel_set = true;
+                o.gpu_experts = Some(want);
+            });
+            let w = format!("{what} {want:?} --ctx 512 --parallel 2");
+            assert_eq!(pool_of(s.addr), Some((2, 512 / 64)), "{w}");
+            let solo = batched_vs_solo(s.addr, &bodies, &w);
+            for (i, (x, r)) in solo.iter().zip(&reference).enumerate() {
+                assert_eq!(x, r, "{w}: request {i} alone vs the one-request server");
+            }
+        }
+    }
+}
+
 /// /slots and /metrics show the pool as soon as `start` returns. Before,
 /// the engine published it on its loop's first turn, after it said it was
 /// ready, so a read in between saw the default, one slot and no pages:

@@ -1081,12 +1081,13 @@ fn small_run<'g>(net: &MoeQwen3<'_, 'g>, p: &mut MoePool<'g>) -> Vec<Vec<(u32, u
 /// pool's step graphs, `(rows, greedy, sampled)` each) and gives the bits
 /// of the same step kernel by kernel (graphs off); any CPU layer: none
 /// captured (its round trip waits on the stream); the profile on: none
-/// (uncaptured; a pool step isn't profiled yet, PR C). Then serve's
-/// hand-over cycle on the captured steps (PR B's `lend_solo`): a free
-/// slot's view runs the single-request path on the pool's lent scratch
-/// (its prefill and verify passes rewrite the buffers the step graphs
-/// hold) == a plain cache, gives it back, and the same steps again replay
-/// the graphs, none captured anew: the same bits.
+/// captured (its segments are timed), the same bits, the steps summed by
+/// their rows (`step_sum`), a CPU layer's distinct experts in range. Then
+/// serve's hand-over cycle on the captured steps (PR B's `lend_solo`): a
+/// free slot's view runs the single-request path on the pool's lent
+/// scratch (its prefill and verify passes rewrite the buffers the step
+/// graphs hold) == a plain cache, gives it back, and the same steps again
+/// replay the graphs, none captured anew: the same bits.
 #[test]
 fn moe_pool_graphs() {
     let Some(g) = crate::testutil::gpu() else {
@@ -1131,10 +1132,41 @@ fn moe_pool_graphs() {
                 _ => unreachable!(),
             }
             assert!(small_run(&net, &mut r) == on, "{what}: profile on");
+            // The profiled steps by rows (3, 2, 1 of them: 8 steps, short of
+            // a report): a CPU layer ran k..=min(rows k, n_expert) distinct
+            // experts a step, a resident layer none counted; every layer's
+            // launch (the host's issuing, then its sync) is some time and
+            // less than its GPU segment.
+            let d = net.gpu.moe.unwrap();
+            let resident = net.resident_layers();
+            let st = match r.s.as_ref() {
+                Some(Scratch::Moe(mb, _)) => mb.profiled_steps(),
+                _ => unreachable!(),
+            };
+            let by_rows: Vec<(usize, f64)> = st.iter().map(|x| (x.rows, x.steps)).collect();
+            assert_eq!(by_rows, [(1, 2.0), (2, 2.0), (3, 4.0)], "{what}");
+            for x in &st {
+                let rows = x.rows;
+                for (l, &u) in x.used.iter().enumerate() {
+                    let hi = (rows * d.k).min(d.n_expert) as f64;
+                    match resident.contains(&(net.gpu.first + l)) {
+                        true => assert_eq!(u, 0.0, "{what}: {rows} rows, layer {l}"),
+                        false => assert!(
+                            u >= d.k as f64 && u <= hi,
+                            "{what}: {rows} rows, layer {l}: {u} experts a step"
+                        ),
+                    }
+                    let (a, g) = (x.launch[l], x.gpu[l]);
+                    assert!(
+                        a > 0.0 && a < g,
+                        "{what}: {rows} rows, layer {l}: launch {a} s, gpu segment {g} s"
+                    );
+                }
+            }
             assert_eq!(
                 r.p.graphs_held(),
                 0,
-                "{what}: profile on: uncaptured (unprofiled: PR C)"
+                "{what}: profile on: uncaptured (its segments timed)"
             );
             // Every placement, the same bits.
             match &base {
