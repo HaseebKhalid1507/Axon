@@ -30,6 +30,13 @@ treated as an infra failure, so the job is requeued instead of counted as a gate
 variable, and bella has every model these tests name.
 
 ## Verified
-- The three unit tests pass in the fast tier (gate jobs in the PR body).
-- End to end on a pod: a filtered MoE test run with `AXON_REQUIRE_MODELS=1` and `AXON_TEST_MOE_SMALL` pointed at a
-  missing file FAILS with the panic. Without the variable it still prints `skipping` and passes.
+- clippy (lib, tests, bin; `-D warnings`) and rustfmt clean. Release + dbg test harnesses were built on bella
+  (nice 19, cores 22-23).
+- The three testutil unit tests pass in the release harness.
+- Live run on bella's CPU (`CUDA_VISIBLE_DEVICES=`), `serve::tests::serve_cpu_matches_gen` with
+  `AXON_TEST_MODEL=/nonexistent/x.gguf AXON_SKIP_MODEL_TESTS=1`:
+  - without `AXON_REQUIRE_MODELS`: `skipping: ... not present and AXON_SKIP_MODEL_TESTS is set`, then `ok` (the
+    hollow pass).
+  - with `AXON_REQUIRE_MODELS=1`: `panicked at src/testutil.rs:139:9: /nonexistent/x.gguf is missing and
+    AXON_REQUIRE_MODELS is set ...`, then `FAILED`.
+- Gates on pods (`--on pods`; bella is held): fast + full tiers. Their job ids are in the PR body.
