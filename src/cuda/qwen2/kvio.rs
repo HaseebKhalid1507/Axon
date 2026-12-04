@@ -1,16 +1,19 @@
 //! A cache's rows to and from host memory (kvsave): the bytes of
 //! positions lo..hi in the image layout of `crate::kvsave` (64-position
 //! pages; per page, per region, every layer's K then V rows), staged
-//! through page-locked memory, one strided copy (`cuMemcpy2DAsync`) per
-//! region per page. Nothing numeric runs: a restored cache holds the bytes
-//! the saved one did, so it continues bit for bit.
+//! through page-locked memory (two halves the `Gpu` keeps, `stage_half`),
+//! one strided copy (`cuMemcpy2DAsync`) per region per page. Nothing numeric
+//! runs: a restored cache holds the bytes the saved one did, so it
+//! continues bit for bit.
 
 use super::*;
+use crate::cuda::StageBuf;
 use crate::kvsave::{PAGE, segments};
 use std::io::{self, Read, Write};
 
-/// Most bytes staged per round trip through pinned memory.
-const STAGE: usize = 64 << 20;
+/// Most bytes of one round: what one half of the GPU's kept staging holds
+/// (`Gpu::stage_half`; more if a single page is bigger).
+const STAGE: usize = 16 << 20;
 
 /// A cache's rows in device memory: `kv` holds, per region, `2 * nl`
 /// arrays of `max_ctx` rows (`CudaCache::kv`'s layout); `base` is the
@@ -40,7 +43,7 @@ impl Rows<'_, '_> {
     /// device and `host` at `at`, in image order; `to_dev`: host to device.
     pub(crate) fn page(
         &self,
-        host: &mut HostBuf,
+        host: &HostBuf,
         at: usize,
         lo: usize,
         hi: usize,
@@ -84,52 +87,80 @@ impl Rows<'_, '_> {
         (rounds, most)
     }
 
-    /// Positions lo..hi's image to `out`.
+    /// Positions lo..hi's image to `out`, staged through the GPU's kept
+    /// halves (`Gpu::stage_half`): round k's device-to-host copies go into
+    /// half k % 2, and the host writes round k - 1's bytes out while they
+    /// run. Nothing is in flight when it returns, whatever it returns. A
+    /// half stays lent from its copies until its bytes are written out, so
+    /// an `out` that used this `Gpu`'s staging would get an error, not
+    /// another round's bytes.
     pub fn save(&self, gpu: &Gpu, lo: usize, hi: usize, out: &mut dyn Write) -> io::Result<()> {
         self.check(lo, hi)?;
         if lo == hi {
             return Ok(());
         }
+        let r = self.save_rounds(gpu, lo, hi, out);
+        let settled = gpu.stage_settle().map_err(io::Error::other);
+        r.and(settled)
+    }
+
+    fn save_rounds(&self, gpu: &Gpu, lo: usize, hi: usize, out: &mut dyn Write) -> io::Result<()> {
         let segs = segments(lo, hi);
         let (rounds, most) = self.rounds(&segs);
-        let mut host = gpu.host_alloc(most).map_err(io::Error::other)?;
         let rb = self.row_bytes();
-        for (a, b) in rounds {
+        // The round copied last and not written out yet: its half (lent
+        // until then) and bytes.
+        let mut ready: Option<(StageBuf<'_>, usize)> = None;
+        for (k, (a, b)) in rounds.into_iter().enumerate() {
+            let mut h = gpu.stage_half(k % 2, most).map_err(io::Error::other)?;
             let mut at = 0;
             for &(s, e) in &segs[a..b] {
-                self.page(&mut host, at, s, e, false)
-                    .map_err(io::Error::other)?;
+                self.page(&h, at, s, e, false).map_err(io::Error::other)?;
                 at += (e - s) * rb;
             }
-            out.write_all(&host.bytes_mut().map_err(io::Error::other)?[..at])?;
+            // The half's event after these copies: its bytes_mut waits
+            // for them alone.
+            h.fence().map_err(io::Error::other)?;
+            if let Some((h, n)) = ready.replace((h, at)) {
+                drain(h, n, out)?;
+            }
+        }
+        if let Some((h, n)) = ready {
+            drain(h, n, out)?;
         }
         Ok(())
     }
 
-    /// Positions lo..hi from their image in `src`. Enqueued: the copies
-    /// are ordered before any later work on the stream (the staging buffer
-    /// waits for them before it is refilled or freed).
+    /// Positions lo..hi from their image in `src`, staged through the GPU's
+    /// kept halves: the host reads round k into half k % 2 while round
+    /// k - 1's host-to-device copies run from the other. The bytes have
+    /// landed when it returns, and nothing is in flight after an error
+    /// either.
     pub fn load(&self, gpu: &Gpu, lo: usize, hi: usize, src: &mut dyn Read) -> io::Result<()> {
         self.check(lo, hi)?;
         if lo == hi {
             return Ok(());
         }
+        let r = self.load_rounds(gpu, lo, hi, src);
+        let settled = gpu.stage_settle().map_err(io::Error::other);
+        r.and(settled)
+    }
+
+    fn load_rounds(&self, gpu: &Gpu, lo: usize, hi: usize, src: &mut dyn Read) -> io::Result<()> {
         let segs = segments(lo, hi);
         let (rounds, most) = self.rounds(&segs);
-        let mut host = gpu.host_alloc(most).map_err(io::Error::other)?;
         let rb = self.row_bytes();
-        for (a, b) in rounds {
+        for (k, (a, b)) in rounds.into_iter().enumerate() {
+            let mut h = gpu.stage_half(k % 2, most).map_err(io::Error::other)?;
             let n: usize = segs[a..b].iter().map(|s| (s.1 - s.0) * rb).sum();
-            src.read_exact(&mut host.bytes_mut().map_err(io::Error::other)?[..n])?;
+            src.read_exact(&mut h.bytes_mut().map_err(io::Error::other)?[..n])?;
             let mut at = 0;
             for &(s, e) in &segs[a..b] {
-                self.page(&mut host, at, s, e, true)
-                    .map_err(io::Error::other)?;
+                self.page(&h, at, s, e, true).map_err(io::Error::other)?;
                 at += (e - s) * rb;
             }
+            // Its drop records the half's event after these copies.
         }
-        // Drop waits for the copies (HostBuf), so the bytes have landed.
-        drop(host);
         Ok(())
     }
 
@@ -151,6 +182,12 @@ impl Rows<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Write the `n` bytes of a lent half's round to `out`, once its copies
+/// ran (`StageBuf::bytes_mut` waits for them).
+fn drain(mut h: StageBuf<'_>, n: usize, out: &mut dyn Write) -> io::Result<()> {
+    out.write_all(&h.bytes_mut().map_err(io::Error::other)?[..n])
 }
 
 impl<'g> CudaQwen2<'g> {
@@ -676,6 +713,308 @@ extern "C" __global__ void bw_spin(const volatile unsigned int* stop, unsigned l
         r.save(&g, 5, 5, &mut Vec::new()).unwrap();
     }
 
+    /// Page boxes read one after another (as `tier::Pages`).
+    struct PagesRead<'b> {
+        pages: std::slice::Iter<'b, Box<[u8]>>,
+        cur: &'b [u8],
+    }
+
+    impl Read for PagesRead<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            while self.cur.is_empty() {
+                match self.pages.next() {
+                    Some(p) => self.cur = &p[..],
+                    None => return Ok(0),
+                }
+            }
+            let n = buf.len().min(self.cur.len());
+            buf[..n].copy_from_slice(&self.cur[..n]);
+            self.cur = &self.cur[n..];
+            Ok(n)
+        }
+    }
+
+    /// The GPU's staging kept across calls: saves and loads of one, then
+    /// another row size (a page over a half: the halves grow), then the
+    /// first again, each image equal to the one through a staging
+    /// allocated afresh, and each load putting back exactly its rows; an
+    /// odd and an even number of rounds (either half last); and an error
+    /// halfway through a load (a source that ends early) leaves nothing in
+    /// flight and the staging whole.
+    #[test]
+    fn staging_kept_across_calls() {
+        let Some(g) = crate::testutil::gpu() else {
+            return;
+        };
+        // (arrays, row bytes, positions): gpt-oss's 48 KiB a position (3
+        // MiB pages, 5 a round: 7 rounds, then 8), and 8 KiB rows (24 MiB
+        // pages, over a half).
+        let shapes = [
+            (48usize, 1024usize, 64 * 5 * 7 - 9),
+            (48, 8192, 200),
+            (48, 1024, 64 * 5 * 8),
+        ];
+        for (pass, &(arrays, row, n)) in shapes.iter().chain(&shapes[..1]).enumerate() {
+            let max_ctx = n + 70;
+            let total = arrays * max_ctx * row;
+            let src: Vec<u8> = (0..total).map(|i| (i * 7 + i / 251 + pass) as u8).collect();
+            let dev = g.alloc(total).unwrap();
+            dev.write(&src).unwrap();
+            let rows = |kv| Rows {
+                tab: None,
+                kv,
+                max_ctx,
+                base: 33,
+                len: max_ctx - 33,
+                regions: vec![row],
+                arrays,
+            };
+            let (lo, hi) = (5, n);
+            let mut img = Vec::new();
+            rows(&dev).save(&g, lo, hi, &mut img).unwrap();
+            assert!(
+                g.stage_held() >= 2 * PAGE * row * arrays,
+                "pass {pass}: both halves, a page each at least"
+            );
+            g.stage_release();
+            let mut want = Vec::new();
+            rows(&dev).save(&g, lo, hi, &mut want).unwrap();
+            assert!(img == want, "pass {pass}: the image as a fresh staging's");
+            let dev2 = g.alloc(total).unwrap();
+            dev2.zero().unwrap();
+            rows(&dev2).load(&g, lo, hi, &mut &img[..]).unwrap();
+            let back: Vec<u8> = dev2.read().unwrap();
+            let mut expect = vec![0u8; total];
+            for a in 0..arrays {
+                let off = (a * max_ctx + 33 + lo) * row;
+                let m = (hi - lo) * row;
+                expect[off..off + m].copy_from_slice(&src[off..off + m]);
+            }
+            assert!(back == expect, "pass {pass}: rows loaded back");
+            // A source that ends early: an error, nothing left in flight,
+            // and the next load through the same staging is whole.
+            let short = &img[..img.len() - 1];
+            assert!(rows(&dev2).load(&g, lo, hi, &mut &short[..]).is_err());
+            dev2.zero().unwrap();
+            rows(&dev2).load(&g, lo, hi, &mut &img[..]).unwrap();
+            let back: Vec<u8> = dev2.read().unwrap();
+            assert!(back == expect, "pass {pass}: after an error");
+        }
+        // A half is lent once at a time.
+        let h = g.stage_half(0, 1).unwrap();
+        assert!(g.stage_half(0, 1).is_err());
+        drop(h);
+        drop(g.stage_half(0, 1).unwrap());
+    }
+
+    /// `SPIN` on the main stream for `ms` (its stop flag never set): the
+    /// copies enqueued after it wait that long. The module and flag live
+    /// as long as the `Hold`; drop it only after a wait for the stream.
+    struct Hold<'g> {
+        m: crate::cuda::Module<'g>,
+        flag: DevBuf<'g>,
+    }
+
+    impl<'g> Hold<'g> {
+        fn new(gpu: &'g Gpu) -> Hold<'g> {
+            let m = crate::cuda::Module::load(gpu, SPIN, &crate::cuda::KERNEL_OPTS)
+                .unwrap()
+                .0;
+            let flag = gpu.alloc(4).unwrap();
+            flag.write(&[0u32]).unwrap();
+            Hold { m, flag }
+        }
+
+        fn run(&self, gpu: &Gpu, ms: u64) {
+            let k = self.m.function("bw_spin").unwrap();
+            let args = [self.flag.arg(), crate::cuda::Arg::U64(ms * 1_000_000)];
+            // SAFETY: bw_spin's two parameters; it reads flag's 4 bytes,
+            // which live as long as we do (the caller waits for the stream
+            // before dropping us).
+            unsafe { gpu.launch(&k, (1, 1, 1), (32, 1, 1), 0, &args) }.unwrap();
+        }
+    }
+
+    /// The kept staging's fence (`Gpu::settle_mem`'s event wait) is what
+    /// keeps the host off a half whose copies haven't run. With the main
+    /// stream held ~50 ms (`Hold`) before a save and a load, every copy
+    /// waits behind it while the host goes on: without that wait a save
+    /// writes out the halves' stale bytes (another cache's, saved just
+    /// before), and a load refills half 0 with round 2 before round 0's
+    /// copies read it. Mutation-checked: with the `cuEventSynchronize` in
+    /// `settle_mem` commented out, this test fails (docs/log).
+    #[test]
+    fn staging_fenced_behind_a_held_stream() {
+        let Some(g) = crate::testutil::gpu() else {
+            return;
+        };
+        // gpt-oss's 48 KiB a position: 3 MiB pages, 5 a round, 8 rounds.
+        let (arrays, row, n) = (48usize, 1024usize, 64 * 5 * 8);
+        let total = arrays * n * row;
+        let rows = |kv| Rows {
+            tab: None,
+            kv,
+            max_ctx: n,
+            base: 0,
+            len: n,
+            regions: vec![row],
+            arrays,
+        };
+        let a: Vec<u8> = (0..total).map(|i| (i * 7 + i / 251) as u8).collect();
+        let b: Vec<u8> = (0..total).map(|i| (i * 13 + i / 509 + 1) as u8).collect();
+        let (da, db) = (g.alloc(total).unwrap(), g.alloc(total).unwrap());
+        da.write(&a).unwrap();
+        db.write(&b).unwrap();
+        // b's image, from kvsave's layout (not through the staging).
+        let mut want = Vec::new();
+        for (s, e) in segments(0, n) {
+            for k in 0..arrays {
+                let off = (k * n + s) * row;
+                want.extend_from_slice(&b[off..off + (e - s) * row]);
+            }
+        }
+        let hold = Hold::new(&g);
+        // The halves hold a's last two rounds; then b's save, held.
+        rows(&da).save(&g, 0, n, &mut Vec::new()).unwrap();
+        let t0 = Instant::now();
+        hold.run(&g, 50);
+        let mut img = Vec::new();
+        rows(&db).save(&g, 0, n, &mut img).unwrap();
+        let held = t0.elapsed();
+        assert!(
+            held.as_millis() >= 40,
+            "the save waited for the hold ({held:?})"
+        );
+        assert!(img == want, "save behind a held stream: the copies' bytes");
+        // b's image loaded into a zeroed cache, held.
+        let dev = g.alloc(total).unwrap();
+        dev.zero().unwrap();
+        g.sync().unwrap();
+        let t0 = Instant::now();
+        hold.run(&g, 50);
+        rows(&dev).load(&g, 0, n, &mut &want[..]).unwrap();
+        let held = t0.elapsed();
+        assert!(
+            held.as_millis() >= 40,
+            "the load waited for the hold ({held:?})"
+        );
+        assert!(dev.read::<u8>().unwrap() == b, "load behind a held stream");
+        g.sync().unwrap();
+    }
+
+    /// #287 review (gpt-5.6-sol, SHOULD 1): a staging half is freed only
+    /// after a fence that succeeded. The `Gpu`'s driver table is the real one
+    /// with `cuEventRecord` and `cuStreamSynchronize` failing on demand
+    /// (`FAIL`) and `cuMemFreeHost` logging what it frees. A half dropped
+    /// with a copy enqueued while both fail is retired (lent); then
+    /// `Gpu::drop`: with the stream wait still failing, the half is leaked,
+    /// not freed; with it back, the same sequence frees it.
+    #[test]
+    fn staging_freed_only_after_a_fence() {
+        use crate::cuda::ffi::{CUevent, CUresult, CUstream, Driver};
+        use std::ffi::c_void;
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        use std::sync::{Mutex, OnceLock};
+        static REAL: OnceLock<&'static Driver> = OnceLock::new();
+        static FAIL: AtomicBool = AtomicBool::new(false);
+        static FREED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+        /// CUDA_ERROR_UNKNOWN.
+        const UNKNOWN: CUresult = 999;
+        unsafe extern "C" fn record(e: CUevent, s: CUstream) -> CUresult {
+            if FAIL.load(SeqCst) {
+                return UNKNOWN;
+            }
+            // SAFETY: the caller's arguments, to the real entry point.
+            unsafe { (REAL.get().unwrap().cuEventRecord)(e, s) }
+        }
+        unsafe extern "C" fn stream_sync(s: CUstream) -> CUresult {
+            if FAIL.load(SeqCst) {
+                return UNKNOWN;
+            }
+            // SAFETY: as `record`.
+            unsafe { (REAL.get().unwrap().cuStreamSynchronize)(s) }
+        }
+        unsafe extern "C" fn free_host(p: *mut c_void) -> CUresult {
+            FREED.lock().unwrap().push(p as usize);
+            // SAFETY: as `record`.
+            unsafe { (REAL.get().unwrap().cuMemFreeHost)(p) }
+        }
+        for leak in [true, false] {
+            let Some(mut g) = crate::testutil::gpu() else {
+                return;
+            };
+            // Holds the primary context past `g`'s drop: the leaked half is
+            // freed through it at the end.
+            let keep = Gpu::open().unwrap();
+            let real: &'static Driver = REAL.get_or_init(|| g.d);
+            // SAFETY: a table of fn pointers: plain bits, no drop.
+            let mut fake: Driver = unsafe { std::ptr::read(real) };
+            fake.cuEventRecord = record;
+            fake.cuStreamSynchronize = stream_sync;
+            fake.cuMemFreeHost = free_host;
+            g.d = Box::leak(Box::new(fake));
+            let dev = g.alloc(4096).unwrap();
+            let half = g.stage_half(0, 4096).unwrap();
+            half.copy_to(&dev, 0, 4096).unwrap();
+            // The copy ran; the fences below decide alone.
+            g.sync().unwrap();
+            drop(dev);
+            let (p, e) = {
+                let st = g.stage.borrow();
+                let m = st[0].as_ref().unwrap();
+                (m.p as usize, m.done)
+            };
+            FREED.lock().unwrap().clear();
+            FAIL.store(true, SeqCst);
+            drop(half);
+            assert!(
+                g.stage.borrow()[0].as_ref().unwrap().lent,
+                "leak {leak}: both fences failed: the half is retired"
+            );
+            FAIL.store(leak, SeqCst);
+            drop(g);
+            FAIL.store(false, SeqCst);
+            let freed = FREED.lock().unwrap().contains(&p);
+            if leak {
+                assert!(!freed, "no fence succeeded: the half is leaked, not freed");
+                keep.bind().unwrap();
+                // SAFETY: the leaked half's event and allocation, in `keep`'s
+                // (the primary) context, no copy in flight (the sync above).
+                unsafe {
+                    (real.cuEventDestroy_v2)(e);
+                    (real.cuMemFreeHost)(p as *mut c_void);
+                }
+            } else {
+                assert!(freed, "the stream wait succeeded: the half is freed");
+            }
+        }
+    }
+
+    /// #285's `save` / `load` loop through `host`, kept across calls (the
+    /// bench's "kept, serial"): rounds of up to 64 MiB, each its host copy
+    /// and its DMA one after the other (`bytes_mut` waits for the stream).
+    fn serial(rows: &Rows, host: &mut HostBuf, img: &mut [u8], to_dev: bool) {
+        let segs = segments(0, rows.len);
+        let rb = rows.row_bytes();
+        let per = ((64 << 20) / (PAGE * rb)).max(1);
+        let mut pos = 0;
+        for ch in segs.chunks(per) {
+            let n: usize = ch.iter().map(|s| (s.1 - s.0) * rb).sum();
+            if to_dev {
+                host.bytes_mut().unwrap()[..n].copy_from_slice(&img[pos..pos + n]);
+            }
+            let mut at = 0;
+            for &(s, e) in ch {
+                rows.page(host, at, s, e, to_dev).unwrap();
+                at += (e - s) * rb;
+            }
+            if !to_dev {
+                img[pos..pos + n].copy_from_slice(&host.bytes_mut().unwrap()[..n]);
+            }
+            pos += n;
+        }
+    }
+
     /// D2H and H2D bandwidth for a 7B-shaped slot (28 layers, kv_dim 512,
     /// f16: 1 KiB rows, 56 arrays) of `AXON_BW_CTX` (default 32768)
     /// positions: contiguous, one 2D copy for the slot, one per 64-position
@@ -702,7 +1041,7 @@ extern "C" __global__ void bw_spin(const volatile unsigned int* stop, unsigned l
         );
         gpu_state("start");
         let dev = g.alloc(bytes).unwrap();
-        let mut host = g.host_alloc(bytes).unwrap();
+        let host = g.host_alloc(bytes).unwrap();
         let gbs = |s: f64| bytes as f64 / s / 1e9;
         let n = 7;
         let report =
@@ -836,12 +1175,68 @@ extern "C" __global__ void bw_spin(const volatile unsigned int* stop, unsigned l
         );
         // The file path's staging, to and from RAM (pre-touched: no page
         // faults) and, with AXON_BW_FILE, a file.
+        // "(staged)": the product's path (`save_kv` / `load_kv`: the GPU's
+        // kept staging, double-buffered; time() warms it up); "(fresh
+        // staging)": its halves allocated per call, as the staging was up
+        // to #285 (which also ran each round's copy and DMA one after the
+        // other).
         let mut img = vec![1u8; bytes];
         let s = time(&g, 3, || rows.save(&g, 0, ctx, &mut &mut img[..]).unwrap());
         report("save() to RAM (staged)", s);
         let s = time(&g, 3, || rows.load(&g, 0, ctx, &mut &img[..]).unwrap());
         report("load() from RAM (staged)", s);
+        let s = time(&g, 3, || {
+            g.stage_release();
+            rows.save(&g, 0, ctx, &mut &mut img[..]).unwrap()
+        });
+        report("save() to RAM (fresh staging)", s);
+        let s = time(&g, 3, || {
+            g.stage_release();
+            rows.load(&g, 0, ctx, &mut &img[..]).unwrap()
+        });
+        report("load() from RAM (fresh staging)", s);
+        // The split of the gain: #285's serial loop with its 64 MiB buffer
+        // kept (no allocation per call, no overlap), and the bare host
+        // copy, RAM to and from a pinned half in 16 MiB rounds (no DMA).
+        let mut one = g.host_alloc(64 << 20).unwrap();
+        let s = time(&g, 3, || serial(&rows, &mut one, &mut img, false));
+        report("save() to RAM (kept, serial)", s);
+        let s = time(&g, 3, || serial(&rows, &mut one, &mut img, true));
+        report("load() from RAM (kept, serial)", s);
+        drop(one);
+        {
+            let mut h = g.stage_half(0, STAGE).unwrap();
+            let half = h.bytes_mut().unwrap();
+            let s = time(&g, 3, || {
+                for c in img.chunks(STAGE) {
+                    half[..c.len()].copy_from_slice(c);
+                }
+            });
+            report("memcpy RAM -> pinned half", s);
+            let s = time(&g, 3, || {
+                for c in img.chunks_mut(STAGE) {
+                    let n = c.len();
+                    c.copy_from_slice(&half[..n]);
+                }
+            });
+            report("memcpy pinned half -> RAM", s);
+        }
+        // The one cache's tier reads its pages one after another
+        // (`tier::Pages`): the same bytes from page-sized boxes.
+        let pages: Vec<Box<[u8]>> = img
+            .chunks(64 * row * arrays)
+            .map(|c| c.to_vec().into_boxed_slice())
+            .collect();
         drop(img);
+        let s = time(&g, 3, || {
+            let mut r = PagesRead {
+                pages: pages.iter(),
+                cur: &[],
+            };
+            rows.load(&g, 0, ctx, &mut r).unwrap()
+        });
+        report("load() from 64-pos pages (staged)", s);
+        drop(pages);
         if let Ok(f) = std::env::var("AXON_BW_FILE") {
             let t0 = Instant::now();
             let mut w = std::io::BufWriter::new(std::fs::File::create(&f).unwrap());
