@@ -55,5 +55,6 @@ in [serving.md](serving.md).
 | `AXON_KV_RAM_ALLOC=start` | `serve --cache-ram` on the GPU: pin the whole tier before the server answers, instead of in 64 MiB pieces while it runs |
 | `AXON_SERVE_TRACE=FILE` | `serve`: append a JSON line per batched step to FILE (its prompt feeds, its decode pass, its wall time); off by default, no output changes |
 | `AXON_SKIP_MODEL_TESTS=1` | tests: skip the ones that need the real model |
+| `AXON_REQUIRE_MODELS=1` | tests: every test model file is required: a missing one (an optional model too: MoE, gpt-oss, Mistral, Gemma, the extra quants) fails the test instead of skipping it. Beats `AXON_SKIP_MODEL_TESTS` / `AXON_SKIP_FP8_MODEL_TESTS`. devstack sets it on pod and remote-node runs (`testutil::require_model`) |
 | `AXON_SKIP_GPU_TESTS=1` | tests: skip the ones that need a GPU (CI sets it; [CONTRIBUTING.md](../CONTRIBUTING.md)) |
 | `AXON_SKIP_FP8_MODEL_TESTS=1` | tests: skip the ones that need the FP8 checkpoint (`models/hf/Qwen2.5-0.5B-Instruct-FP8-dynamic`); without it, or `AXON_SKIP_MODEL_TESTS`, a missing checkpoint fails them on a host with a GPU |

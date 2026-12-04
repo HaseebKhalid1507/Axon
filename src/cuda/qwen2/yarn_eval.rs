@@ -30,6 +30,7 @@ fn model(yarn: bool) -> Option<Model> {
     let rel = env_or("AXON_YARN_MODEL", "models/Qwen2.5-7B-Instruct-Q4_K_M.gguf");
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&rel);
     if !p.exists() {
+        crate::testutil::require_model(&p);
         eprintln!("skipping: {} not present", p.display());
         return None;
     }

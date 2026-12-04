@@ -868,7 +868,12 @@ fn models() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("models")
 }
 
-/// `rel` under models/, or None (skipped, said on stderr).
+/// `rel` under models/, or None (skipped, said on stderr). Not under
+/// `AXON_REQUIRE_MODELS` yet (`testutil::require_model`): these Hugging Face
+/// directories (hf/Qwen2.5-0.5B-Instruct, hf/Qwen3-0.6B-meta,
+/// hf/Llama-3.2-1B-Instruct[-meta]) are bella's, and no pod can fetch them
+/// (devstack's models.tsv has no rows for them), so requiring them would fail
+/// every pod run of the suite. Add the rows first, then the call.
 fn opt(rel: &str) -> Option<PathBuf> {
     let p = models().join(rel);
     if p.exists() {

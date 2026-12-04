@@ -100,6 +100,7 @@ fn gpu_dequant_bitwise_every_tensor_1_5b() {
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models/qwen2.5-1.5b-instruct-q4_k_m.gguf");
     if !path.exists() {
+        crate::testutil::require_model(&path);
         eprintln!("skipping: {} not present", path.display());
         return;
     }
@@ -133,6 +134,7 @@ fn gpu_dequant_bitwise_every_tensor_q5k_q4_0() {
             .join("models")
             .join(f);
         if !path.exists() {
+            crate::testutil::require_model(&path);
             eprintln!("skipping: {} not present", path.display());
             continue;
         }

@@ -529,6 +529,7 @@ mod tests {
             None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
         };
         if !p.exists() {
+            crate::testutil::require_model(&p);
             if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
                 eprintln!("skipping: {} not present", p.display());
                 return None;

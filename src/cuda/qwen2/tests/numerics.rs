@@ -1308,6 +1308,7 @@ fn graded_catches_another_model() {
     let other =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("models/Qwen2.5-0.5B-Instruct-Q4_0.gguf");
     if !other.exists() {
+        crate::testutil::require_model(&other);
         eprintln!("skipping: {} not present", other.display());
         return;
     }

@@ -1124,6 +1124,7 @@ fn deepseek2_moonlight_bits() {
 fn kimi_tokenizer_matches_hf() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(crate::testutil::DS2_MODEL);
     if !path.exists() {
+        crate::testutil::require_model(&path);
         eprintln!("skipping: {} not present (optional)", path.display());
         return;
     }

@@ -67,7 +67,8 @@ pub fn fp8_model_path() -> Option<PathBuf> {
     };
     let skip = FP8_SKIP_VARS
         .into_iter()
-        .find(|v| std::env::var_os(v).is_some());
+        .find(|v| std::env::var_os(v).is_some())
+        .filter(|_| !require_models());
     match fp8_checkpoint_or_skip(path, skip) {
         Fp8Checkpoint::Use(p) => Some(p),
         Fp8Checkpoint::Skip(why) => {
@@ -108,6 +109,62 @@ fn fp8_checkpoint_or_skip(path: PathBuf, skip: Option<&str>) -> Fp8Checkpoint {
          AXON_SKIP_FP8_MODEL_TESTS=1 to skip the tests that need it.",
         path.display()
     );
+}
+
+/// `AXON_REQUIRE_MODELS` (set, not empty, not `0`): every test model file is
+/// required. devstack sets it on pod and remote-node runs: a test whose model
+/// wasn't on the host printed `skipping: ... not present` and passed, so a pod
+/// without the right files passed gates that had tested nothing (#292's first
+/// regate jobs, 12-03). With it set, `require_model` panics where such a test
+/// would skip, and it beats `AXON_SKIP_MODEL_TESTS` / `AXON_SKIP_FP8_MODEL_TESTS`.
+pub fn require_models() -> bool {
+    models_required(std::env::var_os("AXON_REQUIRE_MODELS").as_deref())
+}
+
+/// `require_models`' rule for a value of the variable.
+fn models_required(v: Option<&std::ffi::OsStr>) -> bool {
+    v.is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// A test is about to skip because the model file (or checkpoint) at `path`
+/// isn't there: with `AXON_REQUIRE_MODELS` set (`require_models`), panic
+/// instead, naming it. Call it right before the skip.
+pub fn require_model(path: &Path) {
+    require_model_if(path, require_models());
+}
+
+/// `require_model`'s rule, given whether models are required.
+fn require_model_if(path: &Path, required: bool) {
+    if required && !path.exists() {
+        panic!(
+            "{} is missing and AXON_REQUIRE_MODELS is set: this host lacks a model the test \
+             needs (a skip here would pass without testing anything)",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn require_models_values() {
+    assert!(!models_required(None));
+    assert!(!models_required(Some("".as_ref())));
+    assert!(!models_required(Some("0".as_ref())));
+    assert!(models_required(Some("1".as_ref())));
+    assert!(models_required(Some("yes".as_ref())));
+}
+
+#[test]
+#[should_panic(expected = "no-model-here.gguf is missing and AXON_REQUIRE_MODELS is set")]
+fn require_model_panics_when_models_are_required() {
+    require_model_if(&fixtures().join("no-model-here.gguf"), true);
+}
+
+#[test]
+fn require_model_lets_the_skip_through_otherwise() {
+    // Not required: the caller skips as before.
+    require_model_if(&fixtures().join("no-model-here.gguf"), false);
+    // Required and there: nothing to say.
+    require_model_if(&fixtures(), true);
 }
 
 /// Say on stderr that the running test skips, and why:
@@ -169,6 +226,7 @@ pub fn model_path() -> Option<PathBuf> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
             eprintln!("skipping: {MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
             return None;
@@ -209,6 +267,7 @@ pub fn qwen3_model() -> Option<Model> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(QWEN3_MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
             eprintln!("skipping: {QWEN3_MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
             return None;
@@ -237,6 +296,7 @@ pub fn llama_model_path() -> Option<PathBuf> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(LLAMA_MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
             eprintln!("skipping: {LLAMA_MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
             return None;
@@ -261,6 +321,7 @@ pub fn mistral_model() -> Option<Model> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(MISTRAL_MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         eprintln!(
             "skipping: {} not present (bartowski/Mistral-7B-Instruct-v0.3-GGUF, optional)",
             path.display()
@@ -279,6 +340,7 @@ pub fn gemma3_model_path() -> Option<PathBuf> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(GEMMA3_MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         eprintln!(
             "skipping: {} not present (bartowski/google_gemma-3-1b-it-GGUF, optional)",
             path.display()
@@ -314,6 +376,7 @@ pub fn moe_model_path(small: bool) -> Option<PathBuf> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
     };
     if !path.exists() {
+        require_model(&path);
         eprintln!("skipping: {} not present (optional)", path.display());
         return None;
     }
@@ -340,6 +403,7 @@ pub fn ds2_model() -> Option<Model> {
         p => PathBuf::from(p),
     };
     if !path.exists() {
+        require_model(&path);
         eprintln!("skipping: {} not present (optional)", path.display());
         return None;
     }
@@ -555,6 +619,7 @@ pub fn gptoss_model_path() -> Option<PathBuf> {
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(GPTOSS_MODEL),
     };
     if !path.exists() {
+        require_model(&path);
         eprintln!("skipping: {} not present (optional)", path.display());
         return None;
     }
