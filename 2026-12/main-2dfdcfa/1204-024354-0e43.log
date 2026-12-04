@@ -1,0 +1,77 @@
+[axon-run 02:43:54] submitted 1204-024354-0e43 by /home/haseeb/.cache/axon-main: /usr/bin/bash md5-main-52513f8a.sh ./axon-c0aeb44 ./axon-2dfdcfa /home/haseeb/.cache/axon-main/md5-c0aeb44-vs-2dfdcfa
+[axon-run 02:43:55] job 1204-024354-0e43 -> pod1 [RTX 4090 sm_89 secure] (pod 4o0kli48iy16q8): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 8722 --src /home/haseeb/.cache/axon-podjob/md5-main-52513f8a-635b7be11a68 /usr/bin/bash md5-main-52513f8a.sh ./axon-c0aeb44 ./axon-2dfdcfa /home/haseeb/.cache/axon-main/md5-c0aeb44-vs-2dfdcfa
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (39560de0cf052b473b13e146) + source of /home/haseeb/.cache/axon-podjob/md5-main-52513f8a-635b7be11a68 (delta vs 6 earlier upload(s) there)
+
+sent 8,060,718 bytes  received 140 bytes  282,837.12 bytes/sec
+total size is 25,787,744  speedup is 3.20
+
+sent 57 bytes  received 19 bytes  21.71 bytes/sec
+total size is 89  speedup is 1.17
+axon-remote: job 20261204-074436-bash-82645 on pod1 (GPU, 8722 MB)
+[axon-node 07:44:36] GPU slot taken; job wants 8722 MB; nvidia-smi used/total 1/24564 MB; sharing with nobody (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 07:44:36] run bash (39560de0cf052b473b13e146) as /home/haseeb/.cache/axon-podjob/md5-main-52513f8a-635b7be11a68 on 939752d0a0ca, AXON_THREADS=4 RUST_TEST_THREADS=4; free 24082 MB of 24564 (used 1); GPU processes pid:MB none
+base	qwen2.5-0.5b-q4_k_m	p1	22703eeab624	rc=0
+cand	qwen2.5-0.5b-q4_k_m	p1	22703eeab624	rc=0
+base	qwen2.5-0.5b-q4_k_m	p2	acd9c2d5e0aa	rc=0
+cand	qwen2.5-0.5b-q4_k_m	p2	acd9c2d5e0aa	rc=0
+base	qwen2.5-0.5b-q4_k_m	p3	73e02ab67347	rc=0
+cand	qwen2.5-0.5b-q4_k_m	p3	73e02ab67347	rc=0
+base	qwen2.5-0.5b-q4_k_m	p4	545dd4eb4460	rc=0
+cand	qwen2.5-0.5b-q4_k_m	p4	545dd4eb4460	rc=0
+base	qwen2.5-0.5b-q4_k_m	p5	535a77a61566	rc=0
+cand	qwen2.5-0.5b-q4_k_m	p5	535a77a61566	rc=0
+base	Qwen3-0.6B-Q8_0	p1	a21a6d55c9dc	rc=0
+cand	Qwen3-0.6B-Q8_0	p1	a21a6d55c9dc	rc=0
+base	Qwen3-0.6B-Q8_0	p2	8393d261ef12	rc=0
+cand	Qwen3-0.6B-Q8_0	p2	8393d261ef12	rc=0
+base	Qwen3-0.6B-Q8_0	p3	2ddddfdcb068	rc=0
+cand	Qwen3-0.6B-Q8_0	p3	2ddddfdcb068	rc=0
+base	Qwen3-0.6B-Q8_0	p4	545dd4eb4460	rc=0
+cand	Qwen3-0.6B-Q8_0	p4	545dd4eb4460	rc=0
+base	Qwen3-0.6B-Q8_0	p5	cd71d36978ba	rc=0
+cand	Qwen3-0.6B-Q8_0	p5	cd71d36978ba	rc=0
+base	Llama-3.2-1B-Instruct-Q4_K_M	p1	1f9e534d7f0d	rc=0
+cand	Llama-3.2-1B-Instruct-Q4_K_M	p1	1f9e534d7f0d	rc=0
+base	Llama-3.2-1B-Instruct-Q4_K_M	p2	955f73cf4e74	rc=0
+cand	Llama-3.2-1B-Instruct-Q4_K_M	p2	955f73cf4e74	rc=0
+base	Llama-3.2-1B-Instruct-Q4_K_M	p3	49a9167cad6e	rc=0
+cand	Llama-3.2-1B-Instruct-Q4_K_M	p3	49a9167cad6e	rc=0
+base	Llama-3.2-1B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0
+cand	Llama-3.2-1B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0
+base	Llama-3.2-1B-Instruct-Q4_K_M	p5	4766f6be572d	rc=0
+cand	Llama-3.2-1B-Instruct-Q4_K_M	p5	4766f6be572d	rc=0
+base	qwen2.5-1.5b-instruct-q4_k_m	p1	1b388aa6b65d	rc=0
+cand	qwen2.5-1.5b-instruct-q4_k_m	p1	1b388aa6b65d	rc=0
+base	qwen2.5-1.5b-instruct-q4_k_m	p2	89f8342480e6	rc=0
+cand	qwen2.5-1.5b-instruct-q4_k_m	p2	89f8342480e6	rc=0
+base	qwen2.5-1.5b-instruct-q4_k_m	p3	b0faedf56cbf	rc=0
+cand	qwen2.5-1.5b-instruct-q4_k_m	p3	b0faedf56cbf	rc=0
+base	qwen2.5-1.5b-instruct-q4_k_m	p4	545dd4eb4460	rc=0
+cand	qwen2.5-1.5b-instruct-q4_k_m	p4	545dd4eb4460	rc=0
+base	qwen2.5-1.5b-instruct-q4_k_m	p5	9ba7dafab87e	rc=0
+cand	qwen2.5-1.5b-instruct-q4_k_m	p5	9ba7dafab87e	rc=0
+base	Qwen2.5-7B-Instruct-Q4_K_M	p1	02b667ba5ddc	rc=0
+cand	Qwen2.5-7B-Instruct-Q4_K_M	p1	02b667ba5ddc	rc=0
+base	Qwen2.5-7B-Instruct-Q4_K_M	p2	e8fa94e8d0bf	rc=0
+cand	Qwen2.5-7B-Instruct-Q4_K_M	p2	e8fa94e8d0bf	rc=0
+base	Qwen2.5-7B-Instruct-Q4_K_M	p3	a0a829819411	rc=0
+cand	Qwen2.5-7B-Instruct-Q4_K_M	p3	a0a829819411	rc=0
+base	Qwen2.5-7B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0
+cand	Qwen2.5-7B-Instruct-Q4_K_M	p4	545dd4eb4460	rc=0
+base	Qwen2.5-7B-Instruct-Q4_K_M	p5	8926c8b9f605	rc=0
+cand	Qwen2.5-7B-Instruct-Q4_K_M	p5	8926c8b9f605	rc=0
+base	Qwen3-8B-Q4_K_M	p1	bf96565ab618	rc=0
+cand	Qwen3-8B-Q4_K_M	p1	bf96565ab618	rc=0
+base	Qwen3-8B-Q4_K_M	p2	f10bc9852a5c	rc=0
+cand	Qwen3-8B-Q4_K_M	p2	f10bc9852a5c	rc=0
+base	Qwen3-8B-Q4_K_M	p3	6dd3b9fc024a	rc=0
+cand	Qwen3-8B-Q4_K_M	p3	6dd3b9fc024a	rc=0
+base	Qwen3-8B-Q4_K_M	p4	545dd4eb4460	rc=0
+cand	Qwen3-8B-Q4_K_M	p4	545dd4eb4460	rc=0
+base	Qwen3-8B-Q4_K_M	p5	28a8005bdae4	rc=0
+cand	Qwen3-8B-Q4_K_M	p5	28a8005bdae4	rc=0
+0 of 30 differ; 0 nonzero rc
+[axon-node 07:46:02] exit 0 after 86.1s
+[axon-node 07:46:02] peak RSS 710 MB (job process tree PSS, 2 s samples x42)
+[axon-run 02:46:04] exit 0 after 129.4s (host pod1)
