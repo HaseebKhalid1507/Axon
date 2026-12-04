@@ -1,0 +1,219 @@
+[axon-run 13:54:08] submitted 1203-135408-f7ec by /home/haseeb/.cache/axon-kvstage: /usr/bin/bash repro-moebatch.sh ./axon-test-8d4aed8 ./axon-test-c0aeb44 2 ./repro_req.py
+[axon-run 21:29:54] scope axon-job-1203-135408-f7ec-1796351394.scope in app-axonjobs.slice: MemoryMax 22000 MB, MemoryHigh 19800 MB, no swap, oomd pressure kill 80% (claim 16000 MB): an OOM here kills only this job
+[axon-run 21:29:54] job 1203-135408-f7ec -> bella: systemd-run --user --scope --quiet --unit=axon-job-1203-135408-f7ec-1796351394 --slice=app-axonjobs.slice -p MemoryMax=22000M -p MemoryHigh=19800M -p MemorySwapMax=0 -p ManagedOOMMemoryPressure=kill -p ManagedOOMMemoryPressureLimit=80% -- /home/haseeb/.local/bin/axon-q test /usr/bin/bash repro-moebatch.sh ./axon-test-8d4aed8 ./axon-test-c0aeb44 2 ./repro_req.py
+axon-q 21:29:54 start slot 16-23: /usr/bin/bash repro-moebatch.sh ./axon-test-8d4aed8 ./axon-test-c0aeb44 2 ./repro_req.py
+== 21:29:54 parabellum NVIDIA GeForce RTX 5070 Ti Laptop GPU, 620.70.06, P4, 1450 MiB
+== 7d960efc7616fdd0 ./axon-test-8d4aed8
+== a280ea3eadbc88a1 ./axon-test-c0aeb44
+== model 12109566624 /home/haseeb/Projects/axon/models/gpt-oss-20b-MXFP4.gguf
+== model 1542664704 /home/haseeb/Projects/axon/models/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
+== model 964652928 /home/haseeb/Projects/axon/models/Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf
+## 21:29:54 run A 1: ./axon-test-8d4aed8
+./repro-moebatch.sh: line 39: bc: command not found
+./repro-moebatch.sh: line 39: printf: : invalid number
+RUN A 1 rc 0 pass 1 wall 0.0 s
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 7 layers on the CPU (top-4); 17 of 24 expert layers resident on the GPU (6.74 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1055 filtered out; finished in 464.20s
+  REQ A1 qwen3moe 4x0.6B reference (no pool): 12 requests over 7.1 s (from t+0 s)
+    alone (test thread, 1st = /slots): 0.0 1.4 0.4 1.0 0.5 0.8 0.9 0.4 0.9 0.2 0.5 0.0
+  REQ A1 qwen3moe 4x0.6B N(0): 32 requests over 13.7 s (from t+7 s)
+    alone (test thread, 1st = /slots): 0.0 1.2 0.4 1.0 0.5 0.8 0.9 0.4 0.9 0.2 0.6 0.0
+    batch 0 (n 10): each 1.0 1.2 1.6 2.6 3.6 2.8 3.1 1.9 2.0 2.8 | max 3.6 s, batch wall 3.6 s, open 0
+    batch 1 (n 10): each 2.2 0.7 1.4 3.0 2.9 1.6 2.7 1.6 2.7 2.0 | max 3.0 s, batch wall 3.0 s, open 0
+  REQ A1 qwen3moe 4x0.6B N(2): 32 requests over 13.0 s (from t+22 s)
+    alone (test thread, 1st = /slots): 0.0 1.1 0.4 1.0 0.5 0.8 0.9 0.4 0.9 0.2 0.5 0.0
+    batch 0 (n 10): each 0.8 2.2 1.0 1.3 2.5 2.4 2.8 2.4 2.6 3.0 | max 3.0 s, batch wall 3.0 s, open 0
+    batch 1 (n 10): each 2.3 0.9 3.0 1.4 1.6 2.8 2.5 2.0 3.1 2.2 | max 3.1 s, batch wall 3.2 s, open 0
+  REQ A1 qwen3moe 4x0.6B auto: 32 requests over 3.7 s (from t+35 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.1 0.2 0.2 0.1 0.2 0.1 0.2 0.0
+    batch 0 (n 10): each 0.5 0.3 0.4 0.8 0.8 0.9 1.0 0.6 0.6 0.8 | max 1.0 s, batch wall 1.0 s, open 0
+    batch 1 (n 10): each 0.6 0.4 0.3 0.3 0.5 0.8 0.8 0.7 0.8 0.9 | max 0.9 s, batch wall 0.9 s, open 0
+  REQ A1 30B-A3B pruned reference (no pool): 12 requests over 1.9 s (from t+40 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.1 0.2 0.2 0.1 0.3 0.1 0.1 0.0
+  REQ A1 30B-A3B pruned N(0): 32 requests over 6.0 s (from t+42 s)
+    alone (test thread, 1st = /slots): 0.0 0.2 0.1 0.3 0.1 0.2 0.2 0.1 0.3 0.1 0.1 0.0
+    batch 0 (n 10): each 2.1 0.5 0.9 0.7 1.7 1.8 2.0 1.1 1.2 1.8 | max 2.1 s, batch wall 2.1 s, open 0
+    batch 1 (n 10): each 1.5 1.0 0.6 2.1 2.1 1.3 1.7 2.1 1.7 1.6 | max 2.1 s, batch wall 2.2 s, open 0
+  REQ A1 30B-A3B pruned N(2): 32 requests over 3.2 s (from t+48 s)
+    alone (test thread, 1st = /slots): 0.0 0.2 0.1 0.3 0.1 0.1 0.1 0.1 0.1 0.0 0.1 0.0
+    batch 0 (n 10): each 0.5 1.1 0.3 0.4 0.9 1.0 0.9 0.7 0.6 1.0 | max 1.1 s, batch wall 1.1 s, open 0
+    batch 1 (n 10): each 0.6 0.7 0.9 0.9 0.5 0.6 0.9 0.6 1.0 0.7 | max 1.0 s, batch wall 1.0 s, open 0
+  REQ A1 30B-A3B pruned auto: 32 requests over 1.7 s (from t+52 s)
+    alone (test thread, 1st = /slots): 0.0 0.1 0.0 0.2 0.0 0.1 0.1 0.0 0.1 0.0 0.1 0.0
+    batch 0 (n 10): each 0.4 0.1 0.1 0.4 0.4 0.2 0.3 0.5 0.4 0.4 | max 0.5 s, batch wall 0.5 s, open 0
+    batch 1 (n 10): each 0.3 0.2 0.3 0.4 0.4 0.3 0.4 0.4 0.4 0.3 | max 0.4 s, batch wall 0.5 s, open 0
+  REQ A1 gpt-oss-20b reference (no pool): 12 requests over 43.4 s (from t+63 s)
+    alone (test thread, 1st = /slots): 0.0 12.6 2.2 3.2 4.0 3.1 7.5 2.5 4.1 1.5 2.7 0.0
+  REQ A1 gpt-oss-20b N(0): 32 requests over 169.9 s (from t+109 s)
+    alone (test thread, 1st = /slots): 0.0 12.5 2.7 3.9 4.1 3.4 7.7 2.4 3.9 1.6 2.8 0.0
+    batch 0 (n 10): each 20.6 51.2 46.8 57.3 35.9 38.3 23.6 55.4 66.1 68.4 | max 68.4 s, batch wall 68.4 s, open 0
+    batch 1 (n 10): each 44.3 23.8 14.9 50.6 44.2 52.1 26.4 54.5 56.5 18.5 | max 56.5 s, batch wall 56.6 s, open 0
+  REQ A1 gpt-oss-20b N(2): 32 requests over 123.6 s (from t+282 s)
+    alone (test thread, 1st = /slots): 0.0 11.2 1.8 3.0 3.5 2.9 6.7 2.1 3.4 1.3 2.5 0.0
+    batch 0 (n 10): each 49.7 22.4 30.6 26.4 58.2 52.4 53.5 40.5 56.2 56.2 | max 58.2 s, batch wall 58.2 s, open 0
+    batch 1 (n 10): each 22.3 9.7 11.8 13.6 25.5 17.0 21.1 25.7 26.9 14.2 | max 26.9 s, batch wall 26.9 s, open 0
+  REQ A1 gpt-oss-20b auto: 32 requests over 53.7 s (from t+409 s)
+    alone (test thread, 1st = /slots): 0.0 2.6 0.7 1.4 1.0 1.1 2.1 0.8 1.4 0.5 1.0 0.0
+    batch 0 (n 10): each 6.3 13.4 15.9 21.2 12.1 8.1 20.8 15.9 20.6 9.7 | max 21.2 s, batch wall 21.2 s, open 0
+    batch 1 (n 10): each 15.5 5.4 8.5 6.9 17.8 16.7 11.2 17.9 18.9 19.8 | max 19.8 s, batch wall 19.8 s, open 0
+  STEPS A1 engine 0: 362 steps, step ms median 17.1 max 68.2, rows max 4, longest gap between steps 0.1 s, span 13.7 s
+  STEPS A1 engine 1: 350 steps, step ms median 16.5 max 77.4, rows max 4, longest gap between steps 0.1 s, span 13.1 s
+  STEPS A1 engine 2: 356 steps, step ms median 4.7 max 22.0, rows max 4, longest gap between steps 0.1 s, span 3.8 s
+  STEPS A1 engine 3: 362 steps, step ms median 11.6 max 50.6, rows max 4, longest gap between steps 0.1 s, span 6.1 s
+  STEPS A1 engine 4: 362 steps, step ms median 5.4 max 20.9, rows max 4, longest gap between steps 0.1 s, span 3.3 s
+  STEPS A1 engine 5: 737 steps, step ms median 38.1 max 4509.3, rows max 4, longest gap between steps 44.0 s, span 169.9 s
+  STEPS A1 engine 6: 394 steps, step ms median 168.9 max 3864.2, rows max 4, longest gap between steps 0.6 s, span 123.7 s
+  STEPS A1 engine 7: 388 steps, step ms median 114.3 max 924.9, rows max 4, longest gap between steps 0.1 s, span 53.8 s
+## 21:37:39 run B 1: ./axon-test-c0aeb44
+./repro-moebatch.sh: line 39: bc: command not found
+./repro-moebatch.sh: line 39: printf: : invalid number
+RUN B 1 rc 0 pass 1 wall 0.0 s
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1052 filtered out; finished in 584.77s
+  REQ B1 qwen3moe 4x0.6B reference (no pool): 12 requests over 7.0 s (from t+0 s)
+    alone (test thread, 1st = /slots): 0.0 1.3 0.4 1.0 0.5 0.8 0.9 0.4 0.9 0.2 0.6 0.0
+  REQ B1 qwen3moe 4x0.6B N(0): 32 requests over 13.2 s (from t+7 s)
+    alone (test thread, 1st = /slots): 0.0 1.3 0.4 1.0 0.5 0.7 0.9 0.4 0.9 0.2 0.6 0.0
+    batch 0 (n 10): each 2.2 0.8 1.3 1.1 2.8 2.8 3.3 2.5 3.1 2.6 | max 3.3 s, batch wall 3.3 s, open 0
+    batch 1 (n 10): each 2.2 0.8 2.6 3.0 1.0 2.5 1.3 2.6 2.3 3.0 | max 3.0 s, batch wall 3.0 s, open 0
+  REQ B1 qwen3moe 4x0.6B N(2): 32 requests over 13.3 s (from t+21 s)
+    alone (test thread, 1st = /slots): 0.0 1.1 0.4 1.0 0.4 0.8 0.9 0.4 0.9 0.2 0.7 0.0
+    batch 0 (n 10): each 1.5 1.0 2.7 3.3 2.1 3.4 3.3 1.8 2.5 3.4 | max 3.4 s, batch wall 3.4 s, open 0
+    batch 1 (n 10): each 2.3 0.8 1.3 3.0 2.6 1.0 2.3 3.0 2.7 2.6 | max 3.0 s, batch wall 3.1 s, open 0
+  REQ B1 qwen3moe 4x0.6B auto: 32 requests over 3.9 s (from t+35 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.1 0.2 0.2 0.1 0.2 0.1 0.2 0.0
+    batch 0 (n 10): each 0.7 0.3 0.5 0.4 0.8 0.8 1.0 0.8 0.8 1.0 | max 1.0 s, batch wall 1.0 s, open 0
+    batch 1 (n 10): each 0.7 0.5 0.3 0.4 0.8 0.8 0.9 0.8 0.7 0.9 | max 0.9 s, batch wall 1.0 s, open 0
+  REQ B1 30B-A3B pruned reference (no pool): 12 requests over 1.9 s (from t+40 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.3 0.1 0.2 0.2 0.1 0.3 0.1 0.1 0.0
+  REQ B1 30B-A3B pruned N(0): 32 requests over 6.5 s (from t+43 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.2 0.2 0.3 0.1 0.2 0.1 0.1 0.0
+    batch 0 (n 10): each 0.6 2.2 0.8 1.8 1.1 1.9 2.1 1.4 1.3 1.9 | max 2.2 s, batch wall 2.2 s, open 0
+    batch 1 (n 10): each 1.5 0.5 2.2 1.9 1.1 2.1 2.2 1.8 1.3 1.5 | max 2.2 s, batch wall 2.2 s, open 0
+  REQ B1 30B-A3B pruned N(2): 32 requests over 3.3 s (from t+50 s)
+    alone (test thread, 1st = /slots): 0.0 0.2 0.1 0.3 0.1 0.1 0.1 0.1 0.1 0.0 0.1 0.0
+    batch 0 (n 10): each 0.3 0.5 1.1 0.4 0.9 1.0 0.7 0.7 0.9 1.0 | max 1.1 s, batch wall 1.1 s, open 0
+    batch 1 (n 10): each 0.6 0.2 1.0 0.3 1.0 0.6 1.0 1.0 0.7 0.8 | max 1.0 s, batch wall 1.1 s, open 0
+  REQ B1 30B-A3B pruned auto: 32 requests over 1.8 s (from t+54 s)
+    alone (test thread, 1st = /slots): 0.0 0.1 0.0 0.2 0.0 0.1 0.1 0.0 0.1 0.0 0.1 0.0
+    batch 0 (n 10): each 0.2 0.3 0.5 0.3 0.4 0.3 0.4 0.3 0.5 0.3 | max 0.5 s, batch wall 0.5 s, open 0
+    batch 1 (n 10): each 0.3 0.5 0.3 0.2 0.4 0.5 0.4 0.5 0.4 0.5 | max 0.5 s, batch wall 0.5 s, open 0
+  REQ B1 gpt-oss-20b reference (no pool): 12 requests over 60.0 s (from t+63 s)
+    alone (test thread, 1st = /slots): 0.0 14.8 2.6 4.7 5.7 4.9 10.5 3.7 6.6 2.1 4.5 0.0
+  REQ B1 gpt-oss-20b N(0): 32 requests over 212.5 s (from t+126 s)
+    alone (test thread, 1st = /slots): 0.0 16.3 3.2 6.0 6.2 6.5 10.9 4.0 6.2 2.2 5.0 0.0
+    batch 0 (n 10): each 30.7 66.8 42.0 36.0 71.1 68.2 77.7 77.4 79.3 81.3 | max 81.3 s, batch wall 81.3 s, open 0
+    batch 1 (n 10): each 51.8 28.3 18.1 22.9 48.4 42.8 59.8 59.5 52.6 64.7 | max 64.7 s, batch wall 64.8 s, open 0
+  REQ B1 gpt-oss-20b N(2): 32 requests over 178.7 s (from t+342 s)
+    alone (test thread, 1st = /slots): 0.0 14.6 2.6 4.4 4.7 4.0 8.4 2.6 4.3 1.8 4.0 0.0
+    batch 0 (n 10): each 27.4 57.0 36.0 40.0 46.3 70.1 66.4 65.0 58.2 70.4 | max 70.4 s, batch wall 70.4 s, open 0
+    batch 1 (n 10): each 45.4 24.5 42.9 35.7 48.0 42.9 31.0 16.3 54.5 56.6 | max 56.6 s, batch wall 56.7 s, open 0
+  REQ B1 gpt-oss-20b auto: 32 requests over 58.5 s (from t+525 s)
+    alone (test thread, 1st = /slots): 0.0 4.5 0.9 1.6 1.6 1.5 2.8 0.9 1.6 0.5 1.0 0.0
+    batch 0 (n 10): each 11.5 9.5 8.0 22.4 15.3 13.7 21.4 19.9 17.8 22.8 | max 22.8 s, batch wall 22.8 s, open 0
+    batch 1 (n 10): each 14.5 12.8 7.6 8.8 15.5 17.6 13.7 16.1 9.8 18.5 | max 18.5 s, batch wall 18.6 s, open 0
+  STEPS B1 engine 0: 346 steps, step ms median 16.9 max 88.5, rows max 4, longest gap between steps 0.1 s, span 13.3 s
+  STEPS B1 engine 1: 327 steps, step ms median 18.5 max 89.3, rows max 4, longest gap between steps 0.1 s, span 13.4 s
+  STEPS B1 engine 2: 342 steps, step ms median 4.9 max 21.8, rows max 4, longest gap between steps 0.1 s, span 4.0 s
+  STEPS B1 engine 3: 367 steps, step ms median 12.8 max 46.2, rows max 4, longest gap between steps 0.1 s, span 6.6 s
+  STEPS B1 engine 4: 356 steps, step ms median 5.5 max 29.4, rows max 4, longest gap between steps 0.1 s, span 3.4 s
+  STEPS B1 engine 5: 730 steps, step ms median 69.5 max 5071.8, rows max 4, longest gap between steps 65.3 s, span 212.6 s
+  STEPS B1 engine 6: 374 steps, step ms median 335.3 max 4546.2, rows max 4, longest gap between steps 0.7 s, span 178.7 s
+  STEPS B1 engine 7: 389 steps, step ms median 111.8 max 2283.0, rows max 4, longest gap between steps 0.1 s, span 58.5 s
+## 21:47:24 run A 2: ./axon-test-8d4aed8
+./repro-moebatch.sh: line 39: bc: command not found
+./repro-moebatch.sh: line 39: printf: : invalid number
+RUN A 2 rc 0 pass 1 wall 0.0 s
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 11.56 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 6 layers on the CPU (top-4); 18 of 24 expert layers resident on the GPU (7.14 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1055 filtered out; finished in 436.39s
+  REQ A2 qwen3moe 4x0.6B reference (no pool): 12 requests over 7.7 s (from t+0 s)
+    alone (test thread, 1st = /slots): 0.0 1.5 0.5 1.1 0.6 0.9 1.0 0.4 0.9 0.2 0.6 0.0
+  REQ A2 qwen3moe 4x0.6B N(0): 32 requests over 15.3 s (from t+9 s)
+    alone (test thread, 1st = /slots): 0.0 1.4 0.5 1.1 0.6 0.9 1.1 0.4 1.0 0.2 0.6 0.0
+    batch 0 (n 10): each 1.0 1.6 1.3 2.9 3.9 3.4 2.1 2.0 3.1 3.1 | max 3.9 s, batch wall 3.9 s, open 0
+    batch 1 (n 10): each 2.7 1.5 3.5 1.9 3.3 3.4 1.2 2.1 2.6 3.5 | max 3.5 s, batch wall 3.6 s, open 0
+  REQ A2 qwen3moe 4x0.6B N(2): 32 requests over 14.4 s (from t+25 s)
+    alone (test thread, 1st = /slots): 0.0 1.3 0.4 1.0 0.5 0.8 0.9 0.4 1.0 0.2 0.6 0.0
+    batch 0 (n 10): each 1.5 0.9 3.7 1.2 2.7 2.1 3.2 2.6 1.9 3.0 | max 3.7 s, batch wall 3.7 s, open 0
+    batch 1 (n 10): each 2.5 0.9 3.4 1.9 3.4 1.5 2.9 2.6 2.4 3.2 | max 3.4 s, batch wall 3.4 s, open 0
+  REQ A2 qwen3moe 4x0.6B auto: 32 requests over 4.9 s (from t+40 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.2 0.3 0.3 0.1 0.3 0.1 0.2 0.0
+    batch 0 (n 10): each 0.4 1.4 0.6 0.5 1.0 1.0 1.2 0.7 0.7 1.1 | max 1.4 s, batch wall 1.4 s, open 0
+    batch 1 (n 10): each 0.9 0.4 0.6 0.4 1.0 1.1 0.9 1.1 1.2 0.9 | max 1.2 s, batch wall 1.3 s, open 0
+  REQ A2 30B-A3B pruned reference (no pool): 12 requests over 2.0 s (from t+46 s)
+    alone (test thread, 1st = /slots): 0.0 0.3 0.1 0.4 0.1 0.2 0.3 0.1 0.3 0.1 0.2 0.0
+  REQ A2 30B-A3B pruned N(0): 32 requests over 7.0 s (from t+49 s)
+    alone (test thread, 1st = /slots): 0.0 0.4 0.1 0.4 0.1 0.2 0.2 0.1 0.3 0.1 0.2 0.0
+    batch 0 (n 10): each 2.5 0.7 1.1 0.9 2.1 2.4 1.4 1.5 2.2 2.2 | max 2.5 s, batch wall 2.5 s, open 0
+    batch 1 (n 10): each 1.7 1.5 0.8 1.1 1.5 2.2 2.4 1.8 2.3 2.3 | max 2.4 s, batch wall 2.4 s, open 0
+  REQ A2 30B-A3B pruned N(2): 32 requests over 3.8 s (from t+57 s)
+    alone (test thread, 1st = /slots): 0.0 0.2 0.1 0.3 0.1 0.1 0.1 0.1 0.2 0.0 0.1 0.0
+    batch 0 (n 10): each 1.0 0.4 0.5 0.6 1.1 1.0 1.2 1.1 1.1 1.2 | max 1.2 s, batch wall 1.2 s, open 0
+    batch 1 (n 10): each 0.8 0.4 0.5 0.6 1.1 1.1 0.9 1.0 1.0 1.1 | max 1.1 s, batch wall 1.2 s, open 0
+  REQ A2 30B-A3B pruned auto: 32 requests over 2.2 s (from t+61 s)
+    alone (test thread, 1st = /slots): 0.0 0.1 0.0 0.2 0.0 0.1 0.1 0.0 0.1 0.0 0.1 0.0
+    batch 0 (n 10): each 0.2 0.7 0.3 0.6 0.4 0.4 0.6 0.6 0.5 0.4 | max 0.7 s, batch wall 0.7 s, open 0
+    batch 1 (n 10): each 0.4 0.5 0.2 0.3 0.4 0.5 0.5 0.4 0.4 0.6 | max 0.6 s, batch wall 0.6 s, open 0
+  REQ A2 gpt-oss-20b reference (no pool): 12 requests over 52.1 s (from t+70 s)
+    alone (test thread, 1st = /slots): 0.0 15.3 2.5 4.0 4.8 3.8 9.0 2.7 4.7 1.9 3.3 0.0
+  REQ A2 gpt-oss-20b N(0): 32 requests over 133.1 s (from t+124 s)
+    alone (test thread, 1st = /slots): 0.0 14.0 2.3 3.7 4.6 3.8 8.4 2.5 4.3 1.6 2.9 0.0
+    batch 0 (n 10): each 24.0 40.8 29.7 26.6 42.2 33.1 33.9 42.2 44.7 46.5 | max 46.5 s, batch wall 46.5 s, open 0
+    batch 1 (n 10): each 28.6 29.2 13.1 33.3 15.8 38.3 36.5 38.4 17.9 19.3 | max 38.4 s, batch wall 38.5 s, open 0
+  REQ A2 gpt-oss-20b N(2): 32 requests over 119.5 s (from t+259 s)
+    alone (test thread, 1st = /slots): 0.0 8.4 2.0 3.2 3.1 3.1 5.7 2.2 3.9 1.2 2.7 0.0
+    batch 0 (n 10): each 50.0 27.2 18.7 47.4 37.1 42.6 47.9 34.1 46.6 50.8 | max 50.8 s, batch wall 50.8 s, open 0
+    batch 1 (n 10): each 25.8 10.2 29.5 12.7 26.6 21.2 33.1 27.2 15.7 32.6 | max 33.1 s, batch wall 33.2 s, open 0
+  REQ A2 gpt-oss-20b auto: 32 requests over 52.9 s (from t+382 s)
+    alone (test thread, 1st = /slots): 0.0 2.8 0.7 1.4 1.1 1.2 2.2 0.8 1.5 0.5 1.0 0.0
+    batch 0 (n 10): each 14.9 6.2 7.5 9.1 9.7 17.3 16.9 17.1 18.5 18.3 | max 18.5 s, batch wall 18.5 s, open 0
+    batch 1 (n 10): each 16.2 5.6 12.5 12.0 15.1 21.0 18.6 8.8 19.9 20.8 | max 21.0 s, batch wall 21.0 s, open 0
+  STEPS A2 engine 0: 358 steps, step ms median 20.4 max 113.6, rows max 4, longest gap between steps 0.1 s, span 15.4 s
+  STEPS A2 engine 1: 366 steps, step ms median 18.5 max 110.5, rows max 4, longest gap between steps 0.1 s, span 14.5 s
+  STEPS A2 engine 2: 368 steps, step ms median 6.6 max 28.6, rows max 4, longest gap between steps 0.1 s, span 5.1 s
+  STEPS A2 engine 3: 362 steps, step ms median 13.8 max 60.0, rows max 4, longest gap between steps 0.1 s, span 7.1 s
+  STEPS A2 engine 4: 338 steps, step ms median 6.2 max 33.2, rows max 4, longest gap between steps 0.1 s, span 3.9 s
+  STEPS A2 engine 5: 732 steps, step ms median 37.1 max 4738.9, rows max 4, longest gap between steps 46.4 s, span 133.1 s
+  STEPS A2 engine 6: 367 steps, step ms median 197.7 max 2702.4, rows max 4, longest gap between steps 0.1 s, span 119.5 s
+  STEPS A2 engine 7: 339 steps, step ms median 102.1 max 1761.2, rows max 4, longest gap between steps 0.2 s, span 52.9 s
+## 21:54:41 run B 2: ./axon-test-c0aeb44
+[axon-run 21:58:54] signal 15: stopping the job
+[axon-run 21:58:54] LEFT BEHIND in the job's scope: pid 920722 strace -f --seccomp-bpf -e trace=connect,close -e signal=non: stopping them (SIGTERM, SIGKILL after 10 s)
+[axon-run 21:58:55] all gone after SIGTERM
+[axon-run 21:58:55] exit 143 after 1740.5s (host bella)

@@ -1,0 +1,49 @@
+{
+ "label": "kvstage-8d4aed8-repro",
+ "verdict": "FAIL (1 of 2)",
+ "jobs": [
+  {
+   "job": "1203-135408-f7ec",
+   "name": "kvstage-8d4aed8-repro-moebatch",
+   "rc": 143,
+   "verdict": "FAIL (rc 143)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": "8d4aed8",
+   "binary": "bash",
+   "started": 1796351391.0565164,
+   "ended": 1796353138.1258893,
+   "attempts": 1,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "42357175a5e783282b90ed34c90bc3d620874669b5e45cdbfb03c55b6f60557d",
+   "log_bytes": 22580
+  },
+  {
+   "job": "1203-133554-9184",
+   "name": "kvstage-8d4aed8-full-rel-r2",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "pod1",
+   "hw": "hw-pod1-12-03_17:23.txt",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "driver": "595.112.07",
+   "sha": "8d4aed8",
+   "binary": "axon-test-8d4aed8",
+   "started": 1796336602.3482893,
+   "ended": 1796346523.2428994,
+   "attempts": 1,
+   "remote_job": "20261203-222337-axon-test-8d4aed8-795095",
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "57dd2c161bd6e243d9517fb81a0618fe966c0133a21e3d134e5bf68674e91c72",
+   "log_bytes": 73770
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 21:59:01 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
