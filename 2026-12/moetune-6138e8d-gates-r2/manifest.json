@@ -1,0 +1,49 @@
+{
+ "label": "moetune-6138e8d-gates-r2",
+ "verdict": "ALL PASS",
+ "jobs": [
+  {
+   "job": "1203-172018-017d",
+   "name": "moetune-6138e8d-new-dbg",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "pod1",
+   "hw": "hw-pod1-12-04_01:32.txt",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "driver": "595.112.07",
+   "sha": "6138e8d",
+   "binary": "axon-test-dbg-6138e8d",
+   "started": 1796365951.6799011,
+   "ended": 1796367286.8283067,
+   "attempts": 1,
+   "remote_job": "20261204-063326-axon-test-dbg-6138e8d-1221",
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "61a9ab66e5b44ebfa35c505519ec6d0afb9e749c70cd0823e58dabeff7c32e6f",
+   "log_bytes": 50621
+  },
+  {
+   "job": "1203-235249-77f5",
+   "name": "moetune-6138e8d-full-dbg",
+   "rc": 0,
+   "verdict": "PASS",
+   "host": "pod1",
+   "hw": "hw-pod1-12-04_02:48.txt",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "driver": "595.112.07",
+   "sha": "6138e8d",
+   "binary": "axon-test-dbg-6138e8d",
+   "started": 1796370490.0633721,
+   "ended": 1796375162.1665416,
+   "attempts": 1,
+   "remote_job": "20261204-074816-axon-test-dbg-6138e8d-85272",
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "047f7ffb2a3430b4e78da5bc334e0cddeda7db9b5d85996b09c76803a2e585c4",
+   "log_bytes": 69473
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-04 04:06:04 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
