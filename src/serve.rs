@@ -152,6 +152,11 @@ pub struct Opts {
     /// Generated tokens a paged admission reserves pages for (None: the
     /// engine's GROW_TOKENS; tests set 0 to force preemption).
     pub kv_grow: Option<usize>,
+    /// Tests: how long the engine waits after it says it's ready (its
+    /// placement done, the pool made), before its loop's first turn (None:
+    /// it doesn't): a request in that window sees what `start` left
+    /// (`serve_slots_at_start`).
+    pub ready_hold: Option<Duration>,
     /// Prompt tokens a batched step feeds at least while requests decode
     /// (`--prefill-chunk`; 0: prompts fed whole): a long prompt prefills in
     /// chunks between the running requests' steps.
@@ -1973,6 +1978,14 @@ fn engine(
         + &(constrain.as_ref())
             .map(|g| format!(", constrained tool calls ({})", g.field()))
             .unwrap_or_default();
+    // The pool's slots and pages in /slots (and /metrics) before `start`
+    // returns. The loop below publishes on every turn, but its first turn
+    // came after `ready`: a /slots right after `start` saw the default (one
+    // slot, no pages) whenever this thread lost the CPU in between (#292's
+    // full-rel 0fb5, `serve_moe_pool_before_experts` under 6 test threads).
+    if let Some(b) = &batch {
+        b.publish();
+    }
     if ready
         .send(Ok(Loaded {
             tok,
@@ -2001,6 +2014,9 @@ fn engine(
         .is_err()
     {
         return;
+    }
+    if let Some(d) = o.ready_hold {
+        std::thread::sleep(d);
     }
     let mut waiting: VecDeque<Job> = VecDeque::new();
     loop {
@@ -2898,6 +2914,7 @@ struct EngineOpts {
     kv_grow: Option<usize>,
     prefill_chunk: usize,
     step_ms: usize,
+    ready_hold: Option<Duration>,
     sched: engine::Sched,
     path: String,
     device: Device,
@@ -3057,6 +3074,7 @@ pub fn start(o: Opts) -> io::Result<Server> {
         share: o.share,
         paged: o.paged,
         kv_grow: o.kv_grow,
+        ready_hold: o.ready_hold,
         prefill_chunk: o.prefill_chunk,
         step_ms: o.step_ms,
         sched: o.sched,
@@ -4301,6 +4319,7 @@ pub fn run(args: &[String]) -> io::Result<()> {
         tool_stream: None,
         paged: None,
         kv_grow: None,
+        ready_hold: None,
         prefill_chunk: engine::PREFILL_CHUNK,
         step_ms: engine::STEP_MS,
         sched: engine::Sched::default(),

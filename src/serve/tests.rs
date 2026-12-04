@@ -94,6 +94,7 @@ fn test_opts(path: &str, device: Device) -> Opts {
         tool_stream: Some(true),
         paged: None,
         kv_grow: None,
+        ready_hold: None,
         prefill_chunk: super::engine::PREFILL_CHUNK,
         step_ms: super::engine::STEP_MS,
         // As `Sched::default`, but a bad AXON_ADMIT fails the test instead
@@ -7771,6 +7772,51 @@ fn serve_moe_batched_matches_solo() {
                 assert_eq!(x, r, "{w}: request {i} alone vs the one-request server");
             }
         }
+    }
+}
+
+/// /slots shows the pool as soon as `start` returns. Before, the engine
+/// published it on its loop's first turn, after it said it was ready, so a
+/// /slots in between saw the default, one slot and no pages: #292's
+/// full-rel 0fb5 failed `serve_moe_pool_before_experts` (`pool_of` None)
+/// under 6 test threads. Here the engine holds 500 ms after it's ready
+/// (`Opts::ready_hold`), which turns that window from rare into certain: a
+/// dense pool (the 0.5B) and a MoE pool (the 4x0.6B, its experts on the
+/// CPU), 2 slots over 16 pages each, show both slots and every page free at
+/// once.
+#[test]
+fn serve_slots_at_start() {
+    if crate::testutil::gpu().is_none() {
+        return;
+    }
+    let moe = Some(crate::cuda::qwen2::experts::GpuExperts::N(0));
+    let models = [
+        ("dense", crate::testutil::model_path(), None),
+        ("MoE", crate::testutil::moe_model_path(true), moe),
+    ];
+    for (what, p, experts) in models {
+        let Some(p) = p else {
+            continue;
+        };
+        let s = server_with(p.to_str().unwrap(), Device::Cuda, |o| {
+            o.ctx = Some(1024);
+            o.parallel = 2;
+            o.parallel_set = true;
+            o.kv_pages = Some(16);
+            o.gpu_experts = experts;
+            o.ready_hold = Some(Duration::from_millis(500));
+        });
+        let sl = call(s.addr, "GET", "/slots", "").json();
+        let slots = sl["slots"].as_array().map_or(0, Vec::len);
+        let pages = (
+            sl.get("pages_total").cloned(),
+            sl.get("pages_free").cloned(),
+        );
+        assert_eq!(
+            (slots, pages),
+            (2, (Some(json!(16)), Some(json!(16)))),
+            "{what}: {sl}"
+        );
     }
 }
 
