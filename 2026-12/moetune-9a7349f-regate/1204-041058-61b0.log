@@ -1,0 +1,29 @@
+[axon-run 04:10:58] submitted 1204-041058-61b0 by /home/haseeb/.cache/axon-wt-moetune: /home/haseeb/.cache/axon-moetune/bin/axon-test-9a7349f serve_moe_pool_before_experts serve_slots_at_start --nocapture --test-threads 1
+[axon-run 04:10:58] job 1204-041058-61b0 -> pod1 [RTX 4090 sm_89 secure] (pod 4o0kli48iy16q8): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 11000 --src /home/haseeb/.cache/axon-wt-moetune /home/haseeb/.cache/axon-moetune/bin/axon-test-9a7349f serve_moe_pool_before_experts serve_slots_at_start --nocapture --test-threads 1
+axon-remote: uploading axon-test-9a7349f (2b89c1833e26df633e7ed679) + source of /home/haseeb/.cache/axon-wt-moetune (delta vs 7 earlier upload(s) there)
+Connection closed by 213.173.109.93 port 14636
+rsync: connection unexpectedly closed (0 bytes received so far) [sender]
+rsync error: unexplained error (code 255) at io.c(303) [sender=3.5.2-g41bbd895]
+ssh: Could not resolve hostname pod1: Name or service not known
+rsync: connection unexpectedly closed (0 bytes received so far) [sender]
+rsync error: unexplained error (code 255) at io.c(303) [sender=3.5.2-g41bbd895]
+[axon-run 04:11:12] signal 15: stopping the job
+[axon-run 04:11:12] exit 143 after 13.7s (host pod1)
+[axon-run 04:12:37] repinned by moetune at 2026-12-04 04:12:37 EST: --on pods (was --on pods); --prio 2 (was 0)
+[axon-run 04:17:34] job 1204-041058-61b0 -> pod1 [RTX 4090 sm_89 secure] (pod 5k71eg13p09hzk): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 11000 --src /home/haseeb/.cache/axon-wt-moetune /home/haseeb/.cache/axon-moetune/bin/axon-test-9a7349f serve_moe_pool_before_experts serve_slots_at_start --nocapture --test-threads 1
+axon-remote: job 20261204-091736-axon-test-9a7349f-2479 on pod1 (GPU, 11000 MB)
+[axon-node 09:17:36] GPU slot taken; job wants 11000 MB; nvidia-smi used/total 1/24564 MB; sharing with nobody (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 09:17:36] run axon-test-9a7349f (2b89c1833e26df633e7ed679) as /home/haseeb/.cache/axon-wt-moetune on 1879df7e9468, AXON_THREADS=4 RUST_TEST_THREADS=4; free 24082 MB of 24564 (used 1); GPU processes pid:MB none
+
+running 2 tests
+test serve::tests::serve_moe_pool_before_experts ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 0 layers on the CPU (top-4); 24 of 24 expert layers resident on the GPU (9.52 GiB), kv f16
+ok
+test serve::tests::serve_slots_at_start ... moe:         attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 28 layers on the CPU (top-2), kv f16
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1056 filtered out; finished in 108.92s
+
+[axon-node 09:19:25] exit 0 after 109.1s
+[axon-node 09:19:25] peak RSS 7579 MB (job process tree PSS, 2 s samples x54)
+[axon-run 04:19:26] exit 0 after 111.8s (host pod1)
