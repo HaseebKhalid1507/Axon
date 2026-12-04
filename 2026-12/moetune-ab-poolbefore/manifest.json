@@ -1,0 +1,29 @@
+{
+ "label": "moetune-ab-poolbefore",
+ "verdict": "FAIL (1 of 1)",
+ "jobs": [
+  {
+   "job": "1203-213435-c038",
+   "name": "moetune-ab-poolbefore",
+   "rc": 130,
+   "verdict": "FAIL (rc 130)",
+   "host": "bella",
+   "hw": "hw-bella.txt",
+   "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+   "driver": "620.70.06",
+   "sha": null,
+   "binary": "ab-poolbefore.sh",
+   "started": null,
+   "ended": 1796352857.9442666,
+   "attempts": null,
+   "remote_job": null,
+   "tainted": null,
+   "redactions": {},
+   "log_sha256": "163efe7cbd25aaaf176f8b570ff3d988530065139eccd6017719db8f932b0cab",
+   "log_bytes": 137
+  }
+ ],
+ "redactions": {},
+ "published": "2026-12-03 21:54:19 EST",
+ "by": "axon-gatelogs (axon-devstack)"
+}
