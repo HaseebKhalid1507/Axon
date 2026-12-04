@@ -514,7 +514,7 @@ mod tests {
     use crate::sample::{SampleArgs, Sampler};
     use crate::{GenOpts, GenStats, generate};
 
-    const TARGET: &str = "models/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+    const TARGET: &str = crate::testutil::TARGET_MODEL;
     const PROMPTS: [&str; 3] = [
         "The history of the Roman Empire",
         "fn add(a: i32, b: i32) -> i32 { a + b }\nfn sub(a: i32, b: i32) -> i32 {",
@@ -528,16 +528,9 @@ mod tests {
             Some(p) => std::path::PathBuf::from(p),
             None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
         };
-        if !p.exists() {
-            crate::testutil::require_model(&p);
-            if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
-                eprintln!("skipping: {} not present", p.display());
-                return None;
-            }
-            panic!(
-                "{} is missing (or set AXON_SKIP_MODEL_TESTS=1)",
-                p.display()
-            );
+        let how = "Download it into models/ (see CONTRIBUTING.md)";
+        if !crate::testutil::present(&p, crate::testutil::IfMissing::Fail(how)) {
+            return None;
         }
         Some(gguf::load(p.to_str().unwrap()).expect("load model"))
     }

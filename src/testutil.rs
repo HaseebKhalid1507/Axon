@@ -12,6 +12,9 @@ pub const LLAMA_MODEL: &str = "models/Llama-3.2-1B-Instruct-Q4_K_M.gguf";
 /// The optional SentencePiece test model (`AXON_TEST_MISTRAL` overrides it).
 pub const MISTRAL_MODEL: &str = "models/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf";
 pub const GEMMA3_MODEL: &str = "models/google_gemma-3-1b-it-Q8_0.gguf";
+/// The 1.5B Qwen2.5 test model (`AXON_TEST_TARGET` overrides it): the draft
+/// tests' target and the draft server's main model.
+pub const TARGET_MODEL: &str = "models/qwen2.5-1.5b-instruct-q4_k_m.gguf";
 
 /// Whether the GPU's prompt planner (`Lm::prompt_chunks`) cut n tokens
 /// differently from the old fixed cut (`chunk_ranges(n, prefill_batch)`).
@@ -65,10 +68,13 @@ pub fn fp8_model_path() -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(FP8_MODEL),
     };
+    // With AXON_REQUIRE_MODELS a missing checkpoint fails here, naming the
+    // setting, whatever skip variable is set (not with the advice below to
+    // set one: #295's review).
+    require_model(&path.join("model.safetensors"));
     let skip = FP8_SKIP_VARS
         .into_iter()
-        .find(|v| std::env::var_os(v).is_some())
-        .filter(|_| !require_models());
+        .find(|v| std::env::var_os(v).is_some());
     match fp8_checkpoint_or_skip(path, skip) {
         Fp8Checkpoint::Use(p) => Some(p),
         Fp8Checkpoint::Skip(why) => {
@@ -167,6 +173,208 @@ fn require_model_lets_the_skip_through_otherwise() {
     require_model_if(&fixtures(), true);
 }
 
+/// How a test takes its model file being missing (`present`).
+#[derive(Clone, Copy)]
+pub enum IfMissing<'a> {
+    /// An optional model: skip, saying `skipping: <path> not present<note>`.
+    Skip(&'a str),
+    /// A failure, `<path> is missing. <how to get it>, or set
+    /// AXON_SKIP_MODEL_TESTS=1 ...`, unless `AXON_SKIP_MODEL_TESTS` is set
+    /// (CI): then skip.
+    Fail(&'a str),
+}
+
+/// Is the model file at `path` there? If not, the test skips (false, said
+/// on stderr) or fails, as `if_missing` says; with `AXON_REQUIRE_MODELS` set
+/// it always fails (`require_model`). Every test that skips on a missing
+/// model file asks here, so none can skip past the setting (#295's review:
+/// `require_model` placed by hand at 17 skips, and the draft server's skip
+/// had none). `require_models_wired` checks that each getter here asks.
+pub fn present(path: &Path, if_missing: IfMissing) -> bool {
+    let skip_all = std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some();
+    match present_or(path, if_missing, require_models(), skip_all) {
+        Ok(()) => true,
+        Err(why) => {
+            eprintln!("skipping: {why}");
+            false
+        }
+    }
+}
+
+/// `present`'s rule, given whether models are required and whether
+/// `AXON_SKIP_MODEL_TESTS` is set: Ok if `path` is there, Err(why) to skip,
+/// else a panic. It says nothing (the caller prints the skip), so its own
+/// tests print no skip line into a suite's log (as `fp8_checkpoint_or_skip`).
+fn present_or(
+    path: &Path,
+    if_missing: IfMissing,
+    required: bool,
+    skip_all: bool,
+) -> Result<(), String> {
+    if path.exists() {
+        return Ok(());
+    }
+    require_model_if(path, required);
+    match if_missing {
+        IfMissing::Skip(note) => Err(format!("{} not present{note}", path.display())),
+        IfMissing::Fail(_) if skip_all => Err(format!(
+            "{} not present and AXON_SKIP_MODEL_TESTS is set",
+            path.display()
+        )),
+        IfMissing::Fail(how) => panic!(
+            "{} is missing. {how}, or set AXON_SKIP_MODEL_TESTS=1 to skip the tests that need it.",
+            path.display()
+        ),
+    }
+}
+
+#[test]
+fn present_rule() {
+    let here = fixtures().join("tokens_kimi.json");
+    let gone = fixtures().join("no-model-here.gguf");
+    for (req, all) in [(false, false), (false, true), (true, false), (true, true)] {
+        for how in [IfMissing::Skip(" (optional)"), IfMissing::Fail("Get it")] {
+            assert_eq!(present_or(&here, how, req, all), Ok(()));
+        }
+    }
+    let skip = |how, all| present_or(&gone, how, false, all).unwrap_err();
+    assert_eq!(
+        skip(IfMissing::Skip(" (optional)"), false),
+        format!("{} not present (optional)", gone.display())
+    );
+    assert_eq!(
+        skip(IfMissing::Skip(""), true),
+        format!("{} not present", gone.display())
+    );
+    assert_eq!(
+        skip(IfMissing::Fail("Get it"), true),
+        format!(
+            "{} not present and AXON_SKIP_MODEL_TESTS is set",
+            gone.display()
+        )
+    );
+}
+
+#[test]
+#[should_panic(expected = "no-model-here.gguf is missing. Get it, or set AXON_SKIP_MODEL_TESTS=1")]
+fn present_fails_a_required_model_without_the_skip_variable() {
+    let _ = present_or(
+        &fixtures().join("no-model-here.gguf"),
+        IfMissing::Fail("Get it"),
+        false,
+        false,
+    );
+}
+
+#[test]
+#[should_panic(expected = "no-model-here.gguf is missing and AXON_REQUIRE_MODELS is set")]
+fn present_fails_an_optional_model_when_models_are_required() {
+    let _ = present_or(
+        &fixtures().join("no-model-here.gguf"),
+        IfMissing::Skip(""),
+        true,
+        false,
+    );
+}
+
+#[test]
+#[should_panic(expected = "no-model-here.gguf is missing and AXON_REQUIRE_MODELS is set")]
+fn present_requirement_beats_the_skip_variable() {
+    let _ = present_or(
+        &fixtures().join("no-model-here.gguf"),
+        IfMissing::Fail("Get it"),
+        true,
+        true,
+    );
+}
+
+/// Each model getter here, by name, with the variable that overrides its
+/// path: what `require_models_wired` runs in a child.
+const GETTERS: [(&str, &str); 11] = [
+    ("model_path", "AXON_TEST_MODEL"),
+    ("qwen3_model", "AXON_TEST_QWEN3"),
+    ("llama_model_path", "AXON_TEST_LLAMA"),
+    ("mistral_model", "AXON_TEST_MISTRAL"),
+    ("gemma3_model_path", "AXON_TEST_GEMMA3"),
+    ("moe_model_path", "AXON_TEST_MOE"),
+    ("moe_model_path_small", "AXON_TEST_MOE_SMALL"),
+    ("gptoss_model_path", "AXON_TEST_GPTOSS"),
+    ("ds2_model", "AXON_TEST_DS2"),
+    ("fp8_model_path", "AXON_TEST_FP8_MODEL"),
+    ("target_model_path", "AXON_TEST_TARGET"),
+];
+
+/// `require_models_wired`'s child: calls the getter named by
+/// `AXON_REQUIRE_GETTER` (nothing without it, as under `--include-ignored`).
+#[test]
+#[ignore = "a child of require_models_wired"]
+fn require_models_child() {
+    let Some(g) = std::env::var_os("AXON_REQUIRE_GETTER") else {
+        return;
+    };
+    let got = match g.to_str().unwrap_or("?") {
+        "model_path" => model_path().is_some(),
+        "qwen3_model" => qwen3_model().is_some(),
+        "llama_model_path" => llama_model_path().is_some(),
+        "mistral_model" => mistral_model().is_some(),
+        "gemma3_model_path" => gemma3_model_path().is_some(),
+        "moe_model_path" => moe_model_path(false).is_some(),
+        "moe_model_path_small" => moe_model_path(true).is_some(),
+        "gptoss_model_path" => gptoss_model_path().is_some(),
+        "ds2_model" => ds2_model().is_some(),
+        "fp8_model_path" => fp8_model_path().is_some(),
+        "target_model_path" => target_model_path().is_some(),
+        other => panic!("no getter {other}"),
+    };
+    println!("CHILD RETURNED {got}");
+}
+
+/// Every model getter here asks `require_model` (#295's review: delete the
+/// call from `moe_model_path` and the rule's own tests still passed). Each
+/// runs in a child of this test binary with `AXON_REQUIRE_MODELS=1`,
+/// `AXON_SKIP_MODEL_TESTS=1` and its path pointed at a file that isn't
+/// there, under tests/fixtures/ (never models/, so this test's output can't
+/// read as a host lacking a model to devstack); the child must fail with
+/// the setting's panic. A getter that skips instead returns, and the child
+/// passes.
+#[test]
+fn require_models_wired() {
+    let gone = fixtures().join("no-model-here.gguf");
+    let mut bad = Vec::new();
+    for (getter, var) in GETTERS {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--ignored", "--test-threads", "1"])
+            .arg("testutil::require_models_child")
+            .env("AXON_REQUIRE_GETTER", getter)
+            .env("AXON_REQUIRE_MODELS", "1")
+            .env("AXON_SKIP_MODEL_TESTS", "1")
+            .env("AXON_SKIP_FP8_MODEL_TESTS", "1")
+            .env(var, &gone)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).to_string()
+            + &String::from_utf8_lossy(&out.stderr);
+        let want = "no-model-here.gguf is missing and AXON_REQUIRE_MODELS is set";
+        let want_fp8 =
+            "no-model-here.gguf/model.safetensors is missing and AXON_REQUIRE_MODELS is set";
+        let ok = !out.status.success()
+            && text.contains("test result: FAILED. 0 passed; 1 failed")
+            && text.contains(if getter == "fp8_model_path" {
+                want_fp8
+            } else {
+                want
+            });
+        if !ok {
+            bad.push(format!("{getter} ({var}):\n{text}"));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "getters that don't fail a missing model under AXON_REQUIRE_MODELS:\n{}",
+        bad.join("\n")
+    );
+}
+
 /// Say on stderr that the running test skips, and why:
 /// `skipping: {why} ({test})`. Straight to stderr, as `serialize_gpu` does:
 /// libtest captures eprintln! inside a test and shows it only if the test
@@ -175,9 +383,21 @@ fn require_model_lets_the_skip_through_otherwise() {
 /// each test's thread), since parallel tests' lines interleave; one write,
 /// so the line stays whole.
 pub fn skip_note(why: std::fmt::Arguments) {
+    note_line("skipping", why);
+}
+
+/// Say on stderr, as `skip_note` does, that the running test didn't run its
+/// checks because an opt-in variable is unset: `not run: {why} ({test})`.
+/// Not a skip line (devstack reads `skipping` as a test that skipped itself);
+/// it makes the opt-in visible in a gate log, where the test reads `ok`.
+pub fn not_run_note(why: std::fmt::Arguments) {
+    note_line("not run", why);
+}
+
+fn note_line(what: &str, why: std::fmt::Arguments) {
     use std::io::Write;
     let line = format!(
-        "skipping: {why} ({})\n",
+        "{what}: {why} ({})\n",
         std::thread::current().name().unwrap_or("?")
     );
     let _ = std::io::stderr().write_all(line.as_bytes());
@@ -225,18 +445,7 @@ pub fn model_path() -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
-            eprintln!("skipping: {MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
-            return None;
-        }
-        panic!(
-            "{MODEL} is missing. Download it (see CONTRIBUTING.md), or set \
-             AXON_SKIP_MODEL_TESTS=1 to skip the tests that need it."
-        );
-    }
-    Some(path)
+    present(&path, IfMissing::Fail("Download it (see CONTRIBUTING.md)")).then_some(path)
 }
 
 /// The real model, for tests that need it.
@@ -266,17 +475,11 @@ pub fn qwen3_model() -> Option<Model> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(QWEN3_MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
-            eprintln!("skipping: {QWEN3_MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
-            return None;
-        }
-        panic!(
-            "{} is missing. Download Qwen3-0.6B-Q8_0.gguf (Qwen/Qwen3-0.6B-GGUF), or set \
-             AXON_SKIP_MODEL_TESTS=1 to skip the tests that need it.",
-            path.display()
-        );
+    if !present(
+        &path,
+        IfMissing::Fail("Download Qwen3-0.6B-Q8_0.gguf (Qwen/Qwen3-0.6B-GGUF)"),
+    ) {
+        return None;
     }
     Some(gguf::load(path.to_str().expect("utf-8 path")).expect("load qwen3 model"))
 }
@@ -295,20 +498,19 @@ pub fn llama_model_path() -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(LLAMA_MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        if std::env::var_os("AXON_SKIP_MODEL_TESTS").is_some() {
-            eprintln!("skipping: {LLAMA_MODEL} not present and AXON_SKIP_MODEL_TESTS is set");
-            return None;
-        }
-        panic!(
-            "{} is missing. Download Llama-3.2-1B-Instruct-Q4_K_M.gguf \
-             (bartowski/Llama-3.2-1B-Instruct-GGUF), or set AXON_SKIP_MODEL_TESTS=1 to skip \
-             the tests that need it.",
-            path.display()
-        );
-    }
-    Some(path)
+    let how = "Download Llama-3.2-1B-Instruct-Q4_K_M.gguf (bartowski/Llama-3.2-1B-Instruct-GGUF)";
+    present(&path, IfMissing::Fail(how)).then_some(path)
+}
+
+/// `TARGET_MODEL`'s path (`AXON_TEST_TARGET` overrides it), or None to skip
+/// (`AXON_SKIP_MODEL_TESTS`, as `model_path`).
+pub fn target_model_path() -> Option<PathBuf> {
+    let path = match std::env::var_os("AXON_TEST_TARGET") {
+        Some(p) => PathBuf::from(p),
+        None => Path::new(env!("CARGO_MANIFEST_DIR")).join(TARGET_MODEL),
+    };
+    let how = "Download qwen2.5-1.5b-instruct-q4_k_m.gguf (Qwen/Qwen2.5-1.5B-Instruct-GGUF)";
+    present(&path, IfMissing::Fail(how)).then_some(path)
 }
 
 /// The Mistral test model (`AXON_TEST_MISTRAL` overrides the path):
@@ -320,12 +522,10 @@ pub fn mistral_model() -> Option<Model> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(MISTRAL_MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        eprintln!(
-            "skipping: {} not present (bartowski/Mistral-7B-Instruct-v0.3-GGUF, optional)",
-            path.display()
-        );
+    if !present(
+        &path,
+        IfMissing::Skip(" (bartowski/Mistral-7B-Instruct-v0.3-GGUF, optional)"),
+    ) {
         return None;
     }
     Some(gguf::load(path.to_str().expect("utf-8 path")).expect("load mistral model"))
@@ -339,15 +539,11 @@ pub fn gemma3_model_path() -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(GEMMA3_MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        eprintln!(
-            "skipping: {} not present (bartowski/google_gemma-3-1b-it-GGUF, optional)",
-            path.display()
-        );
-        return None;
-    }
-    Some(path)
+    present(
+        &path,
+        IfMissing::Skip(" (bartowski/google_gemma-3-1b-it-GGUF, optional)"),
+    )
+    .then_some(path)
 }
 
 /// The Gemma 3 test model (`gemma3_model_path`), or None to skip.
@@ -375,12 +571,7 @@ pub fn moe_model_path(small: bool) -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
     };
-    if !path.exists() {
-        require_model(&path);
-        eprintln!("skipping: {} not present (optional)", path.display());
-        return None;
-    }
-    Some(path)
+    present(&path, IfMissing::Skip(" (optional)")).then_some(path)
 }
 
 /// The qwen3moe test model (`moe_model_path`), or None to skip.
@@ -396,15 +587,22 @@ pub const DS2_MODEL: &str = "models/Moonlight-16B-A3B-Instruct-Q4_K_M.gguf";
 /// `DS2_MODEL` if AXON_TEST_DS2 names it (1: the default path), else None:
 /// opt-in, so a suite never loads it by accident (bella's memory rule:
 /// > 8 GB of RAM runs on a pod).
+///
+/// Unset (or empty, `0`), the test says so (`not_run_note`): it reads `ok`
+/// in a gate log without having run (#295's review).
 pub fn ds2_model() -> Option<Model> {
-    let path = match std::env::var("AXON_TEST_DS2").ok()?.as_str() {
-        "" | "0" => return None,
+    let v = std::env::var("AXON_TEST_DS2").unwrap_or_default();
+    let path = match v.as_str() {
+        "" | "0" => {
+            not_run_note(format_args!(
+                "AXON_TEST_DS2 unset (opt-in: 1, or a path, runs the {DS2_MODEL} checks)"
+            ));
+            return None;
+        }
         "1" => Path::new(env!("CARGO_MANIFEST_DIR")).join(DS2_MODEL),
         p => PathBuf::from(p),
     };
-    if !path.exists() {
-        require_model(&path);
-        eprintln!("skipping: {} not present (optional)", path.display());
+    if !present(&path, IfMissing::Skip(" (optional)")) {
         return None;
     }
     // The default loader: mapped (a MoE model is `MapOnly`, as `load_moe`)
@@ -618,12 +816,7 @@ pub fn gptoss_model_path() -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         None => Path::new(env!("CARGO_MANIFEST_DIR")).join(GPTOSS_MODEL),
     };
-    if !path.exists() {
-        require_model(&path);
-        eprintln!("skipping: {} not present (optional)", path.display());
-        return None;
-    }
-    Some(path)
+    present(&path, IfMissing::Skip(" (optional)")).then_some(path)
 }
 
 /// The gpt-oss test model (`gptoss_model_path`), or None to skip.

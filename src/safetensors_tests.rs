@@ -869,11 +869,14 @@ fn models() -> PathBuf {
 }
 
 /// `rel` under models/, or None (skipped, said on stderr). Not under
-/// `AXON_REQUIRE_MODELS` yet (`testutil::require_model`): these Hugging Face
+/// `AXON_REQUIRE_MODELS` yet (`testutil::present`): these Hugging Face
 /// directories (hf/Qwen2.5-0.5B-Instruct, hf/Qwen3-0.6B-meta,
 /// hf/Llama-3.2-1B-Instruct[-meta]) are bella's, and no pod can fetch them
 /// (devstack's models.tsv has no rows for them), so requiring them would fail
-/// every pod run of the suite. Add the rows first, then the call.
+/// every pod run of the suite. The GGUFs `opt` also reads (the F16s, Q8_0,
+/// Q4_K_M) do have rows, but every test pairs one with an hf/ directory and
+/// needs both: requiring the GGUF alone would only move the skip to the
+/// directory. Add the directories' rows first, then require both.
 fn opt(rel: &str) -> Option<PathBuf> {
     let p = models().join(rel);
     if p.exists() {
