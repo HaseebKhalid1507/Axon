@@ -1,0 +1,316 @@
+[axon-run 09:11:26] submitted 1204-091126-da7a by /home/haseeb/.cache/axon-wt-reqmodels: shard 1/3 of 1204-091126-4c94, 249 tests: /home/haseeb/.cache/axon-reqmodels/bin/axon-test-dbg-777097d hybrid:: cuda::tests:: cuda::qwen2::slots:: cuda::pack:: cuda::qwen2::tests::fp8:: chat:: cuda::qwen2::moe:: cuda::qwen2::pages:: cuda::qwen2::kvio:: pool:: kvsave:: moe::tests::backend_places_moe moe::tests::moe_gpu_feed_batch_matches_feed_pruned moe::tests::moe_gpu_feed_batch_matches_feed_small moe::tests::moe_gpu_logits_graded_pruned 
+[axon-run 09:11:26] repinned by axon at 2026-12-04 09:11:26 EST: --on pods (was --on pods); --models Llama-3.2-1B-Instruct-F16.gguf,Llama-3.2-1B-Instruct-Q3_K_L.gguf,Llama-3.2-1B-Instruct-Q4_K_M.gguf,Mistral-7B-Instruct-v0.3-Q4_K_M.gguf,Moonlight-16B-A3B-Instruct-Q4_K_M.gguf,Qwen2.5-0.5B-Instruct-F16.gguf,Qwen2.5-0.5B-Instruct-Q2_K.gguf,Qwen2.5-0.5B-Instruct-Q3_K_M.gguf,Qwen2.5-0.5B-Instruct-Q4_0.gguf,Qwen2.5-0.5B-Instruct-Q5_K_M.gguf,Qwen2.5-1.5B-Instruct-Q3_K_M.gguf,Qwen2.5-1.5B-Instruct-Q4_0.gguf,Qwen2.5-1.5B-Instruct-Q5_K_M.gguf,Qwen2.5-7B-Instruct-Q2_K.gguf,Qwen3-0.6B-Q8_0.gguf,Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf,Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf,google_gemma-3-1b-it-Q8_0.gguf,gpt-oss-20b-MXFP4.gguf,qwen2.5-0.5b-q4_k_m.gguf,qwen2.5-1.5b-instruct-q4_k_m.gguf (was qwen2.5-0.5b-q4_k_m.gguf)
+[axon-run 09:12:09] repinned by axon at 2026-12-04 09:12:09 EST: --on pods (was --on pods); --models Llama-3.2-1B-Instruct-F16.gguf,Llama-3.2-1B-Instruct-Q3_K_L.gguf,Llama-3.2-1B-Instruct-Q4_K_M.gguf,Llama-3.2-3B-Instruct-Q4_K_M.gguf,Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf,Mistral-7B-Instruct-v0.3-Q4_K_M.gguf,Moonlight-16B-A3B-Instruct-Q4_K_M.gguf,Qwen2.5-0.5B-Instruct-F16.gguf,Qwen2.5-0.5B-Instruct-Q2_K.gguf,Qwen2.5-0.5B-Instruct-Q3_K_M.gguf,Qwen2.5-0.5B-Instruct-Q4_0.gguf,Qwen2.5-0.5B-Instruct-Q5_K_M.gguf,Qwen2.5-1.5B-Instruct-Q3_K_M.gguf,Qwen2.5-1.5B-Instruct-Q4_0.gguf,Qwen2.5-1.5B-Instruct-Q5_K_M.gguf,Qwen2.5-7B-Instruct-Q2_K.gguf,Qwen3-0.6B-Q8_0.gguf,Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf,Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf,google_gemma-3-1b-it-Q8_0.gguf,google_gemma-3-4b-it-Q4_K_M.gguf,gpt-oss-20b-MXFP4.gguf,qwen2.5-0.5b-q4_k_m.gguf,qwen2.5-1.5b-instruct-q4_k_m.gguf,qwen2.5-3b-instruct-q4_k_m.gguf (was Llama-3.2-1B-Instruct-F16.gguf,Llama-3.2-1B-Instruct-Q3_K_L.gguf,Llama-3.2-1B-Instruct-Q4_K_M.gguf,Mistral-7B-Instruct-v0.3-Q4_K_M.gguf,Moonlight-16B-A3B-Instruct-Q4_K_M.gguf,Qwen2.5-0.5B-Instruct-F16.gguf,Qwen2.5-0.5B-Instruct-Q2_K.gguf,Qwen2.5-0.5B-Instruct-Q3_K_M.gguf,Qwen2.5-0.5B-Instruct-Q4_0.gguf,Qwen2.5-0.5B-Instruct-Q5_K_M.gguf,Qwen2.5-1.5B-Instruct-Q3_K_M.gguf,Qwen2.5-1.5B-Instruct-Q4_0.gguf,Qwen2.5-1.5B-Instruct-Q5_K_M.gguf,Qwen2.5-7B-Instruct-Q2_K.gguf,Qwen3-0.6B-Q8_0.gguf,Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf,Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf,google_gemma-3-1b-it-Q8_0.gguf,gpt-oss-20b-MXFP4.gguf,qwen2.5-0.5b-q4_k_m.gguf,qwen2.5-1.5b-instruct-q4_k_m.gguf)
+[axon-run 09:12:45] repinned by axon at 2026-12-04 09:12:45 EST: --on pods (was --on pods); --models Llama-3.2-1B-Instruct-Q3_K_L.gguf,Llama-3.2-1B-Instruct-Q4_K_M.gguf,Llama-3.2-3B-Instruct-Q4_K_M.gguf,Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf,Mistral-7B-Instruct-v0.3-Q4_K_M.gguf,Moonlight-16B-A3B-Instruct-Q4_K_M.gguf,Qwen2.5-0.5B-Instruct-Q2_K.gguf,Qwen2.5-0.5B-Instruct-Q3_K_M.gguf,Qwen2.5-0.5B-Instruct-Q4_0.gguf,Qwen2.5-0.5B-Instruct-Q5_K_M.gguf,Qwen2.5-1.5B-Instruct-Q3_K_M.gguf,Qwen2.5-1.5B-Instruct-Q4_0.gguf,Qwen2.5-1.5B-Instruct-Q5_K_M.gguf,Qwen2.5-7B-Instruct-Q2_K.gguf,Qwen3-0.6B-Q8_0.gguf,Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf,Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf,google_gemma-3-1b-it-Q8_0.gguf,google_gemma-3-4b-it-Q4_K_M.gguf,gpt-oss-20b-MXFP4.gguf,qwen2.5-0.5b-q4_k_m.gguf,qwen2.5-1.5b-instruct-q4_k_m.gguf,qwen2.5-3b-instruct-q4_k_m.gguf (was Llama-3.2-1B-Instruct-F16.gguf,Llama-3.2-1B-Instruct-Q3_K_L.gguf,Llama-3.2-1B-Instruct-Q4_K_M.gguf,Llama-3.2-3B-Instruct-Q4_K_M.gguf,Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf,Mistral-7B-Instruct-v0.3-Q4_K_M.gguf,Moonlight-16B-A3B-Instruct-Q4_K_M.gguf,Qwen2.5-0.5B-Instruct-F16.gguf,Qwen2.5-0.5B-Instruct-Q2_K.gguf,Qwen2.5-0.5B-Instruct-Q3_K_M.gguf,Qwen2.5-0.5B-Instruct-Q4_0.gguf,Qwen2.5-0.5B-Instruct-Q5_K_M.gguf,Qwen2.5-1.5B-Instruct-Q3_K_M.gguf,Qwen2.5-1.5B-Instruct-Q4_0.gguf,Qwen2.5-1.5B-Instruct-Q5_K_M.gguf,Qwen2.5-7B-Instruct-Q2_K.gguf,Qwen3-0.6B-Q8_0.gguf,Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf,Qwen3-4B-Q4_K_M.gguf,Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf,google_gemma-3-1b-it-Q8_0.gguf,google_gemma-3-4b-it-Q4_K_M.gguf,gpt-oss-20b-MXFP4.gguf,qwen2.5-0.5b-q4_k_m.gguf,qwen2.5-1.5b-instruct-q4_k_m.gguf,qwen2.5-3b-instruct-q4_k_m.gguf)
+[axon-run 09:56:01] job 1204-091126-da7a -> pod1 [A40 sm_86 secure] (pod o58vrw4x48nfu6): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 5000 --src /home/haseeb/.cache/axon-wt-reqmodels /home/haseeb/.cache/axon-reqmodels/bin/axon-test-dbg-777097d hybrid:: cuda::tests:: cuda::qwen2::slots:: cuda::pack:: cuda::qwen2::tests::fp8:: chat:: cuda::qwen2::moe:: cuda::qwen2::pages:: cuda::qwen2::kvio:: pool:: kvsave:: moe::tests::backend_places_moe moe::tests::moe_gpu_feed_batch_matches_feed_pruned moe::tests::moe_gpu_feed_batch_matches_feed_small moe::tests::moe_gpu_logits_graded_pruned moe::tests::moe_gpu_logits_graded_small moe::tests::moe_gpu_paged_and_graph_generation moe::tests::moe_gpu_route_matches_cpu_twin_pruned moe::tests::moe_gpu_route_matches_cpu_twin_small moe::tests::moe_gpu_step_refuses_head_no moe::tests::moe_gpu_verify_matches_forward_pruned moe::tests::moe_gpu_verify_matches_forward_small moe::tests::moe_route_batch_invariant_and_ties moe::tests::transpose_tiled_transposes moe::ds2_tests:: cuda::qwen2::yarn_eval:: generate:: cuda::upload::tests::fill_copies_pieces_and_zeroes_gaps moe::ossres_tests:: rope:: tests::kv_f32_after_f16_is_an_error
+axon-remote: uploading axon-test-dbg-777097d (ad0f5139ed88fc7d88a19199) + source of /home/haseeb/.cache/axon-wt-reqmodels
+
+sent 3,354,548 bytes  received 8,764 bytes  292,461.91 bytes/sec
+total size is 12,118,489  speedup is 3.60
+
+sent 9,451,894 bytes  received 39 bytes  290,828.71 bytes/sec
+total size is 31,084,120  speedup is 3.29
+axon-remote: job 20261204-145647-axon-test-dbg-777097d-1380 on pod1 (GPU, 5000 MB)
+[axon-node 14:56:47] GPU slot taken; job wants 5000 MB; nvidia-smi used/total 0/46068 MB; sharing with nobody (slots 1, budget 44568 MB, vCPU 7.65)
+[axon-node 14:56:47] run axon-test-dbg-777097d (ad0f5139ed88fc7d88a19199) as /home/haseeb/.cache/axon-wt-reqmodels on 67adfed631c3, AXON_THREADS=8 RUST_TEST_THREADS=4; free 45490 MB of 46068 (used 0); GPU processes pid:MB none
+
+running 249 tests
+test chat::tests::forget_bench ... ignored
+test chat::tests::forget_bench_7b ... ignored
+test chat::tests::fp8_session_cpu_act_child ... ignored, run by fp8_session_across_cpu_act
+test chat::tests::fp8_session_q8_child ... ignored, run by gpu_fp8_session_across_native
+test chat::tests::framing_matches_template ... ok
+test chat::tests::cancel_and_message_too_long ... ok
+test chat::tests::emit_error_keeps_the_exchange_exact ... ok
+testutil: GPU has 44.42 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+test chat::tests::gemma3_framing_and_replies ... ok
+test chat::tests::fp8_session_across_cpu_act has been running for over 60 seconds
+test chat::tests::full_context_drops_oldest has been running for over 60 seconds
+test chat::tests::full_context_drops_oldest_cuda has been running for over 60 seconds
+test chat::tests::gpu_fp8_session_across_native has been running for over 60 seconds
+test chat::tests::fp8_session_across_cpu_act ... ok
+test chat::tests::full_context_drops_oldest_cuda ... ok
+test chat::tests::gpu_session_split_count ... ok
+test chat::tests::harmony_framing_and_channels ... ok
+test chat::tests::llama3_framing_and_replies ... ok
+test chat::tests::gpu_session_module_hash has been running for over 60 seconds
+test chat::tests::long_turn_matches_fresh_prefill_cuda has been running for over 60 seconds
+test chat::tests::full_context_drops_oldest ... ok
+test chat::tests::gpu_session_module_hash ... ok
+test chat::tests::mistral_framing_and_replies has been running for over 60 seconds
+test chat::tests::moe_gpu_turns_match_fresh_prefill has been running for over 60 seconds
+test chat::tests::moe_gpu_turns_match_fresh_prefill ... ok
+skipping: no e4m3 tensor cores (sm_89 and later) on this GPU (chat::tests::gpu_fp8_session_across_native)
+test chat::tests::gpu_fp8_session_across_native ... ok
+test chat::tests::long_turn_matches_fresh_prefill_cuda ... ok
+test chat::tests::session_across_numerics_modes ... ok
+test chat::tests::moe_turns_match_fresh_prefill has been running for over 60 seconds
+test chat::tests::qwen3_thinking_turns has been running for over 60 seconds
+test chat::tests::mistral_framing_and_replies ... ok
+test chat::tests::session_after_forgetting has been running for over 60 seconds
+test chat::tests::session_after_forgetting ... ok
+test chat::tests::session_continues_cuda_f16_q8 ... ok
+test chat::tests::moe_turns_match_fresh_prefill ... ok
+test chat::tests::session_continues_cpu ... ok
+test chat::tests::qwen3_thinking_turns ... ok
+test chat::tests::session_hostile_state ... ok
+test chat::tests::set_system_reuses_the_shared_prefix ... ok
+test chat::tests::session_continues_moe ... ok
+test chat::tests::turns_match_fresh_prefill_cuda ... ok
+test chat::tests::turns_match_fresh_prefill_hybrid ... ok
+test chat::tests::turns_match_fresh_prefill ... ok
+test chat::tests::user_text_cannot_forge_turns ... ok
+test chat::tests::turns_stream_graded_vs_fresh_prefill ... ok
+test cuda::pack::tests::gpu_release_pack_is_nvrtcs ... ok
+test cuda::pack::tests::pack_build_refuses_a_directory_out ... ok
+test cuda::pack::tests::pack_build_work_is_fresh ... ok
+test cuda::pack::tests::pack_code_choice ... ok
+test cuda::pack::tests::pack_coverage_names_a_stale_pack ... ok
+test cuda::pack::tests::pack_fatbin_size_is_checked ... ok
+test cuda::pack::tests::pack_mode_and_targets_parse ... ok
+test cuda::pack::tests::pack_old_driver_lines ... ok
+test cuda::pack::tests::pack_parse_survives_random_damage ... ok
+test cuda::pack::tests::pack_pick_follows_pick_target ... ok
+test cuda::pack::tests::pack_rejects_damage ... ok
+test cuda::pack::tests::pack_round_trips ... ok
+test cuda::pack::tests::product_modules_cover_the_loaders ... ok
+test cuda::qwen2::kvio::tests::bandwidth ... ignored
+test chat::tests::session_yarn_mscale_moe ... ok
+test cuda::qwen2::kvio::tests::staging_fenced_behind_a_held_stream ... ok
+test cuda::qwen2::kvio::tests::staging_freed_only_after_a_fence ... ok
+test cuda::qwen2::kvio::tests::staging_kept_across_calls ... ok
+test cuda::qwen2::moe::tests::moe_distinct_experts ... ok
+test cuda::qwen2::moe::tests::moe_gpu_dense_pass_is_an_err ... ok
+test cuda::qwen2::moe::tests::moe_gpu_dense_step_is_an_err ... ok
+test cuda::qwen2::moe::tests::moe_pass_line_sums ... ok
+test cuda::qwen2::moe::tests::moe_profile_counts_every_layer ... ok
+test cuda::qwen2::moe::tests::moe_profile_lines_sum ... ok
+test cuda::qwen2::moe::tests::moe_step_sum_by_rows ... ok
+test cuda::qwen2::pages::tests::busy_pages_stamp_wraps ... ok
+test cuda::qwen2::pages::tests::pagemap_fuzz ... ok
+test cuda::qwen2::pages::tests::pagemap_map_refuses_a_free_page - should panic ... ok
+test cuda::qwen2::pages::tests::pagemap_orders ... ok
+test cuda::qwen2::pages::tests::pagemap_refs_and_pins ... ok
+test cuda::qwen2::pages::tests::pagemap_share_fuzz ... ok
+test cuda::qwen2::pages::tests::pagemap_write_into_shared_page_panics - should panic ... ok
+test cuda::qwen2::kvio::tests::rows_round_trip_multi_round ... ok
+test cuda::qwen2::slots::tests::duplicate_pages_byte_equal ... ok
+test cuda::qwen2::slots::tests::graph_oom_falls_back_to_kernels ... ok
+test cuda::qwen2::slots::tests::graph_oom_fill_vram ... ignored
+test cuda::qwen2::slots::tests::page_copies_respect_sharing ... ok
+test cuda::qwen2::slots::tests::page_io_refuses_wrapped_pages ... ok
+test cuda::qwen2::slots::tests::paged_kvsave_round_trip ... ok
+test chat::tests::session_cpu_file_on_cuda has been running for over 60 seconds
+test cuda::qwen2::slots::tests::paged_release_refeed_four_families ... ok
+test cuda::qwen2::slots::tests::paged_views_refused ... ok
+test cuda::qwen2::slots::tests::pool_feed_anatomy ... ignored
+test cuda::qwen2::slots::tests::pool_feed_cost ... ignored
+test cuda::qwen2::slots::tests::pool_graph_bytes ... ignored
+test cuda::qwen2::slots::tests::pool_pages_restore_exactly ... ok
+test cuda::qwen2::slots::tests::pool_refuses_absurd_sizes ... ok
+test cuda::qwen2::slots::tests::pool_rows_of_one_slot_match_verify ... ok
+test cuda::qwen2::slots::tests::pool_step_cost ... ignored
+test cuda::qwen2::slots::tests::pool_steps_match_solo_in_any_order ... ok
+test chat::tests::session_cpu_file_on_cuda ... ok
+test cuda::pack::tests::gpu_pack_module_is_nvrtcs has been running for over 60 seconds
+test cuda::qwen2::slots::tests::bare_view_borrows_the_pool_scratch has been running for over 60 seconds
+test cuda::qwen2::slots::tests::pool_steps_past_gemvm16_match_solo has been running for over 60 seconds
+test cuda::qwen2::slots::tests::pool_wide_long_steps_match_solo has been running for over 60 seconds
+test cuda::qwen2::slots::tests::pool_wide_long_steps_match_solo ... ok
+test cuda::qwen2::slots::tests::pool_steps_past_gemvm16_match_solo ... ok
+test cuda::qwen2::slots::tests::shared_pages_match_solo_four_families ... ok
+test cuda::qwen2::slots::tests::share_calls_refuse_bad_pages ... ok
+test cuda::qwen2::slots::tests::table_write_failure_leaves_the_pool ... ok
+test cuda::qwen2::tests::fp8::gpu_fp8_exact_is_q8_and_bit_identical ... ok
+skipping: no e4m3 tensor cores on this GPU (sm_86; they are sm_89 and later) (cuda::qwen2::tests::fp8::gpu_fp8_fast_vs_exact_sanity)
+test cuda::qwen2::tests::fp8::gpu_fp8_fast_vs_exact_sanity ... ok
+skipping: no e4m3 tensor cores on this GPU (sm_86; they are sm_89 and later) (cuda::qwen2::tests::fp8::gpu_fp8_gemm_bits_and_anchor)
+test cuda::qwen2::tests::fp8::gpu_fp8_gemm_bits_and_anchor ... ok
+test cuda::qwen2::tests::fp8::gpu_fp8_gemm_speed ... ignored
+skipping: no e4m3 tensor cores on this GPU (sm_86; they are sm_89 and later) (cuda::qwen2::tests::fp8::gpu_fp8_gemv_bits_and_anchor)
+test cuda::qwen2::tests::fp8::gpu_fp8_gemv_bits_and_anchor ... ok
+test cuda::qwen2::tests::fp8::gpu_fp8_graded_vs_fp8_ref_1000 ... ignored
+test cuda::qwen2::tests::fp8::gpu_fp8_load_diag ... ignored
+test cuda::qwen2::tests::fp8::gpu_fp8_mma_diag ... ignored
+skipping: no e4m3 tensor cores on this GPU (sm_86; they are sm_89 and later) (cuda::qwen2::tests::fp8::gpu_fp8_quantizer_matches_twin)
+test cuda::qwen2::tests::fp8::gpu_fp8_quantizer_matches_twin ... ok
+skipping: no e4m3 tensor cores on this GPU (sm_86; they are sm_89 and later) (cuda::qwen2::tests::fp8::graded_in_two_passes_is_graded_at_once)
+test cuda::qwen2::tests::fp8::graded_in_two_passes_is_graded_at_once ... ok
+test cuda::qwen2::yarn_eval::yarn_needle ... ignored
+test cuda::qwen2::yarn_eval::yarn_short_ctx ... ignored
+test cuda::tests::cuda_hopper_bench ... ignored
+test cuda::tests::fast_define_in_the_options ... ok
+test cuda::tests::gpu_buffers_round_trip ... ok
+test cuda::tests::gpu_cache_dir_follows_xdg ... ok
+test cuda::tests::gpu_cache_store_hygiene ... ok
+test cuda::qwen2::slots::tests::slot_view_matches_a_cache has been running for over 60 seconds
+test cuda::tests::gpu_capture_survives_pinning_elsewhere has been running for over 60 seconds
+test cuda::tests::gpu_capture_survives_pinning_elsewhere ... ok
+test cuda::tests::gpu_capture_unwinds_cleanly ... ok
+test cuda::tests::gpu_compile_error_shows_log ... ok
+test cuda::tests::gpu_dequant_bitwise_every_tensor ... ok
+test cuda::tests::gpu_dequant_bitwise_every_tensor_1_5b ... ok
+test cuda::tests::gpu_dequant_bitwise_every_tensor_q5k_q4_0 ... ok
+test cuda::tests::gpu_dequant_bitwise_synthetic ... ok
+test cuda::tests::gpu_dequant_rejects_bad_requests ... ok
+test cuda::tests::gpu_fast_module_own_cache_entry ... ok
+test cuda::tests::gpu_hopper_tma_wgmma ... ok
+test cuda::tests::gpu_info_is_sane ... ok
+test cuda::tests::gpu_kernel_cache_hit_miss_corrupt ... ok
+test cuda::tests::gpu_launch_checks_owner_and_drop_unbinds ... ok
+test cuda::tests::gpu_only_loadable_code_is_cached ... ok
+test cuda::tests::gpu_open_errors_are_graceful ... ok
+test cuda::tests::gpu_pdl_gating ... ok
+test cuda::tests::gpu_target_choice ... ok
+test cuda::tests::h2d_bandwidth ... ignored
+test cuda::tests::h2d_bench ... ignored, benchmark: cargo test --release h2d_bench -- --ignored --nocapture
+test cuda::tests::numerics_tag_hashes_the_module ... ok
+test cuda::pack::tests::gpu_pack_module_is_nvrtcs ... ok
+test cuda::qwen2::slots::tests::bare_view_borrows_the_pool_scratch ... ok
+test cuda::qwen2::slots::tests::slot_view_matches_a_cache ... ok
+test cuda::tests::ring_upload_matches_write_at ... ok
+test cuda::upload::tests::fill_copies_pieces_and_zeroes_gaps ... ok
+test generate::tests::argmax_matches_max_by_including_ties ... ok
+test generate::tests::argmax_multiversion_identical ... ok
+test generate::tests::argmax_speed ... ignored, timing, run with --ignored --nocapture
+test generate::tests::best_matches_argmax ... ok
+test generate::tests::generate_refuses_drafting_when_decode_streams ... ok
+test generate::tests::generate_uses_the_lm_seam ... ok
+test hybrid::tests::all_gpu_layers_is_the_cuda_backend ... ok
+test hybrid::tests::hybrid_auto_split_is_the_most_that_fit ... ok
+test hybrid::tests::hybrid_auto_split_q8_fits_more_layers ... ok
+test hybrid::tests::hybrid_bad_drafter_output_unchanged ... ok
+test hybrid::tests::hybrid_ends_are_the_backends_bits ... ok
+test hybrid::tests::hybrid_fp8_split_needs_the_larger_step ... ok
+test cuda::tests::nvrtc_fp8_product_step_by_target has been running for over 60 seconds
+test cuda::tests::nvrtc_kernels_compile_for_old_archs has been running for over 60 seconds
+test cuda::tests::nvrtc_kernels_compile_for_sm90a has been running for over 60 seconds
+test hybrid::tests::hybrid_fp8_split_refusal_names_what_works has been running for over 60 seconds
+test hybrid::tests::hybrid_fp8_split_refusal_names_what_works ... ok
+test hybrid::tests::hybrid_fp8_staging_counts_the_q8_conversions ... ok
+test hybrid::tests::hybrid_halves_own_their_weights ... ok
+test hybrid::tests::hybrid_logits_match_cpu_0_5b ... ok
+test hybrid::tests::hybrid_logits_match_cpu_1_5b ... ok
+test hybrid::tests::hybrid_logits_match_cpu_llama ... ok
+test hybrid::tests::hybrid_logits_match_cpu_qwen3 ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_0_5b ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_1_5b ... ok
+test cuda::tests::nvrtc_kernels_compile_for_old_archs ... ok
+test cuda::tests::nvrtc_fp8_product_step_by_target ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_llama has been running for over 60 seconds
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_llama ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_q8_0_5b ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_q8_1_5b has been running for over 60 seconds
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_qwen3 ... ok
+test hybrid::tests::hybrid_q8_all_on_gpu_is_the_q8_model has been running for over 60 seconds
+test hybrid::tests::hybrid_q8_close_to_f16_0_5b ... ok
+test cuda::tests::nvrtc_kernels_compile_for_sm90a ... ok
+test hybrid::tests::hybrid_ram_check_every_layer_on_the_cpu ... ok
+test hybrid::tests::hybrid_q8_close_to_f16_1_5b ... ok
+test hybrid::tests::hybrid_q8_all_on_gpu_is_the_q8_model ... ok
+test hybrid::tests::hybrid_ram_check_on_real_splits has been running for over 60 seconds
+test hybrid::tests::hybrid_ram_refused_before_the_upload has been running for over 60 seconds
+test hybrid::tests::hybrid_real_model_sampling has been running for over 60 seconds
+test hybrid::tests::hybrid_real_model_sampling ... ok
+test hybrid::tests::hybrid_verify_cands_matches_forward_cands ... ok
+test hybrid::tests::hybrid_verify_matches_forward_argmax ... ok
+test hybrid::tests::hybrid_verify_matches_forward_argmax_q8 ... ok
+test hybrid::tests::pin_verdict_keeps_the_tolerance_free ... ok
+test hybrid::tests::placement_full_ctx_fits_whole_gpu ... ok
+test hybrid::tests::placement_long_enough_ctx_stays_on_gpu ... ok
+test hybrid::tests::placement_q8_changes_the_decision ... ok
+test hybrid::tests::placement_split_counts_streaming ... ok
+test hybrid::tests::placement_stream_changes_the_decision ... ok
+test hybrid::tests::placement_tiny_ctx_splits_at_full_ctx ... ok
+test hybrid::tests::placement_weights_dont_fit_splits ... ok
+test hybrid::tests::hybrid_ram_check_on_real_splits ... ok
+test hybrid::tests::stream_logits_match_cpu_1_5b ... ok
+test hybrid::tests::hybrid_ram_refused_before_the_upload ... ok
+test hybrid::tests::stream_logits_match_cpu_qwen3 ... ok
+test hybrid::tests::stream_prefill_is_gpu_bits_0_5b ... ok
+test hybrid::tests::stream_logits_match_cpu_0_5b has been running for over 60 seconds
+test hybrid::tests::stream_prefill_is_gpu_bits_1_5b ... ok
+test hybrid::tests::stream_logits_match_cpu_llama ... ok
+test hybrid::tests::stream_prefill_is_gpu_bits_qwen3 ... ok
+test hybrid::tests::stream_q8_prefill_bits_0_5b ... ok
+test hybrid::tests::stream_prefill_is_gpu_bits_llama ... ok
+test hybrid::tests::stream_verify_matches_forward_argmax ... ok
+test hybrid::tests::stream_q8_prefill_bits_1_5b ... ok
+test kvsave::tests::canonical_names_one_session ... ok
+test kvsave::tests::cpu_ident_names_repack ... ok
+test kvsave::tests::file_appends_rewrites_and_checks ... ok
+test kvsave::tests::gpu_extra_names_split_and_code ... ok
+test kvsave::tests::hasher_streams ... ok
+test kvsave::tests::hostile_headers ... ok
+test kvsave::tests::lock_refuses_a_second_holder ... ok
+test kvsave::tests::model_ident_names_yarn_mscale ... ok
+test kvsave::tests::not_a_session_file ... ok
+test kvsave::tests::orphan_records_never_load ... ok
+test kvsave::tests::same_length_foreign_rewrite_never_restores_wrong_state ... ok
+test kvsave::tests::second_writer_then_save_rewrites ... ok
+test kvsave::tests::segments_split_at_pages ... ok
+test kvsave::tests::torn_tail_then_new_process_saves_on ... ok
+test hybrid::tests::streamed_cache_pins_its_cpu_kv_whole ... ok
+test moe::ds2_tests::ds2_fixture_graded_criterion_catches_bugs ... ok
+test hybrid::tests::stream_logits_match_cpu_0_5b ... ok
+test moe::ds2_tests::ds2_gpu_fixture_graded ... ok
+not run: AXON_TEST_DS2 unset (opt-in: 1, or a path, runs the models/Moonlight-16B-A3B-Instruct-Q4_K_M.gguf checks) (moe::ds2_tests::ds2_gpu_moonlight_bits)
+test moe::ds2_tests::ds2_gpu_moonlight_bits ... ok
+test moe::ds2_tests::ds2_resident_fallbacks_build_once ... ok
+test moe::ds2_tests::ds2_resident_fixture_bits ... ok
+not run: AXON_TEST_DS2 unset (opt-in: 1, or a path, runs the models/Moonlight-16B-A3B-Instruct-Q4_K_M.gguf checks) (moe::ds2_tests::ds2_resident_moonlight_bits)
+test moe::ds2_tests::ds2_resident_moonlight_bits ... ok
+test moe::ds2_tests::ds2_resident_ram_refusal_releases_nothing ... ok
+test moe::ds2_tests::ds2_resident_untwinnable_layer_stays_on_cpu ... ok
+test hybrid::tests::hybrid_prefill_batchings_bit_identical_q8_1_5b ... ok
+test moe::ds2_tests::ds2_cuda_session_image_only_through_moe has been running for over 60 seconds
+test moe::ds2_tests::ds2_gpu_fixture_bits has been running for over 60 seconds
+test moe::ossres_tests::oss_resident_contract_fixture has been running for over 60 seconds
+test moe::ossres_tests::oss_resident_fixture_bits has been running for over 60 seconds
+test moe::ossres_tests::oss_resident_fixture_bits ... ok
+test moe::ossres_tests::oss_resident_model_bits has been running for over 60 seconds
+test moe::ossres_tests::oss_resident_model_bits ... ok
+test moe::ossres_tests::oss_resident_contract_fixture ... ok
+test moe::tests::backend_places_moe ... ok
+test moe::tests::moe_gpu_feed_batch_matches_feed_pruned ... ok
+test moe::tests::moe_gpu_feed_batch_matches_feed_small ... ok
+test moe::tests::moe_gpu_logits_graded_pruned ... ok
+test moe::ossres_tests::oss_resident_repack_and_fused has been running for over 60 seconds
+test moe::tests::moe_gpu_logits_graded_small ... ok
+test moe::tests::moe_gpu_paged_and_graph_generation ... ok
+test moe::tests::moe_gpu_route_matches_cpu_twin_pruned ... ok
+test moe::tests::moe_gpu_route_matches_cpu_twin_small ... ok
+test moe::tests::moe_gpu_step_refuses_head_no ... ok
+test moe::tests::moe_gpu_verify_matches_forward_pruned ... ok
+test moe::tests::moe_gpu_verify_matches_forward_small ... ok
+test moe::tests::moe_route_batch_invariant_and_ties ... ok
+test moe::tests::transpose_tiled_transposes ... ok
+test pool::tests::adapt_backoff_is_capped ... ok
+test pool::tests::adapt_backoff_resets_once_load_goes_away ... ok
+test pool::tests::adapt_quiet_machine_stays_full ... ok
+test pool::tests::adapt_steps_down_to_floor_and_probes_back_up ... ok
+test pool::tests::adapt_with_no_workers_is_inert ... ok
+test pool::tests::concurrent_callers_serialize ... ok
+test pool::tests::double_panic_does_not_poison_next_run ... ok
+test pool::tests::every_chunk_runs_exactly_once ... ok
+test pool::tests::kinds_participate_apart ... ok
+test pool::tests::nested_run_is_serial_not_deadlock ... ok
+test pool::tests::nested_run_without_workers ... ok
+test pool::tests::panics_with_adaptation_on ... ok
+test pool::tests::partial_participation_leaves_others_alone ... ok
+test pool::tests::stall_verdict ... ok
+test pool::tests::survives_parking ... ok
+test pool::tests::worker_panic_reaches_the_caller ... ok
+test pool::tests::writes_are_visible_after_run ... ok
+test rope::tests::flags ... ok
+test rope::tests::qwen_7b_recipe ... ok
+test tests::kv_f32_after_f16_is_an_error ... ok
+test moe::ossres_tests::oss_resident_repack_and_fused ... ok
+test moe::ds2_tests::ds2_cuda_session_image_only_through_moe ... ok
+test moe::ds2_tests::ds2_gpu_fixture_bits ... ok
+
+test result: ok. 229 passed; 0 failed; 20 ignored; 0 measured; 821 filtered out; finished in 2064.85s
+
+[axon-node 15:31:12] exit 0 after 2065.1s
+[axon-node 15:31:12] peak RSS 11848 MB (job process tree PSS, 2 s samples x1006)
+[axon-run 10:31:12] exit 0 after 2111.4s (host pod1)
