@@ -1,0 +1,62 @@
+[axon-run 01:46:02] submitted 1204-014602-3d64 by /home/haseeb/.cache/axon-wt-slotsready: /usr/bin/bash mut-pod.sh ./mutants-4bce8e7.tsv ./axon-test-mutpub-4bce8e7 ./axon-test-mutsched-4bce8e7
+[axon-run 01:46:03] repinned by moetune at 2026-12-04 01:46:03 EST: --on pods (was --on pods); --prio 2 (was 0)
+[axon-run 02:08:49] job 1204-014602-3d64 -> pod1 [RTX 4090 sm_89 secure] (pod 4o0kli48iy16q8): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 11000 --src /home/haseeb/.cache/axon-podjob/mut-pod-e35ae8949cc2 /usr/bin/bash mut-pod.sh ./mutants-4bce8e7.tsv ./axon-test-mutpub-4bce8e7 ./axon-test-mutsched-4bce8e7
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (41f54830aa9e0b86f4de7a75) + source of /home/haseeb/.cache/axon-podjob/mut-pod-e35ae8949cc2 (delta vs 5 earlier upload(s) there)
+
+sent 1,601 bytes  received 82 bytes  673.20 bytes/sec
+total size is 56,596,153  speedup is 33,628.14
+
+sent 57 bytes  received 19 bytes  30.40 bytes/sec
+total size is 89  speedup is 1.17
+axon-remote: job 20261204-070902-bash-49128 on pod1 (GPU, 11000 MB)
+[axon-node 07:09:02] GPU slot taken; job wants 11000 MB; nvidia-smi used/total 1104/24564 MB; sharing with 20261204-065409-axon-test-4bce8e7-12600 (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 07:09:02] run bash (41f54830aa9e0b86f4de7a75) as /home/haseeb/.cache/axon-podjob/mut-pod-e35ae8949cc2 on 939752d0a0ca, AXON_THREADS=4 RUST_TEST_THREADS=4; free 22980 MB of 24564 (used 1104); GPU processes pid:MB 12615:1248
+MODELS AXON_TEST_MODEL=/root/axon-node/cache/axon-podjob-runs/mut-pod-5rOQOCim/models/qwen2.5-0.5b-q4_k_m.gguf
+MODELS AXON_TEST_MOE_SMALL=/root/axon-node/cache/axon-podjob-runs/mut-pod-5rOQOCim/models/Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf
+MODELS AXON_TEST_MOE=/root/axon-node/cache/axon-podjob-runs/mut-pod-5rOQOCim/models/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
+MODELS AXON_TEST_GPTOSS=/root/axon-node/cache/axon-podjob-runs/mut-pod-5rOQOCim/models/gpt-oss-20b-MXFP4.gguf
+=== MUTANT pub: serve_slots_at_start (expects: left: (1, (None, None))) [./axon-test-mutpub-4bce8e7]
+
+running 1 test
+test serve::tests::serve_slots_at_start ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+
+thread 'serve::tests::serve_slots_at_start' (49159) panicked at src/serve/tests.rs:7825:9:
+assertion `left == right` failed: dense: {"ctx":1024,"graphs_evicted_oom":0,"queue_depth":0,"slots":[{"age_ms":null,"busy":false,"held_tokens":0,"id":0,"request_id":null}],"steps_eager_oom":0,"waiting":[]}
+  left: (1, (None, None))
+ right: (2, (Some(Number(16)), Some(Number(16))))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    serve::tests::serve_slots_at_start
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 1.08s
+
+MUTANT pub KILLED (serve_slots_at_start failed with: left: (1, (None, None)))
+=== MUTANT sched: serve_slots_at_start (expects: left: [Some(2.0), Some(0.0)]) [./axon-test-mutsched-4bce8e7]
+
+running 1 test
+test serve::tests::serve_slots_at_start ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+
+thread 'serve::tests::serve_slots_at_start' (49217) panicked at src/serve/tests.rs:7833:9:
+assertion `left == right` failed: dense: /metrics
+  left: [Some(2.0), Some(0.0)]
+ right: [Some(2.0), Some(2.0)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    serve::tests::serve_slots_at_start
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1053 filtered out; finished in 1.16s
+
+MUTANT sched KILLED (serve_slots_at_start failed with: left: [Some(2.0), Some(0.0)])
+MUTANTS DONE rc=0 (2)
+[axon-node 07:09:04] exit 0 after 2.4s
+[axon-node 07:09:04] peak RSS 216 MB (job process tree PSS, 2 s samples x1)
+[axon-run 02:09:06] exit 0 after 17.7s (host pod1)

@@ -1,0 +1,26 @@
+[axon-run 01:39:08] submitted 1204-013908-f088 by /home/haseeb/.cache/axon-wt-slotsready: /home/haseeb/.cache/axon-moetune/bin/axon-test-4bce8e7 serve_slots_at_start serve_moe_pool_before_experts serve_explicit_parallel_refused_when_short --nocapture --test-threads 1
+[axon-run 01:39:08] job 1204-013908-f088 -> pod1 [RTX 4090 sm_89 secure] (pod 4o0kli48iy16q8): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 11000 --src /home/haseeb/.cache/axon-wt-slotsready /home/haseeb/.cache/axon-moetune/bin/axon-test-4bce8e7 serve_slots_at_start serve_moe_pool_before_experts serve_explicit_parallel_refused_when_short --nocapture --test-threads 1
+axon-remote: uploading axon-test-4bce8e7 (771579223311c4289194d6c7) + source of /home/haseeb/.cache/axon-wt-slotsready (delta vs 1 earlier upload(s) there)
+
+sent 35,069 bytes  received 8,462 bytes  17,412.40 bytes/sec
+total size is 11,978,287  speedup is 275.17
+
+sent 7,981,359 bytes  received 33,522 bytes  281,223.89 bytes/sec
+total size is 28,297,840  speedup is 3.53
+axon-remote: job 20261204-063947-axon-test-4bce8e7-3359 on pod1 (GPU, 11000 MB)
+[axon-node 06:39:48] GPU slot taken; job wants 11000 MB; nvidia-smi used/total 2692/24564 MB; sharing with 20261204-063326-axon-test-dbg-6138e8d-1221 (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 06:39:48] run axon-test-4bce8e7 (771579223311c4289194d6c7) as /home/haseeb/.cache/axon-wt-slotsready on 939752d0a0ca, AXON_THREADS=4 RUST_TEST_THREADS=4; free 21392 MB of 24564 (used 2692); GPU processes pid:MB 1234:2682
+
+running 3 tests
+test serve::tests::serve_explicit_parallel_refused_when_short ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+ok
+test serve::tests::serve_moe_pool_before_experts ... moe:         attention + router on the GPU (1.78 GiB, ctx 32768), 32 experts x 0 layers on the CPU (top-4); 24 of 24 expert layers resident on the GPU (9.52 GiB), kv f16
+ok
+test serve::tests::serve_slots_at_start ... moe:         attention + router on the GPU (0.30 GiB, ctx 1024), 4 experts x 28 layers on the CPU (top-2), kv f16
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1051 filtered out; finished in 5.37s
+
+[axon-node 06:39:53] exit 0 after 5.4s
+[axon-node 06:39:53] peak RSS 1776 MB (job process tree PSS, 2 s samples x2)
+[axon-run 01:39:55] exit 0 after 46.5s (host pod1)
