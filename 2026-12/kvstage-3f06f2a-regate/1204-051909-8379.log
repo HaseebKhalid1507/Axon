@@ -1,0 +1,74 @@
+[axon-run 05:19:09] submitted 1204-051909-8379 by /home/haseeb/.cache/axon-kvstage: /usr/bin/bash solo-moebatch.sh ./axon-test-3f06f2a 3 ./repro_req.py
+[axon-run 05:19:14] repinned by axon at 2026-12-04 05:19:14 EST: --on pods (was --on pods); --prio 2 (was 0)
+[axon-run 05:34:44] job 1204-051909-8379 -> pod1 [RTX 4090 sm_89 secure] (pod ej938fjdvcwtqn): ionice -c3 nice -n 19 /home/haseeb/.local/bin/axon-remote --host pod1 --vram 11000 --src /home/haseeb/.cache/axon-podjob/solo-moebatch-ce8e0acc4791 /usr/bin/bash solo-moebatch.sh ./axon-test-3f06f2a 3 ./repro_req.py
+axon-remote: /usr/bin/bash is a system program: the node runs its own bash (not uploaded)
+axon-remote: uploading bin (d36bcde2cbe6a17788eb91d2) + source of /home/haseeb/.cache/axon-podjob/solo-moebatch-ce8e0acc4791 (delta vs 1 earlier upload(s) there)
+
+sent 8,851,524 bytes  received 140 bytes  300,056.41 bytes/sec
+total size is 29,026,746  speedup is 3.28
+
+sent 58 bytes  received 19 bytes  51.33 bytes/sec
+total size is 89  speedup is 1.16
+axon-remote: job 20261204-103517-bash-3807 on pod1 (GPU, 11000 MB)
+[axon-node 10:35:17] GPU slot taken; job wants 11000 MB; nvidia-smi used/total 1/24564 MB; sharing with nobody (slots 3, budget 23064 MB, vCPU 13.6)
+[axon-node 10:35:17] run bash (d36bcde2cbe6a17788eb91d2) as /home/haseeb/.cache/axon-podjob/solo-moebatch-ce8e0acc4791 on 9182bfccdbff, AXON_THREADS=4 RUST_TEST_THREADS=4; free 24082 MB of 24564 (used 1); GPU processes pid:MB none
+== 10:35:17 9182bfccdbff 128 cpus NVIDIA GeForce RTX 4090, 595.112.07, 1 MiB
+== 090b04038a6dd2e9 ./axon-test-3f06f2a
+== model 1542664704 /root/axon-node/models/Qwen3-30B-A3B-Instruct-Pruned-2B.Q4_K_M.gguf
+== model 964652928 /root/axon-node/models/Qwen3-MOE-4x0.6B-2.4B-Writing-Thunder-V1.2.Q4_K_M.gguf
+== model 12109566624 /root/axon-node/models/gpt-oss-20b-MXFP4.gguf
+== strace: 0
+## 10:35:18 run 1: ./axon-test-3f06f2a
+RUN A 1 rc 0 pass 1 wall 484441 ms
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 0 layers on the CPU (top-4); 24 of 24 expert layers resident on the GPU (9.52 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1060 filtered out; finished in 484.18s
+## 10:43:22 run 2: ./axon-test-3f06f2a
+RUN A 2 rc 0 pass 1 wall 324227 ms
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 0 layers on the CPU (top-4); 24 of 24 expert layers resident on the GPU (9.52 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1060 filtered out; finished in 324.09s
+## 10:48:46 run 3: ./axon-test-3f06f2a
+RUN A 3 rc 0 pass 1 wall 337687 ms
+  | test serve::tests::serve_moe_batched_matches_solo ... testutil: GPU has 23.52 GiB: serializing GPU tests (AXON_TEST_GPU_SERIAL=0 to disable)
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 28 layers on the CPU (top-2), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 26 layers on the CPU (top-2); 2 of 28 expert layers resident on the GPU (0.04 GiB), kv f16
+  | moe:         attention + router on the GPU (0.30 GiB, ctx 2048), 4 experts x 0 layers on the CPU (top-2); 28 of 28 expert layers resident on the GPU (0.60 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 3 layers on the CPU (top-8), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 1 layers on the CPU (top-8); 2 of 3 expert layers resident on the GPU (0.63 GiB), kv f16
+  | moe:         attention + router on the GPU (0.43 GiB, ctx 2048), 128 experts x 0 layers on the CPU (top-8); 3 of 3 expert layers resident on the GPU (1.00 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 24 layers on the CPU (top-4), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 22 layers on the CPU (top-4); 2 of 24 expert layers resident on the GPU (0.79 GiB), kv f16
+  | moe:         attention + router on the GPU (1.78 GiB, ctx 2048), 32 experts x 0 layers on the CPU (top-4); 24 of 24 expert layers resident on the GPU (9.52 GiB), kv f16
+  | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1060 filtered out; finished in 337.42s
+== contention: load1 median 19.9 max 24.9; MemAvailable min 468626464 kB; n 77
+SOLO DONE: every run passed
+[axon-node 10:54:24] exit 0 after 1146.5s
+[axon-node 10:54:24] peak RSS 11228 MB (job process tree PSS, 2 s samples x526)
+[axon-run 05:54:25] exit 0 after 1181.0s (host pod1)
+[axon-run 05:54:28] EXPECT ok: output matches /SOLO DONE: every run passed/
